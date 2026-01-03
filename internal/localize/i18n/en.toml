@@ -1,0 +1,92 @@
+[help]
+  [help.usage]
+    text = """
+f2 FLAGS [OPTIONS] [PATHS TO FILES AND DIRECTORIES...]
+  command | f2 FLAGS [OPTIONS]"""
+
+    heading = "USAGE"
+  [help.positional_args]
+    heading = "POSITIONAL ARGUMENTS"
+
+    text = """
+Optionally provide one or more files and directories to search for matches.
+    If omitted, it searches the current directory alone. Also, note that
+    directories are not searched recursively unless --recursive/-R is used."""
+
+  [help.options]
+    heading = "OPTIONS"
+
+  [help.short]
+    text = """
+The batch renaming tool you'll actually enjoy using.
+
+{{.Usage}}
+  {{.UsageText}}
+
+{{.Examples}}
+  $ f2 -f 'jpeg' -r 'jpg'
+  $ f2 -r '{id3.artist}/{id3.album}/${1}_{id3.title}{ext}'
+
+{{.LearnMore}}
+  Use f2 --help to view the command-line options.
+  Read the manual at https://f2.freshman.tech"""
+
+  [help.learn_more]
+    heading = "LEARN MORE"
+
+    text = "Read the manual at https://f2.freshman.tech"
+  [help.env]
+    heading = "ENVIRONMENTAL VARIABLES"
+
+    text = """
+Override the default options according to your preferences. For example,
+    you can enable execute mode and ignore file extensions by default:
+
+    export F2_DEFAULT_OPTS=--exec --ignore-ext"""
+
+  [help.color]
+    text = "Set to any value to disable coloured output."
+
+  [help.examples]
+    heading = "EXAMPLES"
+
+
+[error]
+
+[new]
+  usage = """
+  new adds a secret to your vault. It detects input from arguments,
+  standard input, or falls back to an interactive prompt. It supports
+  custom digit lengths (6-8) and refresh intervals for non-standard services"""
+
+  [new.account]
+   usage = """
+
+    Account username or email (e.g. john@example.com)"""
+  [new.digits]
+    usage = """
+
+    Number of digits in the code (6, 7, 8)"""
+  [new.period]
+    usage = """
+
+    Time period in seconds between rotations"""
+  [new.algo]
+    usage = """
+
+    Hashing algorithm (SHA1, SHA256, or SHA512)"""
+  [new.force]
+    usage = """
+
+    Overwrite if service already exists"""
+
+
+[flag]
+  heading = "FLAGS"
+
+[app]
+  usage = """
+fob is a secure, terminal-based authenticator for generating 2FA codes.
+It encrypts secrets locally and offers a dual-mode interface, allowing
+you generate tokens instantly via arguments or manage your vault
+through an interactive dashboard"""
