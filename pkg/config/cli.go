@@ -1,54 +1,67 @@
 package config
 
-import "github.com/urfave/cli/v3"
+import (
+	"strings"
 
-type newOpts struct {
-	Account   string
-	Digits    int
-	Period    int
-	Algorithm string
-	Force     bool
-}
-
-// CLIOptions represents command-line configuration options.
-type CLIOptions struct {
-	New newOpts
-}
+	"github.com/urfave/cli/v3"
+)
 
 // WithCLIConfig returns an Option that loads configuration from CLI flags.
 func WithCLIConfig(cmd *cli.Command) Option {
 	return func(c *Config) error {
-		opts := CLIOptions{
-			New: newOpts{
-				Account:   cmd.String("account"),
-				Algorithm: cmd.String("algo"),
-				Digits:    cmd.Int("digits"),
-				Period:    cmd.Int("period"),
-				Force:     cmd.Bool("force"),
-			},
-		}
-
-		return applyCLIOptions(c, opts)
+		return applyNewOpts(cmd, c)
 	}
 }
 
-// applyCLIOptions applies CLI options to the config.
-func applyCLIOptions(c *Config, opts CLIOptions) error {
-	if opts.New.Digits != 0 {
-		c.Digits = opts.New.Digits
+// applyNewOpts applies CLI options to the config.
+func applyNewOpts(cmd *cli.Command, c *Config) error {
+	c.New = &NewOpts{}
+	rawName := cmd.Args().First()
+
+	if rawName == "" {
+		return errServiceNameRequired
 	}
 
-	if opts.New.Period != 0 {
-		c.Period = opts.New.Period
+	if before, after, found := strings.Cut(rawName, ":"); found {
+		c.New.Name = before
+		c.New.Account = after
+	} else {
+		c.New.Name = rawName
 	}
 
-	if opts.New.Algorithm != "" {
-		algo, err := parseAlgorithm(opts.New.Algorithm)
+	if cmd.Int("digits") != 0 {
+		c.New.Digits = cmd.Int("digits")
+	}
+
+	if cmd.Int("counter") != 0 {
+		c.New.Counter = cmd.Int("counter")
+	}
+
+	if cmd.Args().Len() > 1 {
+		// TODO: Allow piping the secret
+		c.New.Secret = cmd.Args().Get(1)
+	}
+
+	if cmd.Int("period") != 0 {
+		c.New.Period = cmd.Int("period")
+	}
+
+	if cmd.String("algo") != "" {
+		algo, err := parseAlgorithm(cmd.String("algo"))
 		if err != nil {
 			return err
 		}
 
-		c.Algorithm = algo
+		c.New.Algorithm = algo
+	}
+
+	if cmd.String("type") != "" {
+		t, err := parseType(cmd.String("type"))
+		if err != nil {
+			return err
+		}
+
+		c.New.Type = t
 	}
 
 	return nil

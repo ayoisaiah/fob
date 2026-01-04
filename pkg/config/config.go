@@ -24,13 +24,33 @@ type AppPaths struct {
 	Config string
 }
 
+type NewOpts struct {
+	Name      string
+	Account   string
+	Type      OTPType
+	Secret    string
+	Digits    int
+	Period    int
+	Counter   int // for HOTP
+	Algorithm Algorithm
+	Force     bool
+}
+
+// NeedsInteraction returns true if the minimum required data is missing,
+// signaling that the CLI should enter interactive mode.
+func (o *NewOpts) NeedsInteraction() bool {
+	if o.Name == "" || o.Secret == "" {
+		return true
+	}
+
+	return false
+}
+
 type (
 	Config struct {
 		// Paths are resolved at runtime
-		Paths     *AppPaths
-		Digits    int       `mapstructure:"digits"`
-		Period    int       `mapstructure:"period"`
-		Algorithm Algorithm `mapstructure:"algorithm"`
+		Paths *AppPaths
+		New   *NewOpts
 	}
 
 	// Option is a function that modifies Config.
@@ -103,7 +123,7 @@ func ensureSecureDir(path string) error {
 }
 
 // Init creates a new Config with default values and applies options.
-func Init(opts ...Option) {
+func Init(opts ...Option) *Config {
 	once.Do(func() {
 		cfg = &Config{}
 
@@ -123,4 +143,5 @@ func Init(opts ...Option) {
 	// if err := cfg.Validate(); err != nil {
 	// 	return nil, fmt.Errorf("config validation error: %w", err)
 	// }
+	return cfg
 }

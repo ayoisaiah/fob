@@ -59,6 +59,15 @@ Override the default options according to your preferences. For example,
   standard input, or falls back to an interactive prompt. It supports
   custom digit lengths (6-8) and refresh intervals for non-standard services"""
 
+#   description = """new adds a secret to your vault.
+# Usage: fob new <name>[:<account>] [<secret>]
+#
+# Examples:
+#   fob new github                               # Interactive
+#   fob new github:john@example.com              # Parse account from name
+#   fob new aws:root JBSWY3DPEHPK3PXP            # One-liner
+#   fob new google --user=jane@gmail.com         # Using flags`"""
+#
   [new.account]
    usage = """
 

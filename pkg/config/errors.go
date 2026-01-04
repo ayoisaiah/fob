@@ -30,4 +30,8 @@ var (
 	errConfigOption = &apperr.Error{
 		Message: "config option error",
 	}
+
+	errServiceNameRequired = &apperr.Error{
+		Message: "service name is required",
+	}
 )

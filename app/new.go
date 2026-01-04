@@ -21,26 +21,33 @@ var newCmd = cli.Command{
 	Aliases: []string{"n"},
 	Usage:   localize.T("new.usage"),
 	Flags: []cli.Flag{
-		flagAccount,
 		flagAlgo,
+		flagCounter,
 		flagDigits,
 		flagForce,
 		flagPeriod,
+		flagType,
 	},
 	Action: newAction,
 }
 
 var (
-	flagAccount = &cli.StringFlag{
-		Name:    "account",
-		Aliases: []string{"a"},
-		Usage:   localize.T("new.account.usage"),
-	}
-
 	flagDigits = &cli.IntFlag{
 		Name:    "digits",
 		Aliases: []string{"d"},
 		Usage:   "Number of digits in the code (6, 7, 8)",
+	}
+
+	flagType = &cli.StringFlag{
+		Name:    "type",
+		Aliases: []string{"t"},
+		Usage:   "Type",
+	}
+
+	flagCounter = &cli.IntFlag{
+		Name:    "counter",
+		Aliases: []string{"c"},
+		Usage:   "Counter",
 	}
 
 	flagPeriod = &cli.IntFlag{
@@ -53,6 +60,9 @@ var (
 		Name:    "algo",
 		Aliases: []string{"a"},
 		Usage:   "Hashing algorithm (SHA1, SHA256, or SHA512)",
+		Config: cli.StringConfig{
+			TrimSpace: true,
+		},
 	}
 
 	flagForce = &cli.BoolFlag{
@@ -62,19 +72,11 @@ var (
 	}
 )
 
-func validateArgs(args cli.Args) error {
-	if args.Len() < 1 {
-		return errServiceNameRequired
-	}
-
-	return nil
-}
-
 func newAction(ctx context.Context, cmd *cli.Command) error {
-	err := validateArgs(cmd.Args())
-	if err != nil {
-		return err
-	}
+	cfg := config.Init(
+		config.WithCLIConfig(cmd),
+		config.WithInteractiveConfig(),
+	)
 
 	name := cmd.Args().Get(0)
 
@@ -121,7 +123,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return cli.Exit("Error: Digits must be 6, 7, or 8.", 1)
 	}
 
-	err = v.Add(name, secret, digits, period)
+	err = v.Add(cfg.New)
 	if err != nil {
 		return cli.Exit(fmt.Sprintf("Failed to save to vault: %v", err), 1)
 	}

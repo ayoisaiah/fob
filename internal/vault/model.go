@@ -1,6 +1,10 @@
 package vault
 
-import "time"
+import (
+	"time"
+
+	"github.com/ayoisaiah/fob/pkg/config"
+)
 
 // Vault represents the in-memory state of the application.
 type Vault struct {
@@ -14,15 +18,15 @@ type Vault struct {
 
 // Item represents a single 2FA service.
 type Item struct {
-	Name      string    `json:"name"`
-	Account   string    `json:"account"`
-	Secret    string    `json:"secret"`
-	Digits    int       `json:"digits"`
-	Period    int       `json:"period"`
-	Algorithm Algorithm `json:"algorithm"`
-	Type      Type      `json:"type"`
-	Counter   uint64    `json:"counter"` // Needed for HOTP
-	CreatedAt time.Time `json:"created_at"`
+	Name      string           `json:"name"`
+	Account   string           `json:"account"`
+	Secret    string           `json:"secret"`
+	Digits    int              `json:"digits"`
+	Period    int              `json:"period"`
+	Algorithm config.Algorithm `json:"algorithm"`
+	Type      config.OTPType   `json:"type"`
+	Counter   uint64           `json:"counter"` // Needed for HOTP
+	CreatedAt time.Time        `json:"created_at"`
 }
 
 // NewVault creates a fresh, empty vault.

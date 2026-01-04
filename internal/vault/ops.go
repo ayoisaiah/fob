@@ -8,21 +8,17 @@ import (
 	"github.com/ayoisaiah/fob/pkg/config"
 )
 
-func (v *Vault) Add(name, secret string) error {
-	cfg := config.Get()
-
-	name = strings.ToLower(strings.TrimSpace(name))
-
-	if _, exists := v.Items[name]; exists {
-		return fmt.Errorf("item '%s' already exists", name)
+func (v *Vault) Add(newCfg *config.NewOpts) error {
+	if _, exists := v.Items[newCfg.Name]; exists {
+		return fmt.Errorf("item '%s' already exists", newCfg.Name)
 	}
 
-	v.Items[name] = Item{
-		Name:      name,
-		Secret:    secret,
-		Digits:    cfg.Digits,
-		Period:    cfg.Period,
-		Algorithm: cfg.Algorithm,
+	v.Items[newCfg.Name] = Item{
+		Name:      newCfg.Name,
+		Secret:    newCfg.Secret,
+		Digits:    newCfg.Digits,
+		Period:    newCfg.Period,
+		Algorithm: newCfg.Algorithm,
 		CreatedAt: time.Now(),
 	}
 
