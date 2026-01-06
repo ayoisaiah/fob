@@ -20,7 +20,6 @@ func Get(reader io.Reader, writer io.Writer) (*cli.Command, error) {
 }
 
 func CreateCLIApp(r io.Reader, w io.Writer) *cli.Command {
-
 	// Override the default version printer
 	oldVersionPrinter := cli.VersionPrinter
 	cli.VersionPrinter = func(cmd *cli.Command) {
@@ -50,6 +49,7 @@ func CreateCLIApp(r io.Reader, w io.Writer) *cli.Command {
 		EnableShellCompletion: true,
 		Commands: []*cli.Command{
 			&newCmd,
+			&pasteCmd,
 		},
 		Action:                    defaultAction,
 		Flags:                     []cli.Flag{},
