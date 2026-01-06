@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -15,6 +16,12 @@ const (
 	VaultFilename  = "vault.enc"
 	ConfigFilename = "config.yaml"
 	KeyFilename    = "master.key"
+)
+
+var (
+	Stdin  io.Reader = os.Stdin
+	Stdout io.Writer = os.Stdout
+	Stderr io.Writer = os.Stderr
 )
 
 // AppPaths holds the resolved file locations for the application.

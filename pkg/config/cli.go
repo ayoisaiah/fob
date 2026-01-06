@@ -20,10 +20,6 @@ func applyNewOpts(cmd *cli.Command, c *Config) error {
 	c.New = &NewOpts{}
 	rawName := cmd.Args().First()
 
-	if rawName == "" {
-		return errServiceNameRequired
-	}
-
 	if before, after, found := strings.Cut(rawName, ":"); found {
 		c.New.Name = before
 		c.New.Account = after

@@ -6,6 +6,7 @@ import (
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
+	"github.com/ayoisaiah/fob/report"
 	"github.com/urfave/cli/v3"
 )
 
@@ -73,6 +74,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 
 	cfg := config.Init(
 		config.WithCLIConfig(cmd),
+		config.WithClipBoardConfig(cmd),
 		config.WithInteractiveConfig(),
 	)
 
@@ -89,6 +91,10 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+
+	item, _ := v.Get(cfg.New.Name)
+
+	report.PrintSuccess(item)
 
 	return nil
 }

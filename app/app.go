@@ -49,7 +49,6 @@ func CreateCLIApp(r io.Reader, w io.Writer) *cli.Command {
 		EnableShellCompletion: true,
 		Commands: []*cli.Command{
 			&newCmd,
-			&pasteCmd,
 		},
 		Action:                    defaultAction,
 		Flags:                     []cli.Flag{},
