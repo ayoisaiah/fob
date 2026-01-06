@@ -5,9 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"syscall"
 
-	"golang.org/x/term"
+	"github.com/charmbracelet/huh"
 )
 
 const (
@@ -65,27 +64,37 @@ const (
 // 	return newKey, nil
 // }
 
-// GetMasterKey asks the user for a password and hashes it to create the encryption key.
+// GetMasterKey asks the user for a password and hashes it to create the
+// encryption key.
 func GetMasterKey() ([]byte, error) {
-	// 1. Check for Environment Variable (Great for scripts/testing)
-	// Usage: FOB_PASS=mypassword fob github
 	if envPass := os.Getenv("FOB_PASS"); envPass != "" {
 		return deriveKey(envPass), nil
 	}
 
-	// 2. Interactive Prompt
-	fmt.Fprint(os.Stderr, "🔒 Enter vault password: ")
-	bytePass, err := term.ReadPassword(int(syscall.Stdin))
-	fmt.Fprintln(os.Stderr) // Newline
+	var password string
+
+	form := huh.NewForm(
+		huh.NewGroup(
+			huh.NewInput().
+				Title("🔒 Enter vault password").
+				Prompt("Key: ").
+				Value(&password).
+				EchoMode(huh.EchoModePassword).
+				Validate(func(str string) error {
+					if len(str) == 0 {
+						return errors.New("password cannot be empty")
+					}
+					return nil
+				}),
+		),
+	)
+
+	err := form.Run()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read password: %w", err)
 	}
 
-	if len(bytePass) == 0 {
-		return nil, errors.New("password cannot be empty")
-	}
-
-	return deriveKey(string(bytePass)), nil
+	return deriveKey(password), nil
 }
 
 // deriveKey turns a user string into a 32-byte AES key.

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bufio"
+	"os"
 	"strings"
 
 	"github.com/urfave/cli/v3"
@@ -38,8 +40,15 @@ func applyNewOpts(cmd *cli.Command, c *Config) error {
 	}
 
 	if cmd.Args().Len() > 1 {
-		// TODO: Allow piping the secret
 		c.New.Secret = cmd.Args().Get(1)
+	} else {
+		stat, _ := os.Stdin.Stat()
+		if (stat.Mode() & os.ModeCharDevice) == 0 {
+			scanner := bufio.NewScanner(os.Stdin)
+			if scanner.Scan() {
+				c.New.Secret = strings.TrimSpace(scanner.Text())
+			}
+		}
 	}
 
 	if cmd.Int("period") != 0 {

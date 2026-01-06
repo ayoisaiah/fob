@@ -1,6 +1,10 @@
 package config
 
-import "github.com/charmbracelet/huh"
+import (
+	"strconv"
+
+	"github.com/charmbracelet/huh"
+)
 
 func WithInteractiveConfig() Option {
 	return func(c *Config) error {
@@ -13,7 +17,9 @@ func WithInteractiveConfig() Option {
 }
 
 func newInteractiveForm(c *Config) error {
-	form := huh.NewForm(
+	var showAdvancedOpts bool
+
+	basicForm := huh.NewForm(
 		huh.NewGroup(
 			huh.NewInput().
 				Title("Issuer (e.g: google)").
@@ -29,9 +35,18 @@ func newInteractiveForm(c *Config) error {
 				Title("Secret Key").
 				EchoMode(huh.EchoModePassword).
 				Value(&c.New.Secret),
-		),
 
-		// Advanced options
+			huh.NewConfirm().
+				Title("Show advanced options?").
+				Affirmative("Yes").
+				Negative("No").
+				Value(&showAdvancedOpts),
+		),
+	)
+
+	var digits, period string
+
+	advancedForm := huh.NewForm(
 		huh.NewGroup(
 			huh.NewSelect[OTPType]().
 				Title("Type").
@@ -53,15 +68,36 @@ func newInteractiveForm(c *Config) error {
 				).
 				Value(&c.New.Algorithm),
 
-			// huh.NewInput().
-			// 	Title("Digits"),
-			// Value(&c.New.Digits),
+			huh.NewInput().
+				Title("Digits").
+				Value(&digits).
+				Validate(func(s string) error {
+					n, err := strconv.Atoi(s)
+					c.New.Digits = n
+
+					return err
+				}),
+
+			huh.NewInput().
+				Title("Period").
+				Value(&period).
+				Validate(func(s string) error {
+					n, err := strconv.Atoi(s)
+					c.New.Period = n
+
+					return err
+				}),
 		),
 	)
 
-	err := form.Run()
-	if err != nil {
+	if err := basicForm.Run(); err != nil {
 		return err
+	}
+
+	if showAdvancedOpts {
+		if err := advancedForm.Run(); err != nil {
+			return err
+		}
 	}
 
 	return nil

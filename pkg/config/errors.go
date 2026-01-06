@@ -1,6 +1,8 @@
 package config
 
-import "github.com/ayoisaiah/fob/internal/apperr"
+import (
+	"github.com/ayoisaiah/fob/internal/apperr"
+)
 
 var (
 	errResolvePath = &apperr.Error{
