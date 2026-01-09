@@ -17,7 +17,10 @@ func WithCLIConfig(cmd *cli.Command) Option {
 
 // applyNewOpts applies CLI options to the config.
 func applyNewOpts(cmd *cli.Command, c *Config) error {
-	c.New = &NewOpts{}
+	if c.New == nil {
+		c.New = &NewOpts{}
+	}
+
 	rawName := cmd.Args().First()
 
 	if before, after, found := strings.Cut(rawName, ":"); found {

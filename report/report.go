@@ -5,14 +5,17 @@ package report
 import (
 	"fmt"
 	"os"
-	"strings"
 
-	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/pterm/pterm"
 )
+
+type style struct {
+	success lipgloss.Style
+	error   lipgloss.Style
+}
 
 var (
 	styleSuccess = lipgloss.NewStyle().
@@ -27,6 +30,13 @@ var (
 			Bold(true)
 	// Pink/Magenta
 )
+
+var defaultStyle = style{
+	success: lipgloss.NewStyle().
+		Foreground(lipgloss.Color("#78BC61")),
+	error: lipgloss.NewStyle().
+		Foreground(lipgloss.Color("#DA3E52")),
+}
 
 // PrintSuccess displays the confirmation and the immediate TOTP code.
 func PrintSuccess(item vault.Item) {
@@ -69,22 +79,8 @@ func formatCode(code string) string {
 	return code
 }
 
-func ExitWithErr(err error) {
-	pterm.EnableOutput()
-
-	errPrefix := localize.T("report.error")
-	errMessage := err.Error()
-
-	s := strings.Split(errMessage, ":")
-	if len(s) > 1 {
-		errPrefix = strings.TrimSpace(s[0])
-		errMessage = strings.TrimSpace(s[1])
-	}
-
-	pterm.Fprintln(
-		config.Stderr,
-		pterm.Sprintf("%s: %v", pterm.Red(errPrefix), errMessage),
-	)
+func Fatal(err error) {
+	fmt.Println(defaultStyle.error.Render(err.Error()))
 	os.Exit(1)
 }
 

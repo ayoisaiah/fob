@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
-	"log"
 	"os"
 
 	"github.com/ayoisaiah/fob/app"
+	"github.com/ayoisaiah/fob/report"
 )
 
 func main() {
@@ -13,11 +13,11 @@ func main() {
 
 	fob, err := app.Get(os.Stdin, os.Stdout)
 	if err != nil {
-		log.Fatal(err)
+		report.Fatal(err)
 	}
 
 	err = fob.Run(context.Background(), os.Args)
 	if err != nil {
-		log.Fatal(err)
+		report.Fatal(err)
 	}
 }

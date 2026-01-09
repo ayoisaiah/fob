@@ -15,9 +15,11 @@ func (v *Vault) Add(newCfg *config.NewOpts) error {
 
 	v.Items[newCfg.Name] = Item{
 		Name:      newCfg.Name,
+		Account:   newCfg.Account,
 		Secret:    newCfg.Secret,
 		Digits:    newCfg.Digits,
 		Period:    newCfg.Period,
+		Type:      newCfg.Type,
 		Algorithm: newCfg.Algorithm,
 		CreatedAt: time.Now(),
 	}

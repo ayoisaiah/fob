@@ -36,10 +36,10 @@ type NewOpts struct {
 	Account   string
 	Type      OTPType
 	Secret    string
-	Digits    int
-	Period    int
-	Counter   int // for HOTP
-	Algorithm Algorithm
+	Digits    int       `mapstructure:"digits"`
+	Period    int       `mapstructure:"period"`
+	Counter   int       `mapstructure:"counter"` // for HOTP
+	Algorithm Algorithm `mapstructure:"algorithm"`
 	Force     bool
 }
 
@@ -57,7 +57,7 @@ type (
 	Config struct {
 		// Paths are resolved at runtime
 		Paths *AppPaths
-		New   *NewOpts
+		New   *NewOpts `mapstructure:"defaults"`
 	}
 
 	// Option is a function that modifies Config.
@@ -134,13 +134,14 @@ func Init(opts ...Option) *Config {
 	once.Do(func() {
 		cfg = &Config{}
 
-		for _, opt := range opts {
-			paths, err := loadPaths()
-			if err != nil {
-				log.Fatal(err) // FIXME: improve error handling
-			}
+		paths, err := loadPaths()
+		if err != nil {
+			log.Fatal(err) // FIXME: improve error handling
+		}
 
-			cfg.Paths = paths
+		cfg.Paths = paths
+
+		for _, opt := range opts {
 			if err := opt(cfg); err != nil {
 				log.Fatal(err) // FIXME: error handling
 			}

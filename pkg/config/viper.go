@@ -8,9 +8,10 @@ import (
 )
 
 const (
-	keyDigits    = "digits"
-	keyAlgorithm = "algorithm"
-	keyPeriod    = "period"
+	keyDigits    = "defaults.digits"
+	keyAlgorithm = "defaults.algorithm"
+	keyPeriod    = "defaults.period"
+	keyCounter   = "defaults.counter"
 )
 
 // WithViperConfig returns an Option that loads configuration from Viper.
