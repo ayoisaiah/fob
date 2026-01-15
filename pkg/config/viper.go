@@ -47,6 +47,7 @@ func setupViper(v *viper.Viper, c *Config) {
 	v.SetDefault(keyDigits, 6)
 	v.SetDefault(keyPeriod, 30)
 	v.SetDefault(keyAlgorithm, "SHA1")
+	v.SetDefault(keyCounter, 0)
 }
 
 // loadViperConfig loads configuration from Viper into the Config struct.
