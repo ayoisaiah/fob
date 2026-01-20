@@ -3,8 +3,13 @@ package config
 import (
 	"strconv"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/charmbracelet/huh"
 )
+
+var errInputRequired = &apperr.Error{
+	Message: "%s is required",
+}
 
 func WithInteractiveConfig() Option {
 	return func(c *Config) error {
@@ -19,32 +24,57 @@ func WithInteractiveConfig() Option {
 func newInteractiveForm(c *Config) error {
 	var showAdvancedOpts bool
 
-	basicForm := huh.NewForm(
-		huh.NewGroup(
-			huh.NewInput().
-				Title("Issuer (e.g: google)").
-				CharLimit(64).
-				Value(&c.New.Name),
+	var basicFields []huh.Field
 
-			huh.NewInput().
-				Title("Account (e.g: john@example.com)").
-				CharLimit(128).
-				Value(&c.New.Account),
+	if c.New.Issuer == "" {
+		basicFields = append(basicFields, huh.NewInput().
+			Title("Issuer (e.g: google)").
+			CharLimit(64).
+			Validate(func(s string) error {
+				if s == "" {
+					return errInputRequired.Fmt("Issuer")
+				}
 
-			huh.NewInput().
-				Title("Secret Key").
-				EchoMode(huh.EchoModePassword).
-				Value(&c.New.Secret),
+				return nil
+			}).
+			Value(&c.New.Issuer),
+		)
+	}
 
-			huh.NewConfirm().
-				Title("Show advanced options?").
-				Affirmative("Yes").
-				Negative("No").
-				Value(&showAdvancedOpts),
-		),
+	if c.New.Account == "" {
+		basicFields = append(basicFields, huh.NewInput().
+			Title("Account (e.g: john@example.com)").
+			CharLimit(128).
+			Value(&c.New.Account),
+		)
+	}
+
+	if c.New.Secret == "" {
+		basicFields = append(basicFields, huh.NewInput().
+			Title("Secret Key").
+			Validate(func(s string) error {
+				if s == "" {
+					return errInputRequired.Fmt("Secret Key")
+				}
+
+				return nil
+			}).
+			EchoMode(huh.EchoModePassword).
+			Value(&c.New.Secret),
+		)
+	}
+
+	basicFields = append(basicFields, huh.NewConfirm().
+		Title("Configure advanced settings?").
+		Description("Algorithm, Type, Digits, Period").
+		Affirmative("Yes").
+		Negative("No").
+		Value(&showAdvancedOpts),
 	)
 
-	var digits, period string
+	basicForm := huh.NewForm(huh.NewGroup(basicFields...))
+
+	digits, period := strconv.Itoa(c.New.Digits), strconv.Itoa(c.New.Period)
 
 	advancedForm := huh.NewForm(
 		huh.NewGroup(

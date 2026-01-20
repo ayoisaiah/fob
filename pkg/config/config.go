@@ -32,7 +32,7 @@ type AppPaths struct {
 }
 
 type NewOpts struct {
-	Name      string
+	Issuer    string
 	Account   string
 	Type      OTPType
 	Secret    string
@@ -46,7 +46,7 @@ type NewOpts struct {
 // NeedsInteraction returns true if the minimum required data is missing,
 // signaling that the CLI should enter interactive mode.
 func (o *NewOpts) NeedsInteraction() bool {
-	if o.Name == "" || o.Secret == "" {
+	if o.Issuer == "" || o.Secret == "" {
 		return true
 	}
 

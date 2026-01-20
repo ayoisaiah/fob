@@ -28,12 +28,4 @@ var (
 	errReadConfig = &apperr.Error{
 		Message: "reading config file failed",
 	}
-
-	errConfigOption = &apperr.Error{
-		Message: "config option error",
-	}
-
-	errServiceNameRequired = &apperr.Error{
-		Message: "service name is required",
-	}
 )

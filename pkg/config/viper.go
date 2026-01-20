@@ -26,7 +26,7 @@ func WithViperConfig() Option {
 
 		err := v.ReadInConfig()
 		if err == nil {
-			return loadViperConfig(v, c)
+			return v.Unmarshal(c)
 		}
 
 		if !errors.Is(err, os.ErrNotExist) {
@@ -37,7 +37,7 @@ func WithViperConfig() Option {
 			return errWriteConfig.Wrap(err)
 		}
 
-		return loadViperConfig(v, c)
+		return v.Unmarshal(c)
 	}
 }
 
@@ -48,9 +48,4 @@ func setupViper(v *viper.Viper, c *Config) {
 	v.SetDefault(keyPeriod, 30)
 	v.SetDefault(keyAlgorithm, "SHA1")
 	v.SetDefault(keyCounter, 0)
-}
-
-// loadViperConfig loads configuration from Viper into the Config struct.
-func loadViperConfig(v *viper.Viper, c *Config) error {
-	return v.Unmarshal(c)
 }

@@ -24,10 +24,10 @@ func applyNewOpts(cmd *cli.Command, c *Config) error {
 	rawName := cmd.Args().First()
 
 	if before, after, found := strings.Cut(rawName, ":"); found {
-		c.New.Name = before
+		c.New.Issuer = before
 		c.New.Account = after
 	} else {
-		c.New.Name = rawName
+		c.New.Issuer = rawName
 	}
 
 	if cmd.Int("digits") != 0 {

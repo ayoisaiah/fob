@@ -73,6 +73,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	cfg := config.Init(
+		config.WithViperConfig(),
 		config.WithCLIConfig(cmd),
 		config.WithClipBoardConfig(cmd),
 		config.WithInteractiveConfig(),
@@ -83,8 +84,8 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if _, exists := v.Get(cfg.New.Name); exists && !cmd.Bool("force") {
-		return errDuplicateService.Fmt(cfg.New.Name)
+	if _, exists := v.Get(cfg.New.Issuer); exists && !cmd.Bool("force") {
+		return errDuplicateService.Fmt(cfg.New.Issuer)
 	}
 
 	err = v.Add(cfg.New)
@@ -92,7 +93,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	item, _ := v.Get(cfg.New.Name)
+	item, _ := v.Get(cfg.New.Issuer)
 
 	report.PrintSuccess(item)
 

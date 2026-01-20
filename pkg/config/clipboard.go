@@ -3,16 +3,52 @@ package config
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"image"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
 	"github.com/urfave/cli/v3"
 	"golang.design/x/clipboard"
+)
+
+var (
+	errClipboardInit = &apperr.Error{
+		Message: "clipboard unavailable",
+	}
+
+	errClipboardEmpty = &apperr.Error{
+		Message: "clipboard is empty or does not contain a valid QR code/URI",
+	}
+
+	errDecodeImage = &apperr.Error{
+		Message: "failed to decode clipboard image",
+	}
+
+	errScanImage = &apperr.Error{
+		Message: "failed to convert image for scanning",
+	}
+
+	errNoQRFound = &apperr.Error{
+		Message: "no readable QR code found in image",
+	}
+
+	errInvalidURI = &apperr.Error{
+		Message: "invalid URI",
+	}
+
+	errInvalidScheme = &apperr.Error{
+		Message: "invalid scheme: must be otpauth://",
+	}
+
+	errMissingSecret = &apperr.Error{Message: "missing secret in QR code"}
+
+	errParseInt = &apperr.Error{
+		Message: "failed to parse integer parameter",
+	}
 )
 
 func WithClipBoardConfig(cmd *cli.Command) Option {
@@ -21,21 +57,56 @@ func WithClipBoardConfig(cmd *cli.Command) Option {
 			return nil
 		}
 
-		opts, err := readQR()
-		if err != nil {
+		newOpts, err := readQR()
+		if !errors.Is(err, errClipboardEmpty) {
 			return err
 		}
 
-		c.New = opts
+		// Nothng relevant in the clipboard
+		if newOpts == nil {
+			return nil
+		}
+
+		if newOpts.Issuer != "" {
+			c.New.Issuer = newOpts.Issuer
+		}
+
+		if newOpts.Account != "" {
+			c.New.Account = newOpts.Account
+		}
+
+		if newOpts.Type != "" {
+			c.New.Type = newOpts.Type
+		}
+
+		if newOpts.Secret != "" {
+			c.New.Secret = newOpts.Secret
+		}
+
+		if newOpts.Digits != 0 {
+			c.New.Digits = newOpts.Digits
+		}
+
+		if newOpts.Period != 0 {
+			c.New.Period = newOpts.Period
+		}
+
+		if newOpts.Counter != 0 {
+			c.New.Counter = newOpts.Counter
+		}
+
+		if newOpts.Algorithm != "" {
+			c.New.Algorithm = newOpts.Algorithm
+		}
 
 		return nil
 	}
 }
 
-// ReadQR attempts to read an image or text from the clipboard and parse it.
+// readQR attempts to read an image or text from the clipboard and parse it.
 func readQR() (*NewOpts, error) {
 	if err := clipboard.Init(); err != nil {
-		return nil, fmt.Errorf("clipboard unavailable: %w", err)
+		return nil, errClipboardInit.Wrap(err)
 	}
 
 	// Try reading image (QR code)
@@ -48,33 +119,31 @@ func readQR() (*NewOpts, error) {
 	textBytes := clipboard.Read(clipboard.FmtText)
 	if len(textBytes) > 0 {
 		text := string(textBytes)
+
 		if strings.HasPrefix(text, "otpauth://") {
 			return parseOTPUri(text)
 		}
 	}
 
-	// TODO: don't return an error for empty clipboard
-	return nil, errors.New(
-		"clipboard is empty or does not contain a valid QR code/URI",
-	)
+	return nil, errClipboardEmpty
 }
 
 // decodeQRImage decodes PNG bytes -> Image -> String
 func decodeQRImage(data []byte) (*NewOpts, error) {
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("failed to decode clipboard image: %w", err)
+		return nil, errDecodeImage.Wrap(err)
 	}
 
 	bmp, err := gozxing.NewBinaryBitmapFromImage(img)
 	if err != nil {
-		return nil, fmt.Errorf("failed to convert image for scanning: %w", err)
+		return nil, errScanImage.Wrap(err)
 	}
 
 	reader := qrcode.NewQRCodeReader()
 	result, err := reader.Decode(bmp, nil)
 	if err != nil {
-		return nil, errors.New("no readable QR code found in image")
+		return nil, errNoQRFound.Wrap(err)
 	}
 
 	return parseOTPUri(result.String())
@@ -85,13 +154,11 @@ func decodeQRImage(data []byte) (*NewOpts, error) {
 func parseOTPUri(uriString string) (*NewOpts, error) {
 	u, err := url.Parse(uriString)
 	if err != nil {
-		return nil, fmt.Errorf("invalid URI: %w", err)
+		return nil, errInvalidURI.Wrap(err)
 	}
 
-	fmt.Println(u.String())
-
 	if u.Scheme != "otpauth" {
-		return nil, errors.New("invalid scheme: must be otpauth://")
+		return nil, errInvalidScheme.WithCtx(u.Scheme)
 	}
 
 	ret := &NewOpts{}
@@ -106,7 +173,7 @@ func parseOTPUri(uriString string) (*NewOpts, error) {
 	// Path often comes as "/Name:Account" or "/Account"
 	path := strings.TrimPrefix(u.Path, "/")
 	if before, after, found := strings.Cut(path, ":"); found {
-		ret.Name = strings.TrimSpace(before)
+		ret.Issuer = strings.TrimSpace(before)
 		ret.Account = strings.TrimSpace(after)
 	} else {
 		ret.Account = path
@@ -114,12 +181,12 @@ func parseOTPUri(uriString string) (*NewOpts, error) {
 
 	ret.Secret = q.Get("secret")
 	if ret.Secret == "" {
-		return nil, errors.New("missing secret in QR code")
+		return nil, errMissingSecret
 	}
 
 	// Issuer might be in query params, overriding the label
 	if iss := q.Get("issuer"); iss != "" {
-		ret.Name = iss
+		ret.Issuer = iss
 	}
 
 	if algo := q.Get("algorithm"); algo != "" {
@@ -132,21 +199,21 @@ func parseOTPUri(uriString string) (*NewOpts, error) {
 	if d := q.Get("digits"); d != "" {
 		ret.Digits, err = strconv.Atoi(d)
 		if err != nil {
-			return nil, err
+			return nil, errParseInt.WithCtx("digits").Wrap(err)
 		}
 	}
 
 	if p := q.Get("period"); p != "" {
 		ret.Period, err = strconv.Atoi(p)
 		if err != nil {
-			return nil, err
+			return nil, errParseInt.WithCtx("period").Wrap(err)
 		}
 	}
 
 	if c := q.Get("counter"); c != "" {
 		ret.Counter, err = strconv.Atoi(c)
 		if err != nil {
-			return nil, err
+			return nil, errParseInt.WithCtx("counter").Wrap(err)
 		}
 	}
 

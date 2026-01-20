@@ -9,12 +9,12 @@ import (
 )
 
 func (v *Vault) Add(newCfg *config.NewOpts) error {
-	if _, exists := v.Items[newCfg.Name]; exists {
-		return fmt.Errorf("item '%s' already exists", newCfg.Name)
+	if _, exists := v.Items[newCfg.Issuer]; exists {
+		return fmt.Errorf("item '%s' already exists", newCfg.Issuer)
 	}
 
-	v.Items[newCfg.Name] = Item{
-		Name:      newCfg.Name,
+	v.Items[newCfg.Issuer] = Item{
+		Name:      newCfg.Issuer,
 		Account:   newCfg.Account,
 		Secret:    newCfg.Secret,
 		Digits:    newCfg.Digits,
