@@ -43,7 +43,7 @@ func PrintSuccess(item vault.Item) {
 	// 1. The "Added" Message
 	// Output: "✓ Added github (john@example.com)"
 	check := styleSuccess.Render("✓ Added")
-	name := styleSuccess.Render(item.Name)
+	name := styleSuccess.Render(item.Issuer)
 	account := styleSubtle.Render(fmt.Sprintf("(%s)", item.Account))
 
 	fmt.Printf("%s %s %s\n\n", check, name, account)

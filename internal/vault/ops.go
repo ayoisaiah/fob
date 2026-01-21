@@ -1,20 +1,39 @@
 package vault
 
 import (
-	"fmt"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/pkg/config"
 )
 
-func (v *Vault) Add(newCfg *config.NewOpts) error {
-	if _, exists := v.Items[newCfg.Issuer]; exists {
-		return fmt.Errorf("item '%s' already exists", newCfg.Issuer)
+var (
+	errDuplicateSecret = &apperr.Error{
+		Message: "An authenticator with this secret key already exists: %s",
 	}
 
-	v.Items[newCfg.Issuer] = Item{
-		Name:      newCfg.Issuer,
+	errDuplicateAuth = &apperr.Error{
+		Message: "Authenticator '%s' already exists. Use --force to overwrite.",
+	}
+)
+
+func (v *Vault) Add(newCfg *config.NewOpts) error {
+	key := newCfg.Label()
+
+	item, exists := v.Items[key]
+
+	if exists && !newCfg.Force {
+		return errDuplicateAuth.Fmt(key)
+	}
+
+	if item.Secret == newCfg.Secret {
+		return errDuplicateSecret.Fmt(item.Label())
+	}
+
+	v.Items[key] = Item{
+		Issuer:    newCfg.Issuer,
 		Account:   newCfg.Account,
 		Secret:    newCfg.Secret,
 		Digits:    newCfg.Digits,
@@ -27,9 +46,37 @@ func (v *Vault) Add(newCfg *config.NewOpts) error {
 	return v.Save()
 }
 
-func (v *Vault) Get(name string) (Item, bool) {
-	item, ok := v.Items[strings.ToLower(name)]
+// Get retrieves a single item by its unique key (Name or Name:Account).
+// It returns false if the item does not exist.
+func (v *Vault) Get(key string) (Item, bool) {
+	item, ok := v.Items[key]
 	return item, ok
+}
+
+// Find searches for items matching the query. It returns an exact match OR
+// all items belonging to a namespace.
+// Example: "github" returns ["github:work", "github:personal"]
+func (v *Vault) Find(query string) []Item {
+	var matches []Item
+	prefix := query + ":"
+
+	for key, item := range v.Items {
+		if key == query {
+			matches = append(matches, item)
+			continue
+		}
+
+		if strings.HasPrefix(key, prefix) {
+			matches = append(matches, item)
+		}
+	}
+
+	// Sort by name since Go maps are unordered
+	sort.Slice(matches, func(i, j int) bool {
+		return matches[i].Label() < matches[j].Label()
+	})
+
+	return matches
 }
 
 func (v *Vault) List() []Item {
@@ -37,5 +84,6 @@ func (v *Vault) List() []Item {
 	for _, item := range v.Items {
 		items = append(items, item)
 	}
+
 	return items
 }

@@ -72,5 +72,7 @@ func applyNewOpts(cmd *cli.Command, c *Config) error {
 		c.New.Type = t
 	}
 
+	c.New.Force = cmd.Bool("force")
+
 	return nil
 }

@@ -97,7 +97,7 @@ func tuiAction(ctx context.Context, cmd *cli.Command) error {
 	// Sort alphabetically
 	sort.Slice(
 		items,
-		func(i, j int) bool { return items[i].Name < items[j].Name },
+		func(i, j int) bool { return items[i].Issuer < items[j].Issuer },
 	)
 
 	l.items = items
@@ -226,7 +226,7 @@ func (l list) View() string {
 
 	for _, v := range l.items {
 		l.rows = append(l.rows, table.Row{
-			v.Name, v.Account, v.currentCode,
+			v.Issuer, v.Account, v.currentCode,
 		})
 	}
 

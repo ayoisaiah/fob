@@ -53,6 +53,14 @@ func (o *NewOpts) NeedsInteraction() bool {
 	return false
 }
 
+func (o *NewOpts) Label() string {
+	if o.Account == "" {
+		return o.Issuer
+	}
+
+	return fmt.Sprintf("%s:%s", o.Issuer, o.Account)
+}
+
 type (
 	Config struct {
 		// Paths are resolved at runtime

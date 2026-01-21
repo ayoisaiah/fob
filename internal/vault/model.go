@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/ayoisaiah/fob/pkg/config"
@@ -18,7 +19,7 @@ type Vault struct {
 
 // Item represents a single 2FA service.
 type Item struct {
-	Name      string           `json:"name"`
+	Issuer    string           `json:"Issuer"`
 	Account   string           `json:"account"`
 	Secret    string           `json:"secret"`
 	Digits    int              `json:"digits"`
@@ -27,6 +28,15 @@ type Item struct {
 	Type      config.OTPType   `json:"type"`
 	Counter   uint64           `json:"counter"` // Needed for HOTP
 	CreatedAt time.Time        `json:"created_at"`
+}
+
+// Label returns the formatted identifier (name or name:account).
+func (i Item) Label() string {
+	if i.Account == "" {
+		return i.Issuer
+	}
+
+	return fmt.Sprintf("%s:%s", i.Issuer, i.Account)
 }
 
 // NewVault creates a fresh, empty vault.

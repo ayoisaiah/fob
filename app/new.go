@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
@@ -62,7 +63,7 @@ var (
 	flagForce = &cli.BoolFlag{
 		Name:    "force",
 		Aliases: []string{"f"},
-		Usage:   "Overwrite if service already exists",
+		Usage:   "Overwrite an existing authenticator",
 	}
 )
 
@@ -79,13 +80,9 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		config.WithInteractiveConfig(),
 	)
 
-	v, err := vault.Load(config.Get().Paths.Vault, masterKey)
+	v, err := vault.Load(cfg.Paths.Vault, masterKey)
 	if err != nil {
 		return err
-	}
-
-	if _, exists := v.Get(cfg.New.Issuer); exists && !cmd.Bool("force") {
-		return errDuplicateService.Fmt(cfg.New.Issuer)
 	}
 
 	err = v.Add(cfg.New)
@@ -93,7 +90,15 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	item, _ := v.Get(cfg.New.Issuer)
+	item, ok := v.Get(cfg.New.Label())
+	if !ok {
+		panic(
+			fmt.Sprintf(
+				"item '%s' missing immediately after save",
+				cfg.New.Label(),
+			),
+		)
+	}
 
 	report.PrintSuccess(item)
 

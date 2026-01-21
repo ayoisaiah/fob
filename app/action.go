@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
 	"github.com/urfave/cli/v3"
 	"golang.design/x/clipboard"
 )
+
+var errServiceNotFound = &apperr.Error{Message: "service not found in vault"}
 
 // defaultAction is the default command (e.g. `fob github`)
 func defaultAction(ctx context.Context, cmd *cli.Command) error {
