@@ -22,14 +22,18 @@ var (
 func (v *Vault) Add(newCfg *config.NewOpts) error {
 	key := newCfg.Label()
 
-	item, exists := v.Items[key]
-
-	if exists && !newCfg.Force {
+	if _, exists := v.Items[key]; exists && !newCfg.Force {
 		return errDuplicateAuth.Fmt(key)
 	}
 
-	if item.Secret == newCfg.Secret {
-		return errDuplicateSecret.Fmt(item.Label())
+	for existingKey, existingItem := range v.Items {
+		if existingKey == key {
+			continue
+		}
+
+		if newCfg.Secret == existingItem.Secret {
+			return errDuplicateSecret.Fmt(existingItem.Label())
+		}
 	}
 
 	v.Items[key] = Item{
