@@ -5,6 +5,7 @@ package report
 import (
 	"fmt"
 	"os"
+	"text/tabwriter"
 
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
@@ -21,10 +22,10 @@ var (
 	styleSuccess = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("42")).
 			Bold(true)
-		// Green
+	// Green
 	styleSubtle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("241"))
-		// Gray
+	// Gray
 	styleCode = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("212")).
 			Bold(true)
@@ -46,7 +47,7 @@ func PrintSuccess(item vault.Item) {
 	name := styleSuccess.Render(item.Issuer)
 	account := styleSubtle.Render(fmt.Sprintf("(%s)", item.Account))
 
-	fmt.Printf("%s %s %s\n\n", check, name, account)
+	fmt.Printf("%s %s %s\n", check, name, account)
 
 	// // 2. The Immediate Code (Delight Factor)
 	// // Don't force them to run a new command; show the code they need right now.
@@ -86,4 +87,30 @@ func Fatal(err error) {
 
 func ShortHelp(helpText string) {
 	pterm.Fprintln(config.Stderr, helpText)
+}
+
+// PrintMatches renders a list of items with their current codes.
+func PrintMatches(label string, code string) {
+	// Styles
+	nameStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("252"))
+		// White
+	codeStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("212")).
+		Bold(true)
+		// Pink
+
+	// Tabwriter for alignment
+	// minwidth, tabwidth, padding, padchar, flags
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 4, ' ', 0)
+
+	row := fmt.Sprintf("  %s\t%s",
+		nameStyle.Render(label),
+		codeStyle.Render(code),
+	)
+
+	fmt.Fprintln(w, row)
+
+	w.Flush()
+	fmt.Println() // Trailing newline
 }

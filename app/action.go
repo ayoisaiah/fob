@@ -9,8 +9,8 @@ import (
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
+	"github.com/ayoisaiah/fob/report"
 	"github.com/urfave/cli/v3"
-	"golang.design/x/clipboard"
 )
 
 var errServiceNotFound = &apperr.Error{Message: "service not found in vault"}
@@ -35,19 +35,18 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	item, ok := v.Get(serviceName)
-	if !ok {
-		return errServiceNotFound
+	items := v.Find(serviceName)
+
+	for _, item := range items {
+		code, err := otp.GenerateTOTP(item.Secret, item.Period, item.Digits)
+		if err != nil {
+			return err
+		}
+
+		report.PrintMatches(item.Label(), fmt.Sprint(code))
 	}
 
-	code, err := otp.GenerateTOTP(item.Secret, item.Period, item.Digits)
-	if err != nil {
-		return err
-	}
-
-	fmt.Println(code)
-
-	clipboard.Write(clipboard.FmtText, []byte(code))
+	// clipboard.Write(clipboard.FmtText, []byte(code))
 
 	return nil
 }
