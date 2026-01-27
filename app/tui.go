@@ -2,12 +2,15 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
+
+	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/table"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -15,8 +18,16 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-// --- Styles ---
+const (
+	widthName    = 10
+	widthAccount = 20
+	widthCode    = 10
+	widthBar     = 12
+	widthTimer   = 4
+)
+
 var (
+	docStyle      = lipgloss.NewStyle().Margin(1, 2)
 	styleSelected = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("212")).
 			Bold(true)
@@ -36,7 +47,28 @@ var (
 	// Red
 	styleYellow = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("220"))
-	// Yellow
+		// Yellow
+
+	styleName = lipgloss.NewStyle().
+			Width(widthName).
+			Foreground(lipgloss.Color("252"))
+	// White
+	styleAccount = lipgloss.NewStyle().
+			Width(widthAccount).
+			Foreground(lipgloss.Color("241"))
+	// Gray
+	styleBar = lipgloss.NewStyle().
+			Width(widthBar).
+			Foreground(lipgloss.Color("42"))
+	// Green
+	styleTimer = lipgloss.NewStyle().
+			Width(widthTimer).
+			Align(lipgloss.Right).
+			Foreground(lipgloss.Color("241"))
+		// Gray
+
+	// Separator (optional visual spacer)
+	sep = lipgloss.NewStyle().Foreground(lipgloss.Color("236")).SetString(" : ")
 )
 
 // --- Model ---
@@ -45,6 +77,17 @@ type item struct {
 	currentCode string
 	remaining   int
 	percent     float64
+}
+
+func (i item) Title() string {
+	return renderRow(i.Issuer, i.currentCode, 30, 30)
+	// return fmt.Sprintf("%s:%s -> %s", i.Issuer, i.Account, i.currentCode)
+}
+
+func (i item) Description() string { return i.Account }
+
+func (i item) FilterValue() string {
+	return fmt.Sprintf("%s:%s -> %s", i.Issuer, i.Account, i.currentCode)
 }
 
 type model struct {
@@ -58,10 +101,9 @@ type model struct {
 	tableRows  []table.Row
 }
 
-type list struct {
-	items   []item
-	rows    []table.Row
-	columns []table.Column
+type authList struct {
+	items []item
+	list  list.Model
 }
 
 // TickMsg is sent every second to update timers
@@ -85,16 +127,13 @@ func tuiAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	// var m model
+	var l authList
 
-	var l list
-
-	// 2. Prepare Items
 	var items []item
 	for _, i := range v.Items {
 		items = append(items, item{Item: i})
 	}
-	// Sort alphabetically
+
 	sort.Slice(
 		items,
 		func(i, j int) bool { return items[i].Issuer < items[j].Issuer },
@@ -102,46 +141,57 @@ func tuiAction(ctx context.Context, cmd *cli.Command) error {
 
 	l.items = items
 
-	// // 3. Setup Filter Input
-	// ti := textinput.New()
-	// ti.Placeholder = "Filter..."
-	// ti.CharLimit = 20
-	// ti.Width = 20
+	var items2 []list.Item
 
-	// m.items = items
-	// m.filtered = items
-	// m.filter = ti
+	for _, i := range l.items {
+		items2 = append(items2, i)
+	}
 
-	// 4. Run Program
-	p := tea.NewProgram(l)
+	delegate := list.NewDefaultDelegate()
+	// delegate.ShowDescription = false
+
+	l.list = list.New(items2, delegate, 0, 0)
+	l.list.Title = "FOB 2FA"
+
+	p := tea.NewProgram(l, tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (l list) Init() tea.Cmd {
+func (l authList) Init() tea.Cmd {
+	l.generateCode()
 	return doTick()
 }
 
-func (l list) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// var cmd tea.Cmd
+func (l authList) generateCode() {
+	for i := range l.items {
+		// Recalculate OTP
+		it := &l.items[i]
+		if it.Type == config.TypeTOTP {
+			code, _ := otp.GenerateTOTP(it.Secret, it.Period, it.Digits)
+			it.currentCode = code
+			fmt.Println(it.currentCode)
+
+			// Calc Time Remaining
+			now := time.Now().Unix()
+			it.remaining = it.Period - int(now%int64(it.Period))
+			it.percent = float64(it.remaining) / float64(it.Period)
+		}
+	}
+}
+
+func (l authList) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
 
 	switch msg := msg.(type) {
 	case TickMsg:
-		for i := range l.items {
-			// Recalculate OTP
-			it := &l.items[i]
-			if it.Type == config.TypeTOTP {
-				code, _ := otp.GenerateTOTP(it.Secret, it.Period, it.Digits)
-				it.currentCode = code
+		l.generateCode()
 
-				// Calc Time Remaining
-				now := time.Now().Unix()
-				it.remaining = it.Period - int(now%int64(it.Period))
-				it.percent = float64(it.remaining) / float64(it.Period)
-			}
-		}
+	case tea.WindowSizeMsg:
+		h, v := docStyle.GetFrameSize()
+		l.list.SetSize(msg.Width-h, msg.Height-v)
 
 		// Clear "Copied" message after 2 ticks
 		// if m.copyTimer > 0 {
@@ -198,61 +248,13 @@ func (l list) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	return l, nil
+	l.list, cmd = l.list.Update(msg)
+
+	return l, cmd
 }
 
-// // --- Helper: Filter Logic ---
-// func (m *model) applyFilter() {
-// 	query := strings.ToLower(m.filter.Value())
-// 	var matches []item
-// 	for _, i := range m.items {
-// 		if strings.Contains(strings.ToLower(i.Name), query) ||
-// 			strings.Contains(strings.ToLower(i.Account), query) {
-// 			matches = append(matches, i)
-// 		}
-// 	}
-// 	m.filtered = matches
-// 	m.cursor = 0 // Reset cursor
-// }
-
-func (l list) View() string {
-	// s := "\n"
-	l.columns = []table.Column{
-		{Title: "Name", Width: 4},
-		{Title: "Account", Width: 20},
-		{Title: "Code", Width: 8},
-		// {Title: "Population", Width: 10},
-	}
-
-	for _, v := range l.items {
-		l.rows = append(l.rows, table.Row{
-			v.Issuer, v.Account, v.currentCode,
-		})
-	}
-
-	// Header / Filter Bar
-	// if m.filterMode || m.filter.Value() != "" {
-	// 	s += fmt.Sprintf("Search: %s\n\n", m.filter.View())
-	// }
-
-	// Status Message (Copied!)
-	// if m.copyMsg != "" {
-	// 	s += lipgloss.NewStyle().
-	// 		Background(lipgloss.Color("42")).
-	// 		Foreground(lipgloss.Color("0")).
-	// 		Padding(0, 1).
-	// 		Render(m.copyMsg) +
-	// 		"\n\n"
-	// }
-
-	t := table.New(
-		table.WithColumns(l.columns),
-		table.WithRows(l.rows),
-		table.WithFocused(true),
-		// table.WithHeight(7),
-	)
-
-	return t.View()
+func (l authList) View() string {
+	return docStyle.Render(l.list.View())
 }
 
 // Helper to prevent misalignment
@@ -261,4 +263,29 @@ func truncate(s string, max int) string {
 		return s[:max-1] + "…"
 	}
 	return s
+}
+
+// renderRow renders a single aligned row
+func renderRow(name, code string, remaining, period int) string {
+	// 1. Truncate text if it's too long to prevent alignment breaking
+	name = truncate(name, widthName)
+
+	// 2. Generate Progress Bar
+	// Example: ■■■■■------
+	// percent := float64(remaining) / float64(period)
+	// filledCount := int(float64(widthBar-1) * percent) // -1 for safety
+	// bar := strings.Repeat(
+	// 	"■",
+	// 	filledCount,
+	// ) + strings.Repeat(
+	// 	"-",
+	// 	(widthBar-1)-filledCount,
+	// )
+
+	// 3. Render Columns
+	return lipgloss.JoinHorizontal(lipgloss.Left,
+		styleName.Render(name),
+		styleCode.Render(code),
+		// styleBar.Render(bar),
+	)
 }
