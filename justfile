@@ -15,8 +15,8 @@ test filter='.*':
 test-pkg filter='.*':
 	@go test ./... -race -json -coverprofile=coverage.out -coverpkg=. -run={{filter}} 2>&1 | {{toolprefix}} gotestfmt -hide 'empty-packages'
 
-# Build native archives. Use GoReleaser’s own dependency graph to avoid Viper conflicts.
-goreleaser := "go run github.com/goreleaser/goreleaser/v2@v2.9.0"
+# Build native archives. Use GoReleaser’s own dependency graph to avoid glob conflicts.
+goreleaser := "go run github.com/goreleaser/goreleaser/v2@v2.20.6"
 release-snapshot:
 	@{{goreleaser}} release --clean --skip=publish --snapshot
 

@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	_ "image/png" // Register the clipboard PNG decoder.
@@ -9,12 +10,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
-	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
 	"github.com/urfave/cli/v3"
 	"golang.design/x/clipboard"
+
+	"github.com/ayoisaiah/fob/internal/apperr"
+	"github.com/ayoisaiah/fob/internal/otp"
 )
 
 var (
@@ -53,13 +55,13 @@ var (
 	}
 )
 
-func WithClipBoardConfig(cmd *cli.Command) Option {
+func WithClipBoardConfig(ctx context.Context, cmd *cli.Command) Option {
 	return func(c *Config) error {
 		if cmd.Args().Len() > 0 {
 			return nil
 		}
 
-		newOpts, err := readQR(clipboard.Init)
+		newOpts, err := readQR(ctx, clipboard.Init)
 		if err != nil {
 			if errors.Is(err, errClipboardEmpty) || errors.Is(err, errClipboardInit) {
 				return nil
@@ -107,19 +109,27 @@ func WithClipBoardConfig(cmd *cli.Command) Option {
 }
 
 // readQR attempts to read an image or text from the clipboard and parse it.
-func readQR(initClipboard func() error) (*NewOpts, error) {
+func readQR(ctx context.Context, initClipboard func() error) (*NewOpts, error) {
 	if err := initClipboard(); err != nil {
 		return nil, errClipboardInit
 	}
 
 	// Try reading image (QR code)
-	imgBytes := clipboard.Read(clipboard.FmtImage)
+	imgBytes, err := clipboard.Read(ctx, clipboard.FmtImage)
+	if err != nil && !errors.Is(err, clipboard.ErrNoData) && !errors.Is(err, clipboard.ErrUnsupported) {
+		return nil, errClipboardInit.Wrap(err)
+	}
+
 	if len(imgBytes) > 0 {
 		return decodeQRImage(imgBytes)
 	}
 
 	// Try reading text (Raw otpauth:// URI)
-	textBytes := clipboard.Read(clipboard.FmtText)
+	textBytes, err := clipboard.Read(ctx, clipboard.FmtText)
+	if err != nil && !errors.Is(err, clipboard.ErrNoData) && !errors.Is(err, clipboard.ErrUnsupported) {
+		return nil, errClipboardInit.Wrap(err)
+	}
+
 	if len(textBytes) > 0 {
 		text := strings.TrimSpace(string(textBytes))
 
