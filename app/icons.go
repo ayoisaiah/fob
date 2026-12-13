@@ -1,8 +1,9 @@
 package app
 
 import (
-	"github.com/charmbracelet/lipgloss"
 	"strings"
+
+	"github.com/charmbracelet/lipgloss"
 )
 
 type issuerIcon struct {
@@ -10,14 +11,16 @@ type issuerIcon struct {
 	color lipgloss.Color
 }
 
+const iconBlueColor lipgloss.Color = "#579dff"
+
 // Nerd Fonts glyph names and code points: https://github.com/ryanoasis/nerd-fonts/blob/master/glyphnames.json
 var issuerIcons = map[string]issuerIcon{
 	"amazon":         {"\uf270", "#ff9900"},
 	"apple":          {"\uf179", "#ffffff"},
-	"atlassian":      {"\uef32", "#579dff"},
+	"atlassian":      {"\uef32", iconBlueColor},
 	"aws":            {"\uf0ef", "#ff9900"},
 	"azure":          {"\ue754", "#50acff"},
-	"bitbucket":      {"\uf171", "#579dff"},
+	"bitbucket":      {"\uf171", iconBlueColor},
 	"cloudflare":     {"\ue792", "#f6821f"},
 	"digitalocean":   {"\ue7ae", "#409cff"},
 	"discord":        {"\uf1ff", "#8492ff"},
@@ -29,7 +32,7 @@ var issuerIcons = map[string]issuerIcon{
 	"gitlab":         {"\uf296", "#fc6d26"},
 	"google":         {"\uf1a0", "#669df6"},
 	"instagram":      {"\uf16d", "#e668a8"},
-	"jira":           {"\uef56", "#579dff"},
+	"jira":           {"\uef56", iconBlueColor},
 	"linkedin":       {"\uf0e1", "#409cff"},
 	"microsoft":      {"\ued04", "#54b6ff"},
 	"npm":            {"\ued0e", "#ff6060"},
@@ -51,10 +54,11 @@ var issuerIcons = map[string]issuerIcon{
 	"youtube":        {"\uf16a", "#ff4848"},
 }
 
-func (m *tuiModel) icon(issuer string, style lipgloss.Style) string {
+func (m *tuiModel) icon(issuer string, style *lipgloss.Style) string {
 	if !m.icons || issuer == "" {
 		return ""
 	}
+
 	name := strings.ToLower(strings.TrimSpace(issuer))
 	switch name {
 	case "amazon web services":
@@ -70,9 +74,11 @@ func (m *tuiModel) icon(issuer string, style lipgloss.Style) string {
 	case "microsoft 365", "office 365":
 		name = "microsoft"
 	}
+
 	icon, ok := issuerIcons[name]
 	if !ok {
 		icon = issuerIcon{"\uf084", "#78787b"}
 	}
+
 	return style.Foreground(icon.color).Render(icon.glyph + " ")
 }

@@ -49,7 +49,10 @@ func (v *Vault) StageImport(entries []config.NewOpts) error {
 
 // StageImportWithOptions checks and stages a batch of imported accounts.
 // When skipDuplicates is true, entries with an existing label or secret are skipped instead of failing.
-func (v *Vault) StageImportWithOptions(entries []config.NewOpts, skipDuplicates bool) (ImportResult, error) {
+func (v *Vault) StageImportWithOptions(
+	entries []config.NewOpts,
+	skipDuplicates bool,
+) (ImportResult, error) {
 	next := *v
 	next.Items = maps.Clone(v.Items)
 

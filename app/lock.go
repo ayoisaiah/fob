@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 func (m *tuiModel) idleTime() time.Duration {
@@ -21,10 +22,12 @@ func (m *tuiModel) lockStatus() string {
 	if m.autoLock <= 0 {
 		return ""
 	}
+
 	left := m.autoLock - m.idleTime()
 	if left >= time.Minute {
 		return fmt.Sprintf("🔓 locks in %dm", left/time.Minute)
 	}
+
 	return fmt.Sprintf("🔓 locks in %ds", max(1, 1+(left-1)/time.Second))
 }
 
@@ -32,7 +35,9 @@ func (m *tuiModel) lock() {
 	if m.unlocked != nil {
 		m.unlocked.Lock()
 	}
+
 	clear(m.accounts)
+
 	password := textinput.New()
 	password.Prompt = "Password  "
 	password.EchoMode = textinput.EchoPassword
@@ -48,9 +53,17 @@ func (m *tuiModel) lock() {
 	}
 }
 
-func passwordWidth(width int) int { return max(1, min(32, width-12)) }
+func passwordWidth(width int) int {
+	const (
+		maxPasswordWidth     = 32
+		passwordWidthPadding = 12
+	)
+
+	return max(1, min(maxPasswordWidth, width-passwordWidthPadding))
+}
 
 func (m *tuiModel) lockedKey(k tea.KeyMsg) tea.Cmd {
+	//nolint:exhaustive // Only handle unlock and exit keys; forward all others.
 	switch k.Type {
 	case tea.KeyCtrlC, tea.KeyEsc:
 		return tea.Quit
@@ -58,15 +71,19 @@ func (m *tuiModel) lockedKey(k tea.KeyMsg) tea.Cmd {
 		if m.password.Value() == "" {
 			return nil
 		}
+
 		v, err := vault.OpenExisting(m.vaultPath, m.password.Value())
 		m.password.Reset()
+
 		if err != nil {
 			m.unlockError = "Unable to open vault"
 			if errors.Is(err, vault.ErrUnlockFailed) {
 				m.unlockError = "Incorrect password or damaged vault"
 			}
+
 			return nil
 		}
+
 		next := newTUIAt(v.List(), m.nowFunc)
 		next.unlocked = v
 		next.vaultName, next.vaultPath = m.vaultName, m.vaultPath
@@ -80,17 +97,26 @@ func (m *tuiModel) lockedKey(k tea.KeyMsg) tea.Cmd {
 			m.password, _ = m.password.Update(textinput.Paste())
 			return nil
 		}
+
 		var cmd tea.Cmd
+
 		m.password, cmd = m.password.Update(k)
+
 		return cmd
 	}
+
 	return nil
 }
 
 func (m *tuiModel) lockView() string {
-	prompt := primary.Render("🔒 Vault "+m.vaultName) + "\n\n" + m.password.View() + "\n\n" + dim.Render("⏎ unlock · esc quit")
+	prompt := primary.Render(
+		"🔒 Vault "+m.vaultName,
+	) + "\n\n" + m.password.View() + "\n\n" + dim.Render(
+		"⏎ unlock · esc quit",
+	)
 	if m.unlockError != "" {
 		prompt += "\n" + body.Foreground(red).Render(m.unlockError)
 	}
+
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, prompt)
 }

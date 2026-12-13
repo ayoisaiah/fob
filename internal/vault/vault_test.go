@@ -126,7 +126,10 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := Load(tamperedHeaderPath, "correct-horse-battery"); !errors.Is(err, ErrUnlockFailed) {
+	if _, err := Load(tamperedHeaderPath, "correct-horse-battery"); !errors.Is(
+		err,
+		ErrUnlockFailed,
+	) {
 		t.Fatalf("expected ErrUnlockFailed on tampered header, got %v", err)
 	}
 
@@ -287,7 +290,8 @@ func TestVault_Operations(t *testing.T) {
 
 	// Find & List sorted order
 	matches := v.Find(testIssuer)
-	if len(matches) != 2 || matches[0].Label() != "github:personal" || matches[1].Label() != "github:work" {
+	if len(matches) != 2 || matches[0].Label() != "github:personal" ||
+		matches[1].Label() != "github:work" {
 		t.Fatalf("unexpected Find results: %+v", matches)
 	}
 
@@ -362,8 +366,12 @@ func TestStageImportAtomic(t *testing.T) {
 
 	v := Vault{Items: map[string]Item{oldIssuer: {Issuer: oldIssuer, Secret: testSecret3}}}
 
-	entries := []config.NewOpts{{Issuer: "new", Secret: testSecret, Period: 30, Digits: 6}, {Issuer: oldIssuer, Secret: testSecret2, Period: 30, Digits: 6, Force: true}}
-	if err := v.StageImport(entries); err == nil || len(v.Items) != 1 || v.Items[oldIssuer].Secret != testSecret3 {
+	entries := []config.NewOpts{
+		{Issuer: "new", Secret: testSecret, Period: 30, Digits: 6},
+		{Issuer: oldIssuer, Secret: testSecret2, Period: 30, Digits: 6, Force: true},
+	}
+	if err := v.StageImport(entries); err == nil || len(v.Items) != 1 ||
+		v.Items[oldIssuer].Secret != testSecret3 {
 		t.Fatal("conflicting import changed vault")
 	}
 
@@ -381,9 +389,26 @@ func TestStageImportSkipDuplicates(t *testing.T) {
 
 	created := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
 	entries := []config.NewOpts{
-		{Issuer: oldIssuer, Secret: testSecret2, Period: 30, Digits: 6},                                // duplicate label
-		{Issuer: "alias", Secret: "mzxw6ytb", Period: 30, Digits: 6},                                   // duplicate secret
-		{Issuer: "fresh", Secret: testSecret, Period: 30, Digits: 6, Pinned: true, CreatedAt: created}, // new
+		{
+			Issuer: oldIssuer,
+			Secret: testSecret2,
+			Period: 30,
+			Digits: 6,
+		}, // duplicate label
+		{
+			Issuer: "alias",
+			Secret: "mzxw6ytb",
+			Period: 30,
+			Digits: 6,
+		}, // duplicate secret
+		{
+			Issuer:    "fresh",
+			Secret:    testSecret,
+			Period:    30,
+			Digits:    6,
+			Pinned:    true,
+			CreatedAt: created,
+		}, // new
 	}
 
 	res, err := v.StageImportWithOptions(entries, true)

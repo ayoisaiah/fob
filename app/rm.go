@@ -7,10 +7,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/report"
 	"github.com/charmbracelet/huh"
 	"github.com/urfave/cli/v3"
+
+	"github.com/ayoisaiah/fob/internal/vault"
+	"github.com/ayoisaiah/fob/report"
 )
 
 var errRemoveUsage = errors.New("specify an authenticator to remove (e.g. 'fob rm github:work')")
@@ -22,7 +23,7 @@ var rmCmd = cli.Command{
 	ArgsUsage: "<issuer>[:<account>]",
 	Flags: []cli.Flag{
 		&cli.BoolFlag{
-			Name:    "force",
+			Name:    flagForceName,
 			Aliases: []string{"f"},
 			Usage:   "Remove without confirmation",
 		},
@@ -66,8 +67,8 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 
 		if len(matches) > 1 {
 			labels := make([]string, len(matches))
-			for i, m := range matches {
-				labels[i] = m.Label()
+			for i := range matches {
+				labels[i] = matches[i].Label()
 			}
 
 			return errAmbiguousMatch.Fmt(query, strings.Join(labels, ", "))
@@ -78,7 +79,9 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 
 	if !cmd.Bool("force") {
 		if !isTerminal(os.Stdin) {
-			return errors.New("refusing to remove without confirmation in non-interactive mode (use --force)")
+			return errors.New(
+				"refusing to remove without confirmation in non-interactive mode (use --force)",
+			)
 		}
 
 		confirmed := false

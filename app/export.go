@@ -109,14 +109,24 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 	if !force && (overwrite || !cmd.Bool("yes")) {
 		title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", len(entries), format)
 		if overwrite {
-			title = fmt.Sprintf("Overwrite %q with %d unencrypted TOTP secrets (%s)?", outPath, len(entries), format)
+			title = fmt.Sprintf(
+				"Overwrite %q with %d unencrypted TOTP secrets (%s)?",
+				outPath,
+				len(entries),
+				format,
+			)
 			if !isTerminal(os.Stdin) {
-				return fmt.Errorf("refusing to overwrite %q without confirmation (use --force)", outPath)
+				return fmt.Errorf(
+					"refusing to overwrite %q without confirmation (use --force)",
+					outPath,
+				)
 			}
 		}
 
 		if !isTerminal(os.Stdin) {
-			return errors.New("refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)")
+			return errors.New(
+				"refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)",
+			)
 		}
 
 		confirmed := false
@@ -145,7 +155,13 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			return err
 		}
 
-		fmt.Fprintf(cmd.Writer, "Exported %d TOTP accounts to %s (%s).\n", len(entries), outPath, format)
+		fmt.Fprintf(
+			cmd.Writer,
+			"Exported %d TOTP accounts to %s (%s).\n",
+			len(entries),
+			outPath,
+			format,
+		)
 
 		return nil
 	}

@@ -120,6 +120,7 @@ func Load(path, password string) (*Vault, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return NewVault(path, password)
 	}
+
 	return v, err
 }
 
@@ -213,13 +214,15 @@ func encodeHeader(p argon2Params, salt []byte) []byte {
 	binary.BigEndian.PutUint32(buf[6:10], p.Time)
 	binary.BigEndian.PutUint32(buf[10:14], p.Memory)
 	buf[14] = p.Threads
-	buf[15] = byte(len(salt)) //nolint:gosec // Salt length comes from a byte in v2 or the 16-byte generator.
+	buf[15] = byte(len(salt)) //nolint:gosec // Salt length is 16 bytes.
 	copy(buf[headerBaseSize:], salt)
 
 	return buf
 }
 
-func decodeHeader(raw []byte) (header []byte, params argon2Params, salt, ciphertext []byte, err error) {
+func decodeHeader(
+	raw []byte,
+) (header []byte, params argon2Params, salt, ciphertext []byte, err error) {
 	if len(raw) < headerBaseSize {
 		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: truncated header", ErrCorruptVault)
 	}
@@ -229,11 +232,19 @@ func decodeHeader(raw []byte) (header []byte, params argon2Params, salt, ciphert
 	}
 
 	if raw[4] != vaultFileVersion {
-		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: unsupported version %d", ErrCorruptVault, raw[4])
+		return nil, argon2Params{}, nil, nil, fmt.Errorf(
+			"%w: unsupported version %d",
+			ErrCorruptVault,
+			raw[4],
+		)
 	}
 
 	if raw[5] != kdfArgon2id {
-		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: unsupported kdf %d", ErrCorruptVault, raw[5])
+		return nil, argon2Params{}, nil, nil, fmt.Errorf(
+			"%w: unsupported kdf %d",
+			ErrCorruptVault,
+			raw[5],
+		)
 	}
 
 	params = argon2Params{
@@ -243,7 +254,10 @@ func decodeHeader(raw []byte) (header []byte, params argon2Params, salt, ciphert
 	}
 	// The header is unauthenticated until decryption. Only accept the profile written by v2.
 	if params != defaultArgon2Params() {
-		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: invalid kdf parameters", ErrCorruptVault)
+		return nil, argon2Params{}, nil, nil, fmt.Errorf(
+			"%w: invalid kdf parameters",
+			ErrCorruptVault,
+		)
 	}
 
 	saltLen := int(raw[15])

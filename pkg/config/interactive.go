@@ -1,8 +1,9 @@
 package config
 
 import (
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/charmbracelet/huh"
+
+	"github.com/ayoisaiah/fob/internal/apperr"
 )
 
 var errInputRequired = &apperr.Error{

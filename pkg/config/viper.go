@@ -50,7 +50,9 @@ func WithViperConfig() Option {
 		if err != nil || timeout < 0 {
 			return errors.New("auto_lock must be a duration such as 5m or 0 to disable")
 		}
+
 		c.AutoLock = timeout
+
 		return validateDefaults(c.New)
 	}
 }

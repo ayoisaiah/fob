@@ -62,7 +62,11 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 		},
 		Action: defaultAction,
 		Flags: []cli.Flag{
-			&cli.StringFlag{Name: "vault", Value: config.DefaultVault, Usage: "Select a vault by name"},
+			&cli.StringFlag{
+				Name:  "vault",
+				Value: config.DefaultVault,
+				Usage: "Select a vault by name",
+			},
 			flagCopy,
 			flagRaw,
 		},

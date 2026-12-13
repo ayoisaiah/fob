@@ -72,7 +72,8 @@ func ParseBackupWithFormat(data []byte, format BackupFormat) ([]NewOpts, int, er
 	for i := range entries {
 		normalizeImportedEntry(&entries[i])
 
-		if entries[i].Issuer == "" || strings.IndexFunc(entries[i].Label(), unicode.IsControl) >= 0 {
+		if entries[i].Issuer == "" ||
+			strings.IndexFunc(entries[i].Label(), unicode.IsControl) >= 0 {
 			return nil, 0, fmt.Errorf("TOTP entry %d: invalid label", i+1)
 		}
 	}
@@ -177,7 +178,11 @@ func parseLineBackup(data []byte, format BackupFormat) ([]NewOpts, int, error) {
 
 	for _, batch := range batches {
 		if uint64(len(batch.seen)) != batch.size {
-			return nil, 0, fmt.Errorf("incomplete Google migration batch: received %d of %d parts", len(batch.seen), batch.size)
+			return nil, 0, fmt.Errorf(
+				"incomplete Google migration batch: received %d of %d parts",
+				len(batch.seen),
+				batch.size,
+			)
 		}
 	}
 

@@ -46,7 +46,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	var input = cmd.Root().Reader
+	input := cmd.Root().Reader
 	if path := cmd.Args().First(); path != "-" {
 		f, err := os.Open(path)
 		if err != nil {
@@ -78,7 +78,13 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		}
 
 		if res.Duplicates > 0 {
-			fmt.Fprintf(cmd.Writer, "Validated %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries. Vault not opened.\n", res.Imported, res.Duplicates, skipped)
+			fmt.Fprintf(
+				cmd.Writer,
+				"Validated %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries. Vault not opened.\n",
+				res.Imported,
+				res.Duplicates,
+				skipped,
+			)
 		} else {
 			fmt.Fprintf(cmd.Writer, "Validated %d TOTP accounts, skipped %d non-TOTP entries. Vault not opened.\n", res.Imported, skipped)
 		}
@@ -115,7 +121,13 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	}
 
 	if res.Duplicates > 0 {
-		fmt.Fprintf(cmd.Writer, "Imported %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries.\n", res.Imported, res.Duplicates, skipped)
+		fmt.Fprintf(
+			cmd.Writer,
+			"Imported %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries.\n",
+			res.Imported,
+			res.Duplicates,
+			skipped,
+		)
 	} else {
 		fmt.Fprintf(cmd.Writer, "Imported %d TOTP accounts, skipped %d non-TOTP entries.\n", res.Imported, skipped)
 	}

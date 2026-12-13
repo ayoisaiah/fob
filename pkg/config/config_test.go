@@ -36,7 +36,8 @@ func TestParseOTPUri(t *testing.T) {
 			t.Errorf("unexpected secret: %q", opts.Secret)
 		}
 
-		if opts.Algorithm != AlgoSHA256 || opts.Digits != 8 || opts.Period != 60 || opts.Type != TypeTOTP {
+		if opts.Algorithm != AlgoSHA256 || opts.Digits != 8 || opts.Period != 60 ||
+			opts.Type != TypeTOTP {
 			t.Errorf("unexpected params: %+v", opts)
 		}
 	})
@@ -99,7 +100,8 @@ func TestDecodeQRImage(t *testing.T) {
 		t.Fatalf("decodeQRImage failed: %v", err)
 	}
 
-	if opts.Issuer != "Acme" || opts.Account != "alice@acme.test" || opts.Secret != "JBSWY3DPEHPK3PXP" {
+	if opts.Issuer != "Acme" || opts.Account != "alice@acme.test" ||
+		opts.Secret != "JBSWY3DPEHPK3PXP" {
 		t.Fatalf("unexpected decoded opts: %+v", opts)
 	}
 
@@ -146,19 +148,23 @@ func TestViperConfig(t *testing.T) {
 		t.Fatalf("WithViperConfig default creation failed: %v", err)
 	}
 
-	if c.New.Digits != 6 || c.New.Period != 30 || c.New.Algorithm != AlgoSHA1 || c.New.Type != TypeTOTP {
+	if c.New.Digits != 6 || c.New.Period != 30 || c.New.Algorithm != AlgoSHA1 ||
+		c.New.Type != TypeTOTP {
 		t.Fatalf("unexpected defaults: %+v", c.New)
 	}
 
 	if c.AutoLock != 5*time.Minute {
 		t.Fatal("unexpected default timeout")
 	}
+
 	if !c.Icons {
 		t.Fatal("icons should default to enabled")
 	}
+
 	if err := os.WriteFile(cfgPath, []byte("icons: false\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := WithViperConfig()(c); err != nil || c.Icons {
 		t.Fatal("could not disable icons")
 	}
@@ -173,7 +179,9 @@ func TestViperConfig(t *testing.T) {
 		if err := os.WriteFile(cfgPath, []byte("auto_lock: "+tc.value+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := WithViperConfig()(c); (err != nil) != tc.invalid || !tc.invalid && c.AutoLock != tc.duration {
+
+		if err := WithViperConfig()(c); (err != nil) != tc.invalid ||
+			!tc.invalid && c.AutoLock != tc.duration {
 			t.Errorf("unexpected timeout result for %s", tc.value)
 		}
 	}
@@ -192,7 +200,7 @@ func TestViperConfig(t *testing.T) {
 func TestUnavailableClipboard(t *testing.T) {
 	t.Parallel()
 
-	_, err := readQR(func() error { return errors.New("no display") })
+	_, err := readQR(t.Context(), func() error { return errors.New("no display") })
 	if !errors.Is(err, errClipboardInit) {
 		t.Fatalf("expected interactive fallback sentinel, got %v", err)
 	}
@@ -217,7 +225,9 @@ func TestInvalidImportURIs(t *testing.T) {
 func TestStratumBackup(t *testing.T) {
 	t.Parallel()
 
-	data := []byte(`{"Authenticators":[{"Type":1},{"Type":2,"Issuer":"Acme","Username":"home","Secret":"MZXW6YTB","Algorithm":2,"Digits":8,"Period":60}]}`)
+	data := []byte(
+		`{"Authenticators":[{"Type":1},{"Type":2,"Issuer":"Acme","Username":"home","Secret":"MZXW6YTB","Algorithm":2,"Digits":8,"Period":60}]}`,
+	)
 
 	entries, skipped, err := ParseBackup(data)
 	if err != nil || len(entries) != 1 || skipped != 1 {
@@ -233,7 +243,9 @@ func TestStratumBackup(t *testing.T) {
 func TestBackupSkipsOtherOTPTypes(t *testing.T) {
 	t.Parallel()
 
-	data := []byte("otpauth://steam/one?secret=ABC\notpauth://HOTP/two?secret=ABC\notpauth://totp/three?secret=MZXW6YTB")
+	data := []byte(
+		"otpauth://steam/one?secret=ABC\notpauth://HOTP/two?secret=ABC\notpauth://totp/three?secret=MZXW6YTB",
+	)
 
 	entries, skipped, err := ParseBackup(data)
 	if err != nil || skipped != 2 || len(entries) != 1 || entries[0].Issuer != "three" {

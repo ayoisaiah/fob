@@ -6,11 +6,12 @@ import (
 	"os"
 	"text/tabwriter"
 
+	"github.com/charmbracelet/lipgloss"
+	"github.com/pterm/pterm"
+
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/pterm/pterm"
 )
 
 type MatchOutput struct {
@@ -95,8 +96,8 @@ func PrintMatches(w io.Writer, matches []MatchOutput) {
 
 // PrintList writes each stored account label on its own line.
 func PrintList(w io.Writer, items []vault.Item) {
-	for _, item := range items {
-		fmt.Fprintln(w, item.Label())
+	for i := range items {
+		fmt.Fprintln(w, items[i].Label())
 	}
 }
 

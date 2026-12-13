@@ -116,7 +116,9 @@ func GetMasterPassword(creating bool) (string, error) {
 	if err := form.Run(); err != nil {
 		var pathErr *os.PathError
 		if errors.As(err, &pathErr) && pathErr.Path == "/dev/tty" {
-			return "", errors.New("cannot prompt for a vault password without a controlling terminal. Run interactively or set FOB_PASS")
+			return "", errors.New(
+				"cannot prompt for a vault password without a controlling terminal. Run interactively or set FOB_PASS",
+			)
 		}
 
 		return "", fmt.Errorf("failed to read password: %w", err)

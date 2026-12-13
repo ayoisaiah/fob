@@ -40,7 +40,14 @@ func TestParseBackupFormat(t *testing.T) {
 	for _, tc := range cases {
 		got, err := config.ParseBackupFormat(tc.raw, tc.allowAuto)
 		if (err != nil) != tc.wantErr {
-			t.Errorf("ParseBackupFormat(%q, %v) err=%v, wantErr=%v", tc.raw, tc.allowAuto, err, tc.wantErr)
+			t.Errorf(
+				"ParseBackupFormat(%q, %v) err=%v, wantErr=%v",
+				tc.raw,
+				tc.allowAuto,
+				err,
+				tc.wantErr,
+			)
+
 			continue
 		}
 
@@ -95,7 +102,13 @@ func TestFormatAndParseBackupRoundTrip(t *testing.T) {
 			}
 
 			if skipped != 0 || len(parsedAuto) != len(entries) {
-				t.Fatalf("ParseBackup(%s) got %d entries (skipped %d), want %d", format, len(parsedAuto), skipped, len(entries))
+				t.Fatalf(
+					"ParseBackup(%s) got %d entries (skipped %d), want %d",
+					format,
+					len(parsedAuto),
+					skipped,
+					len(entries),
+				)
 			}
 
 			// Test explicit format.
@@ -106,21 +119,45 @@ func TestFormatAndParseBackupRoundTrip(t *testing.T) {
 
 			for i, want := range entries {
 				got := parsedExplicit[i]
-				if got.Issuer != want.Issuer || got.Account != want.Account || got.Secret != want.Secret {
+				if got.Issuer != want.Issuer || got.Account != want.Account ||
+					got.Secret != want.Secret {
 					t.Errorf("[%s] entry %d mismatch: got %+v, want %+v", format, i, got, want)
 				}
 
-				if got.Algorithm != want.Algorithm || got.Digits != want.Digits || got.Period != want.Period {
-					t.Errorf("[%s] entry %d params mismatch: got (%s,%d,%d), want (%s,%d,%d)",
-						format, i, got.Algorithm, got.Digits, got.Period, want.Algorithm, want.Digits, want.Period)
+				if got.Algorithm != want.Algorithm || got.Digits != want.Digits ||
+					got.Period != want.Period {
+					t.Errorf(
+						"[%s] entry %d params mismatch: got (%s,%d,%d), want (%s,%d,%d)",
+						format,
+						i,
+						got.Algorithm,
+						got.Digits,
+						got.Period,
+						want.Algorithm,
+						want.Digits,
+						want.Period,
+					)
 				}
 
-				if (format == config.FormatFob || format == config.FormatAegis) && got.Pinned != want.Pinned {
-					t.Errorf("[%s] entry %d pinned = %v, want %v", format, i, got.Pinned, want.Pinned)
+				if (format == config.FormatFob || format == config.FormatAegis) &&
+					got.Pinned != want.Pinned {
+					t.Errorf(
+						"[%s] entry %d pinned = %v, want %v",
+						format,
+						i,
+						got.Pinned,
+						want.Pinned,
+					)
 				}
 
 				if format == config.FormatFob && !got.CreatedAt.Equal(want.CreatedAt) {
-					t.Errorf("[%s] entry %d created_at = %v, want %v", format, i, got.CreatedAt, want.CreatedAt)
+					t.Errorf(
+						"[%s] entry %d created_at = %v, want %v",
+						format,
+						i,
+						got.CreatedAt,
+						want.CreatedAt,
+					)
 				}
 			}
 		})
@@ -196,7 +233,10 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			json string
 		}{
 			{name: "aegis", json: `{"version":1,"header":{"slots":[{"type":1}]},"db":null}`},
-			{name: "2fas", json: `{"schemaVersion":4,"servicesEncrypted":"ciphertext","services":[]}`},
+			{
+				name: "2fas",
+				json: `{"schemaVersion":4,"servicesEncrypted":"ciphertext","services":[]}`,
+			},
 			{name: "bitwarden", json: `{"encrypted":true,"items":[]}`},
 		}
 
@@ -254,7 +294,8 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if skipped != 1 || len(entries) != 1 || !entries[0].Pinned || entries[0].Algorithm != config.AlgoSHA512 {
+		if skipped != 1 || len(entries) != 1 || !entries[0].Pinned ||
+			entries[0].Algorithm != config.AlgoSHA512 {
 			t.Fatalf("unexpected result: entries=%+v skipped=%d", entries, skipped)
 		}
 	})
@@ -275,7 +316,8 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if skipped != 1 || len(entries) != 1 || entries[0].Issuer != "Discord" || entries[0].Account != "me@example.com" {
+		if skipped != 1 || len(entries) != 1 || entries[0].Issuer != "Discord" ||
+			entries[0].Account != "me@example.com" {
 			t.Fatalf("unexpected result: entries=%+v skipped=%d", entries, skipped)
 		}
 	})
@@ -295,7 +337,8 @@ func TestIssuerOnlyRoundTrip(t *testing.T) {
 		}
 
 		got, _, err := config.ParseBackup(data)
-		if err != nil || len(got) != 2 || got[0].Label() != "GitHub" || got[1].Label() != "GitHub:GitHub" {
+		if err != nil || len(got) != 2 || got[0].Label() != "GitHub" ||
+			got[1].Label() != "GitHub:GitHub" {
 			t.Fatalf("%s failed to preserve labels: %v", format, err)
 		}
 	}

@@ -62,7 +62,10 @@ type migrationBatch struct {
 	size uint64
 }
 
-func parseGoogleMigrationURI(rawURI string, batches map[uint64]migrationBatch) ([]NewOpts, int, error) {
+func parseGoogleMigrationURI(
+	rawURI string,
+	batches map[uint64]migrationBatch,
+) ([]NewOpts, int, error) {
 	u, err := url.Parse(strings.TrimSpace(rawURI))
 	if err != nil {
 		return nil, 0, errInvalidMigrationURI
@@ -107,7 +110,10 @@ func decodeBase64Flexible(s string) ([]byte, error) {
 	return nil, errInvalidMigrationPayload
 }
 
-func decodeMigrationPayload(data []byte, batches map[uint64]migrationBatch) ([]NewOpts, int, error) {
+func decodeMigrationPayload(
+	data []byte,
+	batches map[uint64]migrationBatch,
+) ([]NewOpts, int, error) {
 	var (
 		entries   []NewOpts
 		index, id uint64
@@ -324,7 +330,9 @@ func decodeOtpParameters(data []byte) (NewOpts, bool, error) {
 	case googleAlgoSHA512:
 		algo = AlgoSHA512
 	default:
-		return NewOpts{}, false, errors.New("unsupported algorithm in Google Authenticator migration")
+		return NewOpts{}, false, errors.New(
+			"unsupported algorithm in Google Authenticator migration",
+		)
 	}
 
 	var digits int
@@ -403,9 +411,21 @@ func encodeGoogleMigration(entries []NewOpts) ([]byte, error) {
 		}
 
 		payload = appendProtoVarint(payload, googleFieldPayloadVersion, 1)
-		payload = appendProtoVarint(payload, googleFieldPayloadBatchSize, uint64(max(0, totalBatches)))
-		payload = appendProtoVarint(payload, googleFieldPayloadBatchIndex, uint64(max(0, batchIndex)))
-		payload = appendProtoVarint(payload, googleFieldPayloadBatchID, uint64(binary.LittleEndian.Uint32(batchID[:])>>1))
+		payload = appendProtoVarint(
+			payload,
+			googleFieldPayloadBatchSize,
+			uint64(max(0, totalBatches)),
+		)
+		payload = appendProtoVarint(
+			payload,
+			googleFieldPayloadBatchIndex,
+			uint64(max(0, batchIndex)),
+		)
+		payload = appendProtoVarint(
+			payload,
+			googleFieldPayloadBatchID,
+			uint64(binary.LittleEndian.Uint32(batchID[:])>>1),
+		)
 
 		encoded := base64.StdEncoding.EncodeToString(payload)
 		lines = append(lines, "otpauth-migration://offline?data="+url.QueryEscape(encoded))
@@ -431,7 +451,11 @@ func encodeOtpParameters(entry *NewOpts) ([]byte, error) {
 	case AlgoSHA512:
 		algoVal = googleAlgoSHA512
 	default:
-		return nil, fmt.Errorf("account %q: unsupported algorithm %q", entry.Label(), entry.Algorithm)
+		return nil, fmt.Errorf(
+			"account %q: unsupported algorithm %q",
+			entry.Label(),
+			entry.Algorithm,
+		)
 	}
 
 	var digitsVal uint64
@@ -442,11 +466,19 @@ func encodeOtpParameters(entry *NewOpts) ([]byte, error) {
 	case otp.MaxDigits:
 		digitsVal = googleDigitsEight
 	default:
-		return nil, fmt.Errorf("Google Authenticator migration only supports 6 or 8 digits (account %q has %d)", entry.Label(), entry.Digits)
+		return nil, fmt.Errorf(
+			"Google Authenticator migration only supports 6 or 8 digits (account %q has %d)",
+			entry.Label(),
+			entry.Digits,
+		)
 	}
 
 	if entry.Period != 0 && entry.Period != defaultPeriod {
-		return nil, fmt.Errorf("Google Authenticator migration only supports a 30-second period (account %q has %d)", entry.Label(), entry.Period)
+		return nil, fmt.Errorf(
+			"Google Authenticator migration only supports a 30-second period (account %q has %d)",
+			entry.Label(),
+			entry.Period,
+		)
 	}
 
 	var msg []byte

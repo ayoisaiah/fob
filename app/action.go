@@ -6,20 +6,25 @@ import (
 	"strings"
 	"time"
 
+	"github.com/urfave/cli/v3"
+	"golang.design/x/clipboard"
+
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/report"
-	"github.com/urfave/cli/v3"
-	"golang.design/x/clipboard"
 )
 
 var (
 	errServiceNotFound = &apperr.Error{Message: "no matching authenticator found for '%s'"}
-	errNoVault         = &apperr.Error{Message: "vault does not exist yet. Run '%s' to add an authenticator"}
-	errFlagNeedsQuery  = &apperr.Error{Message: "specify an account when using --raw or --copy"}
-	errAmbiguousMatch  = &apperr.Error{Message: "ambiguous match for '%s': %s (specify issuer:account)"}
-	errClipboardWrite  = &apperr.Error{Message: "clipboard unavailable"}
+	errNoVault         = &apperr.Error{
+		Message: "vault does not exist yet. Run '%s' to add an authenticator",
+	}
+	errFlagNeedsQuery = &apperr.Error{Message: "specify an account when using --raw or --copy"}
+	errAmbiguousMatch = &apperr.Error{
+		Message: "ambiguous match for '%s': %s (specify issuer:account)",
+	}
+	errClipboardWrite = &apperr.Error{Message: "clipboard unavailable"}
 )
 
 var (
@@ -41,8 +46,8 @@ var writeClipboard = func(text string) error {
 		return errClipboardWrite.Wrap(err)
 	}
 
-	if clipboard.Write(clipboard.FmtText, []byte(text)) == nil {
-		return errClipboardWrite
+	if _, err := clipboard.Write(context.Background(), clipboard.FmtText, []byte(text)); err != nil {
+		return errClipboardWrite.Wrap(err)
 	}
 
 	return nil
@@ -88,8 +93,8 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 
 	if (raw || copyCode) && len(items) > 1 {
 		labels := make([]string, len(items))
-		for i, item := range items {
-			labels[i] = item.Label()
+		for i := range items {
+			labels[i] = items[i].Label()
 		}
 
 		return errAmbiguousMatch.Fmt(serviceName, strings.Join(labels, ", "))
@@ -98,7 +103,9 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 	now := time.Now()
 	matches := make([]report.MatchOutput, 0, len(items))
 
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
+
 		code, err := otp.GenerateTOTPAt(
 			item.Secret,
 			item.Period,

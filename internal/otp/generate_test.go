@@ -32,28 +32,130 @@ func TestGenerateTOTPAt_RFC6238Vectors(t *testing.T) {
 		unix     int64
 	}{
 		{name: "SHA1 t=59", unix: 59, secret: secretSHA1, hashFunc: sha1.New, want: "94287082"},
-		{name: "SHA256 t=59", unix: 59, secret: secretSHA256, hashFunc: sha256.New, want: "46119246"},
-		{name: "SHA512 t=59", unix: 59, secret: secretSHA512, hashFunc: sha512.New, want: "90693936"},
+		{
+			name:     "SHA256 t=59",
+			unix:     59,
+			secret:   secretSHA256,
+			hashFunc: sha256.New,
+			want:     "46119246",
+		},
+		{
+			name:     "SHA512 t=59",
+			unix:     59,
+			secret:   secretSHA512,
+			hashFunc: sha512.New,
+			want:     "90693936",
+		},
 
-		{name: "SHA1 t=1111111109", unix: 1111111109, secret: secretSHA1, hashFunc: sha1.New, want: "07081804"},
-		{name: "SHA256 t=1111111109", unix: 1111111109, secret: secretSHA256, hashFunc: sha256.New, want: "68084774"},
-		{name: "SHA512 t=1111111109", unix: 1111111109, secret: secretSHA512, hashFunc: sha512.New, want: "25091201"},
+		{
+			name:     "SHA1 t=1111111109",
+			unix:     1111111109,
+			secret:   secretSHA1,
+			hashFunc: sha1.New,
+			want:     "07081804",
+		},
+		{
+			name:     "SHA256 t=1111111109",
+			unix:     1111111109,
+			secret:   secretSHA256,
+			hashFunc: sha256.New,
+			want:     "68084774",
+		},
+		{
+			name:     "SHA512 t=1111111109",
+			unix:     1111111109,
+			secret:   secretSHA512,
+			hashFunc: sha512.New,
+			want:     "25091201",
+		},
 
-		{name: "SHA1 t=1111111111", unix: 1111111111, secret: secretSHA1, hashFunc: sha1.New, want: "14050471"},
-		{name: "SHA256 t=1111111111", unix: 1111111111, secret: secretSHA256, hashFunc: sha256.New, want: "67062674"},
-		{name: "SHA512 t=1111111111", unix: 1111111111, secret: secretSHA512, hashFunc: sha512.New, want: "99943326"},
+		{
+			name:     "SHA1 t=1111111111",
+			unix:     1111111111,
+			secret:   secretSHA1,
+			hashFunc: sha1.New,
+			want:     "14050471",
+		},
+		{
+			name:     "SHA256 t=1111111111",
+			unix:     1111111111,
+			secret:   secretSHA256,
+			hashFunc: sha256.New,
+			want:     "67062674",
+		},
+		{
+			name:     "SHA512 t=1111111111",
+			unix:     1111111111,
+			secret:   secretSHA512,
+			hashFunc: sha512.New,
+			want:     "99943326",
+		},
 
-		{name: "SHA1 t=1234567890", unix: 1234567890, secret: secretSHA1, hashFunc: sha1.New, want: "89005924"},
-		{name: "SHA256 t=1234567890", unix: 1234567890, secret: secretSHA256, hashFunc: sha256.New, want: "91819424"},
-		{name: "SHA512 t=1234567890", unix: 1234567890, secret: secretSHA512, hashFunc: sha512.New, want: "93441116"},
+		{
+			name:     "SHA1 t=1234567890",
+			unix:     1234567890,
+			secret:   secretSHA1,
+			hashFunc: sha1.New,
+			want:     "89005924",
+		},
+		{
+			name:     "SHA256 t=1234567890",
+			unix:     1234567890,
+			secret:   secretSHA256,
+			hashFunc: sha256.New,
+			want:     "91819424",
+		},
+		{
+			name:     "SHA512 t=1234567890",
+			unix:     1234567890,
+			secret:   secretSHA512,
+			hashFunc: sha512.New,
+			want:     "93441116",
+		},
 
-		{name: "SHA1 t=2000000000", unix: 2000000000, secret: secretSHA1, hashFunc: sha1.New, want: "69279037"},
-		{name: "SHA256 t=2000000000", unix: 2000000000, secret: secretSHA256, hashFunc: sha256.New, want: "90698825"},
-		{name: "SHA512 t=2000000000", unix: 2000000000, secret: secretSHA512, hashFunc: sha512.New, want: "38618901"},
+		{
+			name:     "SHA1 t=2000000000",
+			unix:     2000000000,
+			secret:   secretSHA1,
+			hashFunc: sha1.New,
+			want:     "69279037",
+		},
+		{
+			name:     "SHA256 t=2000000000",
+			unix:     2000000000,
+			secret:   secretSHA256,
+			hashFunc: sha256.New,
+			want:     "90698825",
+		},
+		{
+			name:     "SHA512 t=2000000000",
+			unix:     2000000000,
+			secret:   secretSHA512,
+			hashFunc: sha512.New,
+			want:     "38618901",
+		},
 
-		{name: "SHA1 t=20000000000", unix: 20000000000, secret: secretSHA1, hashFunc: sha1.New, want: "65353130"},
-		{name: "SHA256 t=20000000000", unix: 20000000000, secret: secretSHA256, hashFunc: sha256.New, want: "77737706"},
-		{name: "SHA512 t=20000000000", unix: 20000000000, secret: secretSHA512, hashFunc: sha512.New, want: "47863826"},
+		{
+			name:     "SHA1 t=20000000000",
+			unix:     20000000000,
+			secret:   secretSHA1,
+			hashFunc: sha1.New,
+			want:     "65353130",
+		},
+		{
+			name:     "SHA256 t=20000000000",
+			unix:     20000000000,
+			secret:   secretSHA256,
+			hashFunc: sha256.New,
+			want:     "77737706",
+		},
+		{
+			name:     "SHA512 t=20000000000",
+			unix:     20000000000,
+			secret:   secretSHA512,
+			hashFunc: sha512.New,
+			want:     "47863826",
+		},
 	}
 
 	for _, tc := range cases {
@@ -124,7 +226,11 @@ func TestGenerateTOTPAt_EdgeCases(t *testing.T) {
 
 	cCustom59, _ := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 60, 6, sha1.New, time.Unix(59, 0))
 	if cCustom0 != cCustom59 {
-		t.Errorf("custom 60s period: expected same code at 0 and 59, got %q vs %q", cCustom0, cCustom59)
+		t.Errorf(
+			"custom 60s period: expected same code at 0 and 59, got %q vs %q",
+			cCustom0,
+			cCustom59,
+		)
 	}
 
 	// Nil hashFunc defaults to SHA-1

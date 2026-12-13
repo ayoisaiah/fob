@@ -116,7 +116,8 @@ func readQR(ctx context.Context, initClipboard func() error) (*NewOpts, error) {
 
 	// Try reading image (QR code)
 	imgBytes, err := clipboard.Read(ctx, clipboard.FmtImage)
-	if err != nil && !errors.Is(err, clipboard.ErrNoData) && !errors.Is(err, clipboard.ErrUnsupported) {
+	if err != nil && !errors.Is(err, clipboard.ErrNoData) &&
+		!errors.Is(err, clipboard.ErrUnsupported) {
 		return nil, errClipboardInit.Wrap(err)
 	}
 
@@ -126,7 +127,8 @@ func readQR(ctx context.Context, initClipboard func() error) (*NewOpts, error) {
 
 	// Try reading text (Raw otpauth:// URI)
 	textBytes, err := clipboard.Read(ctx, clipboard.FmtText)
-	if err != nil && !errors.Is(err, clipboard.ErrNoData) && !errors.Is(err, clipboard.ErrUnsupported) {
+	if err != nil && !errors.Is(err, clipboard.ErrNoData) &&
+		!errors.Is(err, clipboard.ErrUnsupported) {
 		return nil, errClipboardInit.Wrap(err)
 	}
 

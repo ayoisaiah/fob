@@ -17,7 +17,15 @@ func TestCLI_EndToEnd(t *testing.T) {
 	tmpDir := t.TempDir()
 	binPath := filepath.Join(tmpDir, "fob")
 
-	buildCmd := exec.Command("go", "build", "-ldflags", "-X github.com/ayoisaiah/fob/app.VersionString=v0.1.0-test", "-o", binPath, "../cmd/fob")
+	buildCmd := exec.Command(
+		"go",
+		"build",
+		"-ldflags",
+		"-X github.com/ayoisaiah/fob/app.VersionString=v0.1.0-test",
+		"-o",
+		binPath,
+		"../cmd/fob",
+	)
 	if out, err := buildCmd.CombinedOutput(); err != nil {
 		t.Fatalf("failed to build binary: %v\n%s", err, out)
 	}
@@ -117,7 +125,8 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatal("named removal failed")
 	}
 
-	if out, _, err := runFob("", "--vault", "default", "ls"); err != nil || out != "github:personal\ngithub:work\n" {
+	if out, _, err := runFob("", "--vault", "default", "ls"); err != nil ||
+		out != "github:personal\ngithub:work\n" {
 		t.Fatal("named removal affected default vault")
 	}
 
@@ -245,7 +254,8 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatalf("forced overwrite: %v %s", err, stderr)
 	}
 
-	if info, err := os.Stat(existing); err != nil || info.Mode().Perm() != 0o600 || info.Size() <= 8 {
+	if info, err := os.Stat(existing); err != nil || info.Mode().Perm() != 0o600 ||
+		info.Size() <= 8 {
 		t.Fatal("expected a private replacement export")
 	}
 
@@ -253,7 +263,15 @@ func TestCLI_EndToEnd(t *testing.T) {
 	for _, fmtName := range []string{"otpauth", "stratum", "aegis", "2fas", "google", "bitwarden", "fob"} {
 		exportFile := filepath.Join(tmpDir, "export-"+fmtName+".bak")
 
-		out, errOut, err = runFob("", "export", "--format", fmtName, "--yes", "--output", exportFile)
+		out, errOut, err = runFob(
+			"",
+			"export",
+			"--format",
+			fmtName,
+			"--yes",
+			"--output",
+			exportFile,
+		)
 		if err != nil || !strings.Contains(out, "Exported 2 TOTP accounts") {
 			t.Fatalf("export %s to file failed: %v out=%q err=%q", fmtName, err, out, errOut)
 		}
@@ -265,9 +283,24 @@ func TestCLI_EndToEnd(t *testing.T) {
 
 		vaultName := "restore-" + fmtName
 
-		out, errOut, err = runFob("", "--vault", vaultName, "import", "--format", fmtName, exportFile)
+		out, errOut, err = runFob(
+			"",
+			"--vault",
+			vaultName,
+			"import",
+			"--format",
+			fmtName,
+			exportFile,
+		)
 		if err != nil || !strings.Contains(out, "Imported 2 TOTP accounts") {
-			t.Fatalf("import %s into %s failed: %v out=%q err=%q", fmtName, vaultName, err, out, errOut)
+			t.Fatalf(
+				"import %s into %s failed: %v out=%q err=%q",
+				fmtName,
+				vaultName,
+				err,
+				out,
+				errOut,
+			)
 		}
 
 		out, _, err = runFob("", "--vault", vaultName, "ls")
