@@ -1,0 +1,79 @@
+name: Release stable
+
+env:
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  TAG_NAME: ${{ inputs.tag_name || github.event.client_payload.tag_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag to publish (e.g. v0.1.0)'
+        required: true
+        type: string
+  repository_dispatch:
+    types: [release_stable]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-15]
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag_name || github.event.client_payload.tag_name }}
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools.sum
+
+      - name: Install Just
+        uses: taiki-e/install-action@just
+
+      - name: Run Go Vulnerability Check
+        run: just vulncheck
+
+      - name: Package native binary
+        run: |
+          just release
+          go version -m dist/*/fob | grep -F 'CGO_ENABLED=1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.runner }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release_stable:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          merge-multiple: true
+      - name: Publish all four native archives together
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          archives=(*.tar.gz)
+          test "${#archives[@]}" -eq 4
+          sha256sum *.tar.gz > checksums.txt
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" *.tar.gz checksums.txt --clobber
+          else
+            gh release create "$TAG_NAME" *.tar.gz checksums.txt --verify-tag --generate-notes
+          fi

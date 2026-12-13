@@ -1,64 +1,81 @@
+set dotenv-load
+
 APP := "fob"
+REPO_OWNER := env_var_or_default("REPO_OWNER", "ayoisaiah")
+REPO_BINARY_NAME := env_var_or_default("REPO_BINARY_NAME", "fob")
 toolprefix := "go tool -modfile=" + justfile_directory() + "/tools.mod"
 toolsmod := "-modfile=" + justfile_directory() + "/tools.mod"
+version := `git describe --tags --always --dirty 2>/dev/null || echo "dev"`
 
 # Run all tests
 test filter='.*':
-	@go test ./... -coverprofile=coverage.out -coverpkg=. -json -run={{filter}} | {{toolprefix}} gotestfmt -hide 'empty-packages'
+	@go test ./... -race -coverprofile=coverage.out -coverpkg=. -json -run={{filter}} 2>&1 | {{toolprefix}} gotestfmt -hide 'empty-packages'
 
 [no-cd]
 test-pkg filter='.*':
-  @go test ./... -json -coverprofile=coverage.out -coverpkg=. -run={{filter}} | {{toolprefix}} gotestfmt -hide 'empty-packages'
+	@go test ./... -race -json -coverprofile=coverage.out -coverpkg=. -run={{filter}} 2>&1 | {{toolprefix}} gotestfmt -hide 'empty-packages'
 
-[no-cd]
-update-golden filter='.*':
-  @go test ./... -update -json -run={{filter}} | {{toolprefix}} gotestfmt
+# Build native archives. Use GoReleaser’s own dependency graph to avoid Viper conflicts.
+goreleaser := "go run github.com/goreleaser/goreleaser/v2@v2.9.0"
+release-snapshot:
+	@{{goreleaser}} release --clean --skip=publish --snapshot
+
+release:
+	@{{goreleaser}} release --clean --skip=publish
 
 alias i := install
 
 install:
-  @go mod download
-  @go mod download {{toolsmod}}
+	@go mod download
+	@go mod download {{toolsmod}}
 
 add pkg:
-  @go get -u {{pkg}}
+	@go get -u {{pkg}}
 
 add-tool tool:
-  @go get {{toolsmod}} -tool {{tool}}
+	@go get {{toolsmod}} -tool {{tool}}
 
 show-updates:
-  @echo "# Main dependencies"
-  @go list -u -f '{{"{{if (and (not (or .Main .Indirect)) .Update)}}{{.Path}}: {{.Version}} -> {{.Update.Version}}{{end}}"}}' -m all
-  @echo ""
-  @echo "# Tool dependencies"
-  @go list {{toolsmod}} -u -f '{{"{{if (and (not (or .Main .Indirect)) .Update)}}{{.Path}}: {{.Version}} -> {{.Update.Version}}{{end}}"}}' -m all
+	@echo "# Main dependencies"
+	@go list -u -f '{{"{{if (and (not (or .Main .Indirect)) .Update)}}{{.Path}}: {{.Version}} -> {{.Update.Version}}{{end}}"}}' -m all
+	@echo ""
+	@echo "# Tool dependencies"
+	@go list {{toolsmod}} -u -f '{{"{{if (and (not (or .Main .Indirect)) .Update)}}{{.Path}}: {{.Version}} -> {{.Update.Version}}{{end}}"}}' -m all
 
 update-deps:
-  @go get -u ./...
+	@go get -u ./...
 
 update-tools:
-  @go get {{toolsmod}} -u ./...
+	@go get {{toolsmod}} -u tool
 
 update: && update-deps update-tools
 
 tools:
-  @go tool {{toolsmod}}
+	@go tool {{toolsmod}}
 
 build:
-	@go build -o bin/{{APP}} ./cmd...
+	@go build -ldflags "-X github.com/ayoisaiah/fob/app.VersionString={{version}}" -o bin/{{APP}} ./cmd/fob
 
 build-win:
-	@go build -o bin/{{APP}}.exe ./cmd...
+	@go build -ldflags "-X github.com/ayoisaiah/fob/app.VersionString={{version}}" -o bin/{{APP}}.exe ./cmd/fob
 
 lint:
 	@{{toolprefix}} golangci-lint run ./...
+
+fmt:
+	@{{toolprefix}} gofumpt -l -w .
+	@{{toolprefix}} goimports -w .
+	@{{toolprefix}} golines -w .
+
+vulncheck:
+	@{{toolprefix}} govulncheck ./...
 
 pre-commit:
 	@pre-commit run
 
 clean:
-	@rm -r bin
+	@rm -rf bin
 	@go clean
 
 scc:
-  @{{toolprefix}} scc
+	@{{toolprefix}} scc

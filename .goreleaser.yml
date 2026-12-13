@@ -1,0 +1,55 @@
+version: 2
+project_name: fob
+git:
+  ignore_tags:
+    - nightly
+
+release:
+  replace_existing_artifacts: true
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  # Each CI runner builds only its native target so the clipboard uses CGO.
+  - &native
+    id: linux-amd64
+    skip: '{{ or (ne .Runtime.Goos "linux") (ne .Runtime.Goarch "amd64") }}'
+    env: [CGO_ENABLED=1]
+    goos: [linux]
+    goarch: [amd64]
+    main: ./cmd/fob
+    ldflags:
+      - -s -w -X github.com/ayoisaiah/fob/app.VersionString=v{{ .Version }}
+  - <<: *native
+    id: linux-arm64
+    skip: '{{ or (ne .Runtime.Goos "linux") (ne .Runtime.Goarch "arm64") }}'
+    goarch: [arm64]
+  - <<: *native
+    id: darwin-amd64
+    skip: '{{ or (ne .Runtime.Goos "darwin") (ne .Runtime.Goarch "amd64") }}'
+    goos: [darwin]
+  - <<: *native
+    id: darwin-arm64
+    skip: '{{ or (ne .Runtime.Goos "darwin") (ne .Runtime.Goarch "arm64") }}'
+    goos: [darwin]
+    goarch: [arm64]
+
+archives:
+  - files:
+      - LICENCE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ .Version }}-nightly-{{.ShortCommit}}"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
