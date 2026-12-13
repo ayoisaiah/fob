@@ -1,0 +1,176 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/charmbracelet/huh"
+	"github.com/urfave/cli/v3"
+
+	"github.com/ayoisaiah/fob/internal/vault"
+	"github.com/ayoisaiah/fob/pkg/config"
+)
+
+var exportCmd = cli.Command{
+	Name:  "export",
+	Usage: "Export TOTP accounts to a plaintext backup format",
+	Flags: []cli.Flag{
+		&cli.StringFlag{
+			Name:     "format",
+			Aliases:  []string{"f"},
+			Required: true,
+			Usage:    "Export format (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
+		},
+		&cli.StringFlag{
+			Name:    "output",
+			Aliases: []string{"o"},
+			Usage:   "Write export to a file instead of stdout",
+		},
+		&cli.BoolFlag{
+			Name:    "yes",
+			Aliases: []string{"y"},
+			Usage:   "Skip plaintext confirmation (still prompt before overwriting)",
+		},
+		&cli.BoolFlag{
+			Name:  flagForceName,
+			Usage: "Export and overwrite existing files without confirmation",
+		},
+	},
+	Action: exportAction,
+}
+
+func exportAction(_ context.Context, cmd *cli.Command) error {
+	format, err := config.ParseBackupFormat(cmd.String("format"), false)
+	if err != nil {
+		return err
+	}
+
+	cfg, err := commandConfig(cmd)
+	if err != nil {
+		return err
+	}
+
+	if !vault.Exists(cfg.Paths.Vault) {
+		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
+	}
+
+	pass, err := vault.GetMasterPassword(false)
+	if err != nil {
+		return err
+	}
+
+	v, err := vault.Load(cfg.Paths.Vault, pass)
+	if err != nil {
+		return err
+	}
+
+	items := v.List()
+	if len(items) == 0 {
+		return errors.New("vault contains no accounts to export")
+	}
+
+	entries := make([]config.NewOpts, len(items))
+	for i := range items {
+		entries[i] = config.NewOpts{
+			Issuer:    items[i].Issuer,
+			Account:   items[i].Account,
+			Type:      items[i].Type,
+			Secret:    items[i].Secret,
+			Algorithm: items[i].Algorithm,
+			Digits:    items[i].Digits,
+			Period:    items[i].Period,
+			Pinned:    items[i].Pinned,
+			CreatedAt: items[i].CreatedAt,
+		}
+	}
+
+	data, err := config.FormatBackup(entries, format)
+	if err != nil {
+		return err
+	}
+
+	outPath := cmd.String("output")
+	toFile := outPath != "" && outPath != "-"
+	force := cmd.Bool("force")
+
+	overwrite := force
+	if toFile && !force {
+		_, err := os.Lstat(outPath)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+
+		overwrite = err == nil
+	}
+
+	if !force && (overwrite || !cmd.Bool("yes")) {
+		title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", len(entries), format)
+		if overwrite {
+			title = fmt.Sprintf("Overwrite %q with %d unencrypted TOTP secrets (%s)?", outPath, len(entries), format)
+			if !isTerminal(os.Stdin) {
+				return fmt.Errorf("refusing to overwrite %q without confirmation (use --force)", outPath)
+			}
+		}
+
+		if !isTerminal(os.Stdin) {
+			return errors.New("refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)")
+		}
+
+		confirmed := false
+		form := huh.NewForm(
+			huh.NewGroup(
+				huh.NewConfirm().
+					Title(title).
+					Description("Anyone with this output can generate your 2FA codes.").
+					Affirmative("Export").
+					Negative("Cancel").
+					Value(&confirmed),
+			),
+		).WithOutput(cmd.ErrWriter)
+
+		if err := form.Run(); err != nil {
+			return err
+		}
+
+		if !confirmed {
+			return nil
+		}
+	}
+
+	if toFile {
+		if err := writeExport(outPath, data, overwrite); err != nil {
+			return err
+		}
+
+		fmt.Fprintf(cmd.Writer, "Exported %d TOTP accounts to %s (%s).\n", len(entries), outPath, format)
+
+		return nil
+	}
+
+	_, err = cmd.Writer.Write(data)
+
+	return err
+}
+
+func writeExport(path string, data []byte, overwrite bool) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".fob-export-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+
+	_, writeErr := tmp.Write(data)
+	if err := errors.Join(writeErr, tmp.Close()); err != nil {
+		return err
+	}
+
+	if overwrite {
+		return os.Rename(tmp.Name(), path)
+	}
+
+	// A file created after the prompt must not be overwritten.
+	return os.Link(tmp.Name(), path)
+}

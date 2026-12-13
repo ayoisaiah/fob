@@ -7,10 +7,13 @@ import (
 	"net/mail"
 	"strings"
 
+	"github.com/urfave/cli/v3"
+
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/pkg/config"
-	"github.com/urfave/cli/v3"
 )
+
+const flagForceName = "force"
 
 var VersionString = "dev"
 
@@ -52,6 +55,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 		Commands: []*cli.Command{
 			&newCmd,
 			&importCmd,
+			&exportCmd,
 			&listCmd,
 			&vaultsCmd,
 			&rmCmd,
@@ -76,7 +80,11 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 }
 
 func commandConfig(cmd *cli.Command, opts ...config.Option) (*config.Config, error) {
-	base := []config.Option{config.WithVault(cmd.String("vault")), config.WithViperConfig()}
+	const baseOptionCount = 2
+
+	base := make([]config.Option, 0, baseOptionCount+len(opts))
+	base = append(base, config.WithVault(cmd.String("vault")), config.WithViperConfig())
+
 	return config.Init(append(base, opts...)...)
 }
 
@@ -84,5 +92,6 @@ func enrollmentCommand(name string) string {
 	if name == config.DefaultVault {
 		return "fob new"
 	}
+
 	return "fob --vault " + name + " new"
 }

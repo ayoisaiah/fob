@@ -31,6 +31,7 @@ type AppPaths struct {
 }
 
 type NewOpts struct {
+	CreatedAt             time.Time
 	Issuer                string
 	Account               string
 	Type                  OTPType `mapstructure:"type"`
@@ -38,6 +39,7 @@ type NewOpts struct {
 	Algorithm             Algorithm `mapstructure:"algorithm"`
 	Digits                int       `mapstructure:"digits"`
 	Period                int       `mapstructure:"period"`
+	Pinned                bool
 	Force                 bool
 	ImportedFromClipboard bool
 }
@@ -58,12 +60,11 @@ func (o *NewOpts) Label() string {
 
 type (
 	Config struct {
-		// Paths are resolved at runtime
 		Paths     *AppPaths     `mapstructure:"-"`
-		AutoLock  time.Duration `mapstructure:"-"`
-		VaultName string        `mapstructure:"-"`
-		Icons     bool          `mapstructure:"icons"`
 		New       *NewOpts      `mapstructure:"defaults"`
+		VaultName string        `mapstructure:"-"`
+		AutoLock  time.Duration `mapstructure:"-"`
+		Icons     bool          `mapstructure:"icons"`
 	}
 
 	// Option is a function that modifies Config.

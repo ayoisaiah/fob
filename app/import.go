@@ -7,22 +7,43 @@ import (
 	"io"
 	"os"
 
+	"github.com/urfave/cli/v3"
+
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
-	"github.com/urfave/cli/v3"
 )
 
 var importCmd = cli.Command{
 	Name:      "import",
-	Usage:     "Import TOTP accounts from plaintext otpauth URLs or Authenticator Pro JSON",
+	Usage:     "Import TOTP accounts from a plaintext backup (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
 	ArgsUsage: "FILE | -",
-	Flags:     []cli.Flag{&cli.BoolFlag{Name: "dry-run", Usage: "Validate the backup without opening your vault"}},
-	Action:    importAction,
+	Flags: []cli.Flag{
+		&cli.StringFlag{
+			Name:    "format",
+			Aliases: []string{"f"},
+			Value:   string(config.FormatAuto),
+			Usage:   "Backup format (auto, otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
+		},
+		&cli.BoolFlag{
+			Name:  "skip-duplicates",
+			Usage: "Skip accounts whose label or secret already exists",
+		},
+		&cli.BoolFlag{
+			Name:  "dry-run",
+			Usage: "Validate the backup without opening your vault",
+		},
+	},
+	Action: importAction,
 }
 
 func importAction(_ context.Context, cmd *cli.Command) error {
 	if cmd.Args().Len() != 1 {
 		return errors.New("expected one backup file or - for stdin")
+	}
+
+	format, err := config.ParseBackupFormat(cmd.String("format"), true)
+	if err != nil {
+		return err
 	}
 
 	var input = cmd.Root().Reader
@@ -41,18 +62,26 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	entries, skipped, err := config.ParseBackup(data)
+	entries, skipped, err := config.ParseBackupWithFormat(data, format)
 	if err != nil {
 		return err
 	}
 
+	skipDuplicates := cmd.Bool("skip-duplicates")
+
 	if cmd.Bool("dry-run") {
 		preview := vault.Vault{Items: make(map[string]vault.Item)}
-		if err := preview.StageImport(entries); err != nil {
+
+		res, err := preview.StageImportWithOptions(entries, skipDuplicates)
+		if err != nil {
 			return err
 		}
 
-		fmt.Fprintf(cmd.Writer, "Validated %d TOTP accounts, skipped %d non-TOTP entries. Vault not opened.\n", len(entries), skipped)
+		if res.Duplicates > 0 {
+			fmt.Fprintf(cmd.Writer, "Validated %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries. Vault not opened.\n", res.Imported, res.Duplicates, skipped)
+		} else {
+			fmt.Fprintf(cmd.Writer, "Validated %d TOTP accounts, skipped %d non-TOTP entries. Vault not opened.\n", res.Imported, skipped)
+		}
 
 		return nil
 	}
@@ -74,15 +103,22 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if err := v.StageImport(entries); err != nil {
+	res, err := v.StageImportWithOptions(entries, skipDuplicates)
+	if err != nil {
 		return err
 	}
 
-	if err := v.Save(); err != nil {
-		return err
+	if res.Imported > 0 {
+		if err := v.Save(); err != nil {
+			return err
+		}
 	}
 
-	fmt.Fprintf(cmd.Writer, "Imported %d TOTP accounts, skipped %d non-TOTP entries.\n", len(entries), skipped)
+	if res.Duplicates > 0 {
+		fmt.Fprintf(cmd.Writer, "Imported %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries.\n", res.Imported, res.Duplicates, skipped)
+	} else {
+		fmt.Fprintf(cmd.Writer, "Imported %d TOTP accounts, skipped %d non-TOTP entries.\n", res.Imported, skipped)
+	}
 
 	return nil
 }

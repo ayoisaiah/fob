@@ -6,13 +6,15 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/charmbracelet/huh"
+	"github.com/urfave/cli/v3"
+	"golang.org/x/term"
+
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
 	"github.com/ayoisaiah/fob/report"
-	"github.com/charmbracelet/huh"
-	"github.com/urfave/cli/v3"
 )
 
 var errEnrollmentCancelled = errors.New("enrollment cancelled")
@@ -53,15 +55,15 @@ var (
 	}
 
 	flagForce = &cli.BoolFlag{
-		Name:    "force",
+		Name:    flagForceName,
 		Aliases: []string{"f"},
 		Usage:   "Overwrite an existing authenticator",
 	}
 )
 
-func newAction(_ context.Context, cmd *cli.Command) error {
+func newAction(ctx context.Context, cmd *cli.Command) error {
 	cfg, err := commandConfig(cmd,
-		config.WithClipBoardConfig(cmd),
+		config.WithClipBoardConfig(ctx, cmd),
 		config.WithCLIConfig(cmd),
 		config.WithInteractiveConfig(),
 	)
@@ -69,14 +71,18 @@ func newAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if err := otp.ValidateParams(cfg.New.Secret, cfg.New.Period, cfg.New.Digits); err != nil {
-		return err
+	if validateErr := otp.ValidateParams(
+		cfg.New.Secret,
+		cfg.New.Period,
+		cfg.New.Digits,
+	); validateErr != nil {
+		return validateErr
 	}
 
 	if cfg.New.ImportedFromClipboard && isTerminal(os.Stdin) {
-		ok, err := confirmImportedAccount(cfg.New)
-		if err != nil {
-			return err
+		ok, confirmErr := confirmImportedAccount(cfg.New)
+		if confirmErr != nil {
+			return confirmErr
 		}
 
 		if !ok {
@@ -96,13 +102,16 @@ func newAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if err := v.Add(cfg.New); err != nil {
-		return err
+	if addErr := v.Add(cfg.New); addErr != nil {
+		return addErr
 	}
 
 	item, ok := v.Get(cfg.New.Label())
 	if !ok {
-		return fmt.Errorf("item '%s' missing immediately after save", cfg.New.Label())
+		return fmt.Errorf(
+			"item '%s' missing immediately after save",
+			cfg.New.Label(),
+		)
 	}
 
 	code, err := otp.GenerateTOTP(
@@ -121,12 +130,7 @@ func newAction(_ context.Context, cmd *cli.Command) error {
 }
 
 func isTerminal(f *os.File) bool {
-	stat, err := f.Stat()
-	if err != nil {
-		return false
-	}
-
-	return (stat.Mode() & os.ModeCharDevice) != 0
+	return term.IsTerminal(int(f.Fd()))
 }
 
 func confirmImportedAccount(o *config.NewOpts) (bool, error) {

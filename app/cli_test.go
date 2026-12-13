@@ -104,21 +104,27 @@ func TestCLI_EndToEnd(t *testing.T) {
 	if _, _, err := runFob("JBSWY3DPEHPK3PXP\n", "--vault", "work", "new", "github:work"); err != nil {
 		t.Fatal("named enrollment failed", err)
 	}
+
 	if out, _, err := runFob("", "vaults"); err != nil || out != "default\nwork\n" {
 		t.Fatal("expected default and work vaults")
 	}
+
 	if out, _, err := runFob("", "--vault", "Work", "ls"); err != nil || out != "github:work\n" {
 		t.Fatal("wrong named vault listing")
 	}
+
 	if _, _, err := runFob("", "--vault", "work", "rm", "--force", "github:work"); err != nil {
 		t.Fatal("named removal failed")
 	}
+
 	if out, _, err := runFob("", "--vault", "default", "ls"); err != nil || out != "github:personal\ngithub:work\n" {
 		t.Fatal("named removal affected default vault")
 	}
+
 	if _, err := os.Stat(filepath.Join(dataHome, "fob", "vault.enc")); err != nil {
 		t.Fatal(err)
 	}
+
 	if _, _, err := runFob("", "--vault", "../other", "ls"); err == nil {
 		t.Fatal("path accepted as vault name")
 	}
@@ -174,7 +180,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Errorf("unexpected ls output after rm: %q", out)
 	}
 
-	const backup = "otpauth://totp/Example:work?secret=JBSWY3DPEHPK3PXP&algorithm=SHA256&digits=8&period=60\r\notpauth://hotp/Other?secret=ABC\n"
+	const backup = "otpauth://totp/Example:work?secret=JBSWY3DPEHPK3PXP&algorithm=SHA256&digits=8&period=30\r\notpauth://hotp/Other?secret=ABC\n"
 
 	file := filepath.Join(tmpDir, "backup.txt")
 	if err := os.WriteFile(file, []byte(backup), 0o600); err != nil {
@@ -204,5 +210,80 @@ func TestCLI_EndToEnd(t *testing.T) {
 	out, _, err = runFob("", "ls")
 	if err != nil || out != "Example:work\ngithub:personal\n" {
 		t.Fatalf("partial import: %s %v", out, err)
+	}
+
+	for _, params := range []string{`"Digits":0,"Period":30`, `"Digits":6,"Period":0`} {
+		malformed := `{"Authenticators":[{"Type":2,"Issuer":"Bad","Secret":"MZXW6YTB",` + params + `}]}`
+		for _, args := range [][]string{{"import", "--dry-run", "-"}, {"import", "-"}} {
+			if _, _, err := runFob(malformed, args...); err == nil {
+				t.Fatalf("%v accepted %s", args, params)
+			}
+		}
+	}
+
+	// 10. Export refuses non-interactive plaintext without --yes
+	_, errOut, err = runFob("", "export", "--format", "fob")
+	if err == nil || !strings.Contains(errOut, "--yes") {
+		t.Fatalf("expected non-interactive export refusal, got err=%v stderr=%q", err, errOut)
+	}
+
+	existing := filepath.Join(tmpDir, "existing.json")
+	if err := os.WriteFile(existing, []byte("original"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, errOut, err = runFob("", "export", "--format", "fob", "--output", existing, "--yes")
+	if err == nil || !strings.Contains(errOut, "--force") {
+		t.Fatalf("expected overwrite refusal: %v %s", err, errOut)
+	}
+
+	if data, err := os.ReadFile(existing); err != nil || string(data) != "original" {
+		t.Fatal("refused overwrite changed destination")
+	}
+
+	if _, stderr, err := runFob("", "export", "--format", "fob", "--output", existing, "--force"); err != nil {
+		t.Fatalf("forced overwrite: %v %s", err, stderr)
+	}
+
+	if info, err := os.Stat(existing); err != nil || info.Mode().Perm() != 0o600 || info.Size() <= 8 {
+		t.Fatal("expected a private replacement export")
+	}
+
+	// 11. Export to file and stdout across formats, then re-import into a fresh vault
+	for _, fmtName := range []string{"otpauth", "stratum", "aegis", "2fas", "google", "bitwarden", "fob"} {
+		exportFile := filepath.Join(tmpDir, "export-"+fmtName+".bak")
+
+		out, errOut, err = runFob("", "export", "--format", fmtName, "--yes", "--output", exportFile)
+		if err != nil || !strings.Contains(out, "Exported 2 TOTP accounts") {
+			t.Fatalf("export %s to file failed: %v out=%q err=%q", fmtName, err, out, errOut)
+		}
+
+		info, statErr := os.Stat(exportFile)
+		if statErr != nil || info.Mode().Perm() != 0o600 {
+			t.Fatalf("export %s file permissions: %v mode=%v", fmtName, statErr, info.Mode().Perm())
+		}
+
+		vaultName := "restore-" + fmtName
+
+		out, errOut, err = runFob("", "--vault", vaultName, "import", "--format", fmtName, exportFile)
+		if err != nil || !strings.Contains(out, "Imported 2 TOTP accounts") {
+			t.Fatalf("import %s into %s failed: %v out=%q err=%q", fmtName, vaultName, err, out, errOut)
+		}
+
+		out, _, err = runFob("", "--vault", vaultName, "ls")
+		if err != nil || out != "Example:work\ngithub:personal\n" {
+			t.Fatalf("restored vault %s ls mismatch: %q %v", vaultName, out, err)
+		}
+	}
+
+	// 12. Export to stdout and re-import with --skip-duplicates
+	exported, errOut, err := runFob("", "export", "--format", "aegis", "--yes")
+	if err != nil {
+		t.Fatalf("export to stdout failed: %v %s", err, errOut)
+	}
+
+	out, errOut, err = runFob(exported, "import", "--skip-duplicates", "-")
+	if err != nil || !strings.Contains(out, "Imported 0 TOTP accounts, skipped 2 duplicates") {
+		t.Fatalf("import --skip-duplicates failed: %v out=%q err=%q", err, out, errOut)
 	}
 }

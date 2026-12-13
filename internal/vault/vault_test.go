@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ayoisaiah/fob/pkg/config"
 )
@@ -17,6 +18,8 @@ const (
 	testIssuer  = "github"
 	testAccount = "work"
 	testSecret  = "JBSWY3DPEHPK3PXP"
+	testSecret2 = "GEZDGNBVGY3TQOJQ"
+	testSecret3 = "MZXW6YTB"
 	oldIssuer   = "old"
 )
 
@@ -79,14 +82,18 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 	if item.Pinned {
 		t.Fatal("missing pin should default to false")
 	}
+
 	if err := loaded.SetPinned(item.Label(), true); err != nil {
 		t.Fatal(err)
 	}
+
 	reopened, err := Load(vaultPath, "correct-horse-battery")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	saved, ok := reopened.Get(item.Label())
+
 	item.Pinned = true
 	if !ok || saved != item {
 		t.Fatal("pin did not round trip or changed account data")
@@ -235,7 +242,7 @@ func TestVault_Operations(t *testing.T) {
 	if err := v.Add(&config.NewOpts{
 		Issuer:  testIssuer,
 		Account: "personal",
-		Secret:  "GEZDGNBVGY3TQOJQ",
+		Secret:  testSecret2,
 		Digits:  6,
 		Period:  30,
 	}); err != nil {
@@ -353,14 +360,43 @@ func TestRejectUnsupportedKDF(t *testing.T) {
 func TestStageImportAtomic(t *testing.T) {
 	t.Parallel()
 
-	v := Vault{Items: map[string]Item{oldIssuer: {Issuer: oldIssuer, Secret: "MZXW6YTB"}}}
+	v := Vault{Items: map[string]Item{oldIssuer: {Issuer: oldIssuer, Secret: testSecret3}}}
 
-	entries := []config.NewOpts{{Issuer: "new", Secret: testSecret, Period: 30, Digits: 6}, {Issuer: oldIssuer, Secret: "GEZDGNBVGY3TQOJQ", Period: 30, Digits: 6, Force: true}}
-	if err := v.StageImport(entries); err == nil || len(v.Items) != 1 || v.Items[oldIssuer].Secret != "MZXW6YTB" {
+	entries := []config.NewOpts{{Issuer: "new", Secret: testSecret, Period: 30, Digits: 6}, {Issuer: oldIssuer, Secret: testSecret2, Period: 30, Digits: 6, Force: true}}
+	if err := v.StageImport(entries); err == nil || len(v.Items) != 1 || v.Items[oldIssuer].Secret != testSecret3 {
 		t.Fatal("conflicting import changed vault")
 	}
 
 	if err := v.StageImport(entries[:1]); err != nil || len(v.Items) != 2 {
 		t.Fatalf("stage: %v", err)
+	}
+}
+
+func TestStageImportSkipDuplicates(t *testing.T) {
+	t.Parallel()
+
+	v := Vault{Items: map[string]Item{
+		oldIssuer: {Issuer: oldIssuer, Secret: testSecret3},
+	}}
+
+	created := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	entries := []config.NewOpts{
+		{Issuer: oldIssuer, Secret: testSecret2, Period: 30, Digits: 6},                                // duplicate label
+		{Issuer: "alias", Secret: "mzxw6ytb", Period: 30, Digits: 6},                                   // duplicate secret
+		{Issuer: "fresh", Secret: testSecret, Period: 30, Digits: 6, Pinned: true, CreatedAt: created}, // new
+	}
+
+	res, err := v.StageImportWithOptions(entries, true)
+	if err != nil {
+		t.Fatalf("StageImportWithOptions failed: %v", err)
+	}
+
+	if res.Imported != 1 || res.Duplicates != 2 {
+		t.Fatalf("unexpected ImportResult: %+v", res)
+	}
+
+	item, ok := v.Items["fresh"]
+	if !ok || !item.Pinned || !item.CreatedAt.Equal(created) {
+		t.Fatalf("expected pinned and createdAt preserved, got %+v", item)
 	}
 }

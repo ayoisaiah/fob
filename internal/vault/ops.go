@@ -35,25 +35,66 @@ func (v *Vault) Add(newCfg *config.NewOpts) error {
 	return v.Save()
 }
 
+// ImportResult summarizes the outcome of staging a batch of imported accounts.
+type ImportResult struct {
+	Imported   int
+	Duplicates int
+}
+
 // StageImport checks the entire batch without writing or replacing existing accounts.
 func (v *Vault) StageImport(entries []config.NewOpts) error {
+	_, err := v.StageImportWithOptions(entries, false)
+	return err
+}
+
+// StageImportWithOptions checks and stages a batch of imported accounts.
+// When skipDuplicates is true, entries with an existing label or secret are skipped instead of failing.
+func (v *Vault) StageImportWithOptions(entries []config.NewOpts, skipDuplicates bool) (ImportResult, error) {
 	next := *v
 	next.Items = maps.Clone(v.Items)
 
-	for i, entry := range entries {
+	var res ImportResult
+
+	for i := range entries {
+		entry := entries[i]
+
 		entry.Force = false
 		if _, exists := next.Items[entry.Label()]; exists {
-			return fmt.Errorf("TOTP entry %d: duplicate account label", i+1)
+			if skipDuplicates {
+				res.Duplicates++
+				continue
+			}
+
+			return ImportResult{}, fmt.Errorf("TOTP entry %d: duplicate account label", i+1)
 		}
 
 		if err := next.stage(&entry); err != nil {
-			return fmt.Errorf("TOTP entry %d: %w", i+1, err)
+			if skipDuplicates && isDuplicateError(err) {
+				res.Duplicates++
+				continue
+			}
+
+			return ImportResult{}, fmt.Errorf("TOTP entry %d: %w", i+1, err)
 		}
+
+		res.Imported++
 	}
 
 	v.Items = next.Items
 
-	return nil
+	return res, nil
+}
+
+type duplicateError struct {
+	err error
+}
+
+func (e duplicateError) Error() string { return e.err.Error() }
+func (e duplicateError) Unwrap() error { return e.err }
+
+func isDuplicateError(err error) bool {
+	_, ok := errors.AsType[duplicateError](err)
+	return ok
 }
 
 func (v *Vault) stage(newCfg *config.NewOpts) error {
@@ -65,16 +106,17 @@ func (v *Vault) stage(newCfg *config.NewOpts) error {
 	key := newCfg.Label()
 
 	if _, exists := v.Items[key]; exists && !newCfg.Force {
-		return errDuplicateAuth.Fmt(key)
+		return duplicateError{err: errDuplicateAuth.Fmt(key)}
 	}
 
-	for existingKey, existingItem := range v.Items {
+	for existingKey := range v.Items {
 		if existingKey == key {
 			continue
 		}
 
-		if normalizedSecret == otp.NormalizeSecret(existingItem.Secret) {
-			return errDuplicateSecret.Fmt(existingItem.Label())
+		if normalizedSecret == otp.NormalizeSecret(v.Items[existingKey].Secret) {
+			existingItem := v.Items[existingKey]
+			return duplicateError{err: errDuplicateSecret.Fmt(existingItem.Label())}
 		}
 	}
 
@@ -83,16 +125,21 @@ func (v *Vault) stage(newCfg *config.NewOpts) error {
 		algo = config.AlgoSHA1
 	}
 
+	createdAt := newCfg.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now()
+	}
+
 	v.Items[key] = Item{
 		Issuer:    newCfg.Issuer,
-		Pinned:    v.Items[key].Pinned,
+		Pinned:    v.Items[key].Pinned || newCfg.Pinned,
 		Account:   newCfg.Account,
 		Secret:    normalizedSecret,
 		Digits:    newCfg.Digits,
 		Period:    newCfg.Period,
 		Type:      config.TypeTOTP,
 		Algorithm: algo,
-		CreatedAt: time.Now(),
+		CreatedAt: createdAt,
 	}
 
 	return nil
@@ -123,9 +170,9 @@ func (v *Vault) Find(query string) []Item {
 
 	prefix := query + ":"
 
-	for key, item := range v.Items {
+	for key := range v.Items {
 		if key == query || strings.HasPrefix(key, prefix) {
-			matches = append(matches, item)
+			matches = append(matches, v.Items[key])
 		}
 	}
 
@@ -139,8 +186,8 @@ func (v *Vault) Find(query string) []Item {
 // List returns all items in the vault sorted by label.
 func (v *Vault) List() []Item {
 	items := make([]Item, 0, len(v.Items))
-	for _, item := range v.Items {
-		items = append(items, item)
+	for key := range v.Items {
+		items = append(items, v.Items[key])
 	}
 
 	slices.SortFunc(items, func(a, b Item) int {
@@ -156,12 +203,15 @@ func (v *Vault) SetPinned(label string, pinned bool) error {
 	if !ok {
 		return ErrItemNotFound
 	}
+
 	updated := old
 	updated.Pinned = pinned
+
 	v.Items[label] = updated
 	if err := v.Save(); err != nil {
 		v.Items[label] = old
 		return err
 	}
+
 	return nil
 }

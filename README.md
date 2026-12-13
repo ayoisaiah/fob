@@ -36,25 +36,40 @@ fob new github:work < secret.txt
 
 Optional flags: `--digits` (`6`–`8`), `--period` (seconds, default `30`), `--algo` (`SHA1`, `SHA256`, `SHA512`), `--force` (overwrite existing).
 
-### Import a backup
+### Import & Export backups
 
-Use a plaintext Authenticator Pro or Stratum export, either one `otpauth://` URI per line or [Stratum JSON](https://github.com/stratumauth/app/blob/master/doc/BACKUP_FORMAT.md). Encrypted backups are unsupported.
+`fob` supports plaintext migration and backup across multiple formats:
+
+* `otpauth` — one `otpauth://totp/...` URI per line
+* `stratum` — Stratum / Authenticator Pro plaintext JSON
+* `aegis` — Aegis Authenticator plaintext JSON
+* `2fas` — 2FAS (`.2fas`) plaintext JSON
+* `google` — Google Authenticator `otpauth-migration://offline?data=...` URIs
+* `bitwarden` — Bitwarden unencrypted JSON
+* `fob` — `fob` native JSON (preserves pins and creation timestamps)
+
+Encrypted third-party exports are unsupported.
 
 ```sh
-# Validate the file without opening your vault
-fob import --dry-run backup.txt
+# Validate a file without opening your vault (format is auto-detected)
+fob import --dry-run backup.json
 
-# Import from a file or stdin
+# Import from a file or stdin, optionally specifying format or skipping duplicates
 fob import backup.txt
-# Alternatively, for JSON
-fob import - < backup.json
+fob import --format aegis --skip-duplicates - < aegis-export.json
+
+# Export accounts (prompts for confirmation; pass --yes in scripts)
+fob export --format fob --output backup.json
+fob export --format otpauth --yes --output accounts.txt
 ```
 
 When stdin carries a backup or secret, fob prompts for the password on the controlling terminal. For unattended use, provide `FOB_PASS` through a secret manager.
 
-The preview checks the file for invalid TOTP entries and duplicates. The actual import also checks your vault. A conflicting label or secret stops the entire batch without overwriting accounts. The summary counts skipped non-TOTP entries. URI entries without explicit settings use SHA-1, six digits and a 30-second period.
+The preview checks the file for invalid TOTP entries and duplicates. The actual import also checks your vault. A conflicting label or secret stops the entire batch without overwriting accounts unless `--skip-duplicates` is passed. The summary counts skipped duplicates and non-TOTP entries. URI entries without explicit settings use SHA-1, six digits and a 30-second period.
 
-Treat a plaintext export like the original secret keys. Keep it private and remove it once you have verified your codes and secured a backup.
+When the output file exists, fob asks before replacing it, even with `--yes`. Use `--force` to skip both confirmations. Google Authenticator exports require six or eight digits and a 30-second period. Import all parts of a Google migration together.
+
+Treat a plaintext export like the original secret keys. Keep it private (`fob export --output` writes files with `0600` permissions) and remove it once you have verified your codes and secured a backup.
 
 ### 2. Generate codes
 
