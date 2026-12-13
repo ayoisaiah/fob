@@ -9,11 +9,11 @@ version := `git describe --tags --always --dirty 2>/dev/null || echo "dev"`
 
 # Run all tests
 test filter='.*':
-	@go test ./... -race -coverprofile=coverage.out -coverpkg=. -json -run={{filter}} 2>&1 | {{toolprefix}} gotestfmt -hide 'empty-packages'
+	@go test ./... -race -coverprofile=coverage.out -coverpkg=./... -json -run={{filter}} 2>&1 | {{toolprefix}} gotestfmt -hide 'empty-packages'
 
 [no-cd]
 test-pkg filter='.*':
-	@go test ./... -race -json -coverprofile=coverage.out -coverpkg=. -run={{filter}} 2>&1 | {{toolprefix}} gotestfmt -hide 'empty-packages'
+	@go test ./... -race -json -coverprofile=coverage.out -coverpkg=./... -run={{filter}} 2>&1 | {{toolprefix}} gotestfmt -hide 'empty-packages'
 
 # Build native archives. Use GoReleaser’s own dependency graph to avoid glob conflicts.
 goreleaser := "go run github.com/goreleaser/goreleaser/v2@v2.20.6"
