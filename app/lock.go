@@ -5,10 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/ayoisaiah/fob/internal/vault"
 )
@@ -23,12 +22,15 @@ func (m *tuiModel) lockStatus() string {
 		return ""
 	}
 
-	left := m.autoLock - m.idleTime()
+	// Align to whole seconds so sub-second tick jitter does not skip or repeat counts.
+	idle := max(0, m.now.Round(time.Second).Sub(m.lastActivity.Round(time.Second)))
+
+	left := max(0, m.autoLock-idle)
 	if left >= time.Minute {
-		return fmt.Sprintf("🔓 locks in %dm", left/time.Minute)
+		return fmt.Sprintf("🔓 locks in %dm", (left+time.Minute-1)/time.Minute)
 	}
 
-	return fmt.Sprintf("🔓 locks in %ds", max(1, 1+(left-1)/time.Second))
+	return fmt.Sprintf("🔓 locks in %ds", max(1, (left+time.Second-1)/time.Second))
 }
 
 func (m *tuiModel) lock() {
@@ -42,14 +44,16 @@ func (m *tuiModel) lock() {
 	password.Prompt = "Password  "
 	password.EchoMode = textinput.EchoPassword
 	password.EchoCharacter = '•'
-	password.Cursor.SetMode(cursor.CursorStatic)
-	password.Width = passwordWidth(m.width)
+	styles := password.Styles()
+	styles.Cursor.Blink = false
+	password.SetStyles(styles)
+	password.SetWidth(passwordWidth(m.width))
 	password.Focus()
 	// Only carry non-sensitive settings and the pending clipboard handler.
 	*m = tuiModel{
 		locked: true, password: password, vaultName: m.vaultName, vaultPath: m.vaultPath,
 		width: m.width, height: m.height, icons: m.icons, autoLock: m.autoLock,
-		now: m.now, nowFunc: m.nowFunc, readClip: m.readClip,
+		clipboardClear: m.clipboardClear, now: m.now, nowFunc: m.nowFunc, readClip: m.readClip,
 	}
 }
 
@@ -62,12 +66,11 @@ func passwordWidth(width int) int {
 	return max(1, min(maxPasswordWidth, width-passwordWidthPadding))
 }
 
-func (m *tuiModel) lockedKey(k tea.KeyMsg) tea.Cmd {
-	//nolint:exhaustive // Only handle unlock and exit keys; forward all others.
-	switch k.Type {
-	case tea.KeyCtrlC, tea.KeyEsc:
+func (m *tuiModel) lockedKey(k tea.KeyPressMsg) tea.Cmd {
+	switch k.String() {
+	case keyCtrlC, "esc":
 		return tea.Quit
-	case tea.KeyEnter:
+	case "enter":
 		if m.password.Value() == "" {
 			return nil
 		}
@@ -87,13 +90,13 @@ func (m *tuiModel) lockedKey(k tea.KeyMsg) tea.Cmd {
 		next := newTUIAt(v.List(), m.nowFunc)
 		next.unlocked = v
 		next.vaultName, next.vaultPath = m.vaultName, m.vaultPath
-		next.autoLock, next.icons, next.readClip = m.autoLock, m.icons, m.readClip
+		next.autoLock, next.clipboardClear, next.icons, next.readClip = m.autoLock, m.clipboardClear, m.icons, m.readClip
 		next.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 		*m = *next
 	default:
 		m.unlockError = ""
 		// Consume password pastes here so a late paste cannot reach search.
-		if k.Type == tea.KeyCtrlV {
+		if k.String() == "ctrl+v" {
 			m.password, _ = m.password.Update(textinput.Paste())
 			return nil
 		}

@@ -2,10 +2,12 @@ package app
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ayoisaiah/fob/internal/otp"
@@ -16,18 +18,18 @@ const (
 	paneWidth        = 40
 	panePadding      = 2
 	paneContentWidth = paneWidth - 2*panePadding
-	panel            = lipgloss.Color("#18181b")
-	selected         = lipgloss.Color("#1f1f22")
-	green            = lipgloss.Color("#48b78c")
-	red              = lipgloss.Color("#e33238")
 )
 
 var (
-	primary = lipgloss.NewStyle().Foreground(lipgloss.Color("#ffffff")).Bold(true)
-	body    = lipgloss.NewStyle().Foreground(lipgloss.Color("#bdbdc0"))
-	dim     = lipgloss.NewStyle().Foreground(lipgloss.Color("#78787b"))
-	accent  = lipgloss.NewStyle().Foreground(lipgloss.Color("#a78bfa"))
-	yellow  = lipgloss.NewStyle().Foreground(lipgloss.Color("#ffe54f"))
+	panel    = lipgloss.Color("#18181b")
+	selected = lipgloss.Color("#1f1f22")
+	green    = lipgloss.Color("#48b78c")
+	red      = lipgloss.Color("#e33238")
+	primary  = lipgloss.NewStyle().Foreground(lipgloss.Color("#ffffff")).Bold(true)
+	body     = lipgloss.NewStyle().Foreground(lipgloss.Color("#bdbdc0"))
+	dim      = lipgloss.NewStyle().Foreground(lipgloss.Color("#78787b"))
+	accent   = lipgloss.NewStyle().Foreground(lipgloss.Color("#a78bfa"))
+	yellow   = lipgloss.NewStyle().Foreground(lipgloss.Color("#ffe54f"))
 )
 
 const (
@@ -35,9 +37,9 @@ const (
 	wideLayoutMinWidth    = 100
 	compactTimerWidth     = 12
 	compactHeaderTimerPad = 6
+	headerPadding         = 1
 	wordmarkOuterLines    = 2
 	searchBoxOuterPadding = 4
-	searchBoxWidthPad     = 2
 	issuerMaxWidth        = 18
 	accountColumnIndex    = 2
 	maxListHeaderHeight   = 2
@@ -46,7 +48,7 @@ const (
 	halvesPerCell         = 2
 )
 
-func countdown(period int, now time.Time) (int, lipgloss.Color) {
+func countdown(period int, now time.Time) (int, color.Color) {
 	left := otp.RemainingSeconds(period, now)
 	if left <= urgentCountdownSecs {
 		return left, red
@@ -150,8 +152,8 @@ func (m *tuiModel) headerTimer(width int) string {
 		return ""
 	}
 
-	left, color := countdown(m.sharedPeriod, m.now)
-	style := body.Foreground(color)
+	left, timerColor := countdown(m.sharedPeriod, m.now)
+	style := body.Foreground(timerColor)
 
 	return progress(
 		left,
@@ -165,6 +167,7 @@ func (m *tuiModel) headerTimer(width int) string {
 }
 
 func (m *tuiModel) header() string {
+	innerWidth := max(1, m.width-2*headerPadding)
 	counts := dim.Render(fmt.Sprintf("%d accounts · %d pinned", len(m.accounts), len(m.pinned)))
 	identity := dim.Render("Vault ") + primary.Render(m.vaultName) + dim.Render(" · "+VersionString)
 	status := dim.Render(m.lockStatus())
@@ -186,14 +189,20 @@ func (m *tuiModel) header() string {
 			}
 		}
 
-		space := max(1, m.width-lipgloss.Width(timer)-compactHeaderTimerPad)
+		space := max(1, innerWidth-lipgloss.Width(timer)-compactHeaderTimerPad)
 
 		summary := identity + "  " + counts
 		if lipgloss.Width(summary) > space {
 			summary = identity
 		}
 
-		return spread(primary.Render("fob")+"  "+ansi.Truncate(summary, space, "…"), timer, m.width)
+		return lipgloss.NewStyle().Padding(0, headerPadding).Render(
+			spread(
+				primary.Render("fob")+"  "+ansi.Truncate(summary, space, "…"),
+				timer,
+				innerWidth,
+			),
+		)
 	}
 
 	lines := make([]string, len(wordmark))
@@ -209,23 +218,26 @@ func (m *tuiModel) header() string {
 		start-lipgloss.Width(lines[3]),
 	) + ansi.Truncate(
 		identity,
-		m.width-start-lipgloss.Width(status)-listDividerPadding,
+		innerWidth-start-lipgloss.Width(status)-listDividerPadding,
 		"…",
 	)
 	if status != "" {
-		lines[3] = spread(lines[3], status, m.width)
+		lines[3] = spread(lines[3], status, innerWidth)
 	}
 
 	if timer != "" {
 		row := 1
-		if lipgloss.Width(lines[1])+lipgloss.Width(timer)+2 > m.width {
+		if lipgloss.Width(lines[1])+lipgloss.Width(timer)+2 > innerWidth {
 			row = 2
 		}
 
-		lines[row] = spread(lines[row], timer, m.width)
+		lines[row] = spread(lines[row], timer, innerWidth)
 	}
 
-	return "\n" + strings.Join(lines, "\n") + "\n"
+	return "\n" + lipgloss.NewStyle().
+		Padding(0, headerPadding).
+		Render(strings.Join(lines, "\n")) +
+		"\n"
 }
 
 func (m *tuiModel) searchBox() string {
@@ -249,7 +261,7 @@ func (m *tuiModel) searchBox() string {
 	prompt := accent.Background(panel).Render("/ ") + m.query.View()
 	gap := max(0, w-lipgloss.Width(prompt)-lipgloss.Width(count))
 
-	return lipgloss.NewStyle().Padding(0, 1).Width(w + searchBoxWidthPad).Background(panel).
+	return lipgloss.NewStyle().Padding(0, 1).Width(w + searchBoxOuterPadding).Background(panel).
 		Border(lipgloss.RoundedBorder()).BorderForeground(border).
 		Render(prompt + body.Background(panel).Render(strings.Repeat(" ", gap)) + count)
 }
@@ -282,8 +294,10 @@ func (m *tuiModel) columns(width, index int) string {
 	if index >= 0 {
 		r := m.rows[index]
 		it := r.item
-		left, color := countdown(it.Period, m.now)
-		styles[1], styles[2], styles[3], styles[5] = body, body, primary.Foreground(color), yellow
+		left, timerColor := countdown(it.Period, m.now)
+		styles[1], styles[2], styles[3], styles[5] = body, body, primary.Foreground(
+			timerColor,
+		), yellow
 
 		values[1] = ""
 		if r.showIssuer || m.searching || index == m.offset {
@@ -416,7 +430,7 @@ func (m *tuiModel) detail(height int) string {
 
 	if len(m.rows) > 0 {
 		it := m.rows[m.cursor].item
-		left, color := countdown(it.Period, m.now)
+		left, timerColor := countdown(it.Period, m.now)
 		field := func(label string, value any) string {
 			return muted.Render(fmt.Sprintf("%-14s", label)) + text.Render(fmt.Sprint(value))
 		}
@@ -433,11 +447,11 @@ func (m *tuiModel) detail(height int) string {
 
 		name = m.icon(it.Issuer, &text) + name
 		code := largeCode(formatted(it, m.now, false))
-		digits := title.Foreground(color).Width(inner).Align(lipgloss.Center).Render(code)
-		fillStyle := text.Foreground(color)
+		digits := title.Foreground(timerColor).Width(inner).Align(lipgloss.Center).Render(code)
+		fillStyle := text.Foreground(timerColor)
 		bar := progress(left, it.Period, inner, &fillStyle, &muted)
 		next := muted.Render("next " + formatted(it, m.now, true))
-		remaining := text.Foreground(color).Render(fmt.Sprintf("%ds left", left))
+		remaining := text.Foreground(timerColor).Render(fmt.Sprintf("%ds left", left))
 		metadata := strings.Join([]string{
 			field(
 				"Type",
@@ -515,31 +529,37 @@ func (m *tuiModel) bottom() string {
 	return footer
 }
 
-func (m *tuiModel) View() string {
-	if m.width <= 0 || m.height <= 0 {
-		return ""
+func (m *tuiModel) View() tea.View {
+	var content string
+
+	switch {
+	case m.width <= 0 || m.height <= 0:
+		content = ""
+	case m.locked:
+		content = m.lockView()
+	default:
+		footer := m.bottom()
+		height := m.listHeight(footer)
+
+		var main string
+		if m.width >= wideLayoutMinWidth {
+			main = lipgloss.JoinHorizontal(
+				lipgloss.Top,
+				m.list(m.width-paneWidth, height),
+				m.detail(height),
+			)
+		} else {
+			main = m.list(m.width, height)
+		}
+
+		content = lipgloss.NewStyle().
+			MaxWidth(m.width).
+			MaxHeight(m.height).
+			Render(strings.Join([]string{m.header(), m.searchBox(), main, footer}, "\n"))
 	}
 
-	if m.locked {
-		return m.lockView()
-	}
+	v := tea.NewView(content)
+	v.AltScreen = true
 
-	footer := m.bottom()
-	height := m.listHeight(footer)
-
-	var main string
-	if m.width >= wideLayoutMinWidth {
-		main = lipgloss.JoinHorizontal(
-			lipgloss.Top,
-			m.list(m.width-paneWidth, height),
-			m.detail(height),
-		)
-	} else {
-		main = m.list(m.width, height)
-	}
-
-	return lipgloss.NewStyle().
-		MaxWidth(m.width).
-		MaxHeight(m.height).
-		Render(strings.Join([]string{m.header(), m.searchBox(), main, footer}, "\n"))
+	return v
 }

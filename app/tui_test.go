@@ -3,19 +3,20 @@ package app
 
 import (
 	"fmt"
+	"image/color"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/exp/teatest"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/ayoisaiah/fob/internal/otp"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
@@ -54,7 +55,7 @@ func TestTUIModel_Behavior(t *testing.T) {
 	m.nowFunc = func() time.Time { return fixedNow }
 	m.now = fixedNow
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "2 accounts") || !strings.Contains(view, "aws") ||
 		!strings.Contains(view, "root") ||
 		!strings.Contains(view, "24s") {
@@ -72,10 +73,10 @@ func TestTUIModel_Behavior(t *testing.T) {
 	}
 
 	// Filter via '/' -> type "git" -> enter
-	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	_, _ = m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 
 	for _, r := range "git" {
-		_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		_, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 
 	if len(m.rows) != 2 || m.rows[m.cursor].item.Label() != "github:work" {
@@ -92,7 +93,7 @@ func TestTUIModel_Behavior(t *testing.T) {
 		return nil
 	}
 
-	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	want, err := otp.GenerateTOTPAt(items[1].Secret, 30, 6, items[1].Algorithm.HashFunc(), fixedNow)
 	if err != nil || copied != want || !strings.Contains(m.toast, "github") || !m.searching {
@@ -113,21 +114,21 @@ func TestTUIModel_Behavior(t *testing.T) {
 		t.Fatal("toast did not expire")
 	}
 
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	if !m.searching || m.query.Value() != "" {
 		t.Fatal("first escape should clear filter")
 	}
 
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	if m.searching {
 		t.Fatal("second escape should leave search")
 	}
 	// Empty state
 	emptyModel := newTUIModel(nil)
-	if !strings.Contains(emptyModel.View(), "No authenticators in vault yet") {
-		t.Fatalf("expected empty-state message in view:\n%s", emptyModel.View())
+	if !strings.Contains(emptyModel.View().Content, "No authenticators in vault yet") {
+		t.Fatalf("expected empty-state message in view:\n%s", emptyModel.View().Content)
 	}
 }
 
@@ -146,10 +147,11 @@ func TestScrollAndCopyFailure(t *testing.T) {
 
 	m.height = 15
 	for range 21 {
-		_, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 
-	if view := m.View(); !strings.Contains(view, "item21") || strings.Contains(view, "item00") ||
+	if view := m.View().Content; !strings.Contains(view, "item21") ||
+		strings.Contains(view, "item00") ||
 		strings.Count(view, "\n") >= m.height {
 		t.Fatal("unexpected viewport")
 	}
@@ -160,8 +162,8 @@ func TestScrollAndCopyFailure(t *testing.T) {
 	writeClipboard = func(string) error { return errClipboardWrite }
 	m.toast = "previous success"
 
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if !strings.Contains(updated.View(), "clipboard unavailable") {
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if !strings.Contains(updated.View().Content, "clipboard unavailable") {
 		t.Fatal("copy failure hidden")
 	}
 }
@@ -174,7 +176,7 @@ func TestUnicodeLabel(t *testing.T) {
 			{Issuer: strings.Repeat("日", 20), Secret: testTUISecret, Period: 30, Digits: 6},
 		},
 	)
-	if view := m.View(); !strings.Contains(view, strings.Repeat("日", 8)) ||
+	if view := m.View().Content; !strings.Contains(view, strings.Repeat("日", 8)) ||
 		strings.Contains(view, "�") {
 		t.Fatal("invalid issuer truncation")
 	}
@@ -240,7 +242,7 @@ func TestBuildRows(t *testing.T) {
 
 func TestCountdown(t *testing.T) {
 	for _, tt := range []struct {
-		color  lipgloss.Color
+		color  color.Color
 		period int
 		second int
 		left   int
@@ -253,9 +255,9 @@ func TestCountdown(t *testing.T) {
 	} {
 		m := newTUIAt(nil, func() time.Time { return time.Unix(int64(tt.second), 0) })
 
-		left, color := countdown(tt.period, m.now)
-		if left != tt.left || color != tt.color {
-			t.Errorf("period %d second %d: got %d %s", tt.period, tt.second, left, color)
+		left, c := countdown(tt.period, m.now)
+		if left != tt.left || c != tt.color {
+			t.Errorf("period %d second %d: got %d %v", tt.period, tt.second, left, c)
 		}
 	}
 }
@@ -271,7 +273,7 @@ func TestClipboard(t *testing.T) {
 
 	writeClipboard = func(value string) error { clip = value; return nil }
 	m.readClip = func() string { return clip }
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("n")})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 
 	want, err := otp.GenerateTOTPAt(it.Secret, 60, 8, it.Algorithm.HashFunc(), time.Unix(60, 0))
 	if cmd == nil || err != nil || clip != want {
@@ -290,6 +292,13 @@ func TestClipboard(t *testing.T) {
 
 	if clip != "other" {
 		t.Fatal("overwrote newer clipboard contents")
+	}
+
+	m.clipboardClear = 0
+	_, cmd = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+
+	if cmd != nil || m.toast != "✓ Copied example" {
+		t.Fatalf("expected disabled clipboard clear, got cmd=%v toast=%q", cmd, m.toast)
 	}
 }
 
@@ -321,10 +330,10 @@ func TestMainView(t *testing.T) {
 		t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
 			m := newTUIAt(items, func() time.Time { return time.Unix(18, 0) })
 			tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(w, h))
-			tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+			tm.Send(tea.KeyPressMsg{Code: 'q', Text: "q"})
 			tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
 
-			view := ansi.Strip(m.View())
+			view := ansi.Strip(m.View().Content)
 			if lipgloss.Height(view) != h || lipgloss.Width(view) != w ||
 				strings.Contains(view, "Algorithm") != (w >= 100) {
 				t.Fatal("wrong layout")
@@ -353,7 +362,11 @@ func TestMainView(t *testing.T) {
 
 func TestPinAndNavigation(t *testing.T) {
 	m := newTUIModel([]vault.Item{{Issuer: "A"}, {Issuer: "B"}, {Issuer: "C"}})
-	press := func(k string) { m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}) }
+	press := func(k string) {
+		for _, r := range k {
+			m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		}
+	}
 	check := func(issuer string) {
 		t.Helper()
 
@@ -392,7 +405,7 @@ func TestPinAndNavigation(t *testing.T) {
 	press("p")
 
 	if !strings.Contains(
-		ansi.Strip(m.View()),
+		ansi.Strip(m.View().Content),
 		`No accounts match "p". esc clears the search, a adds one.`,
 	) {
 		t.Fatal("empty search missing")
@@ -472,20 +485,24 @@ func TestIssuerIcons(t *testing.T) {
 	count := func(want int) {
 		t.Helper()
 
-		if strings.Count(m.View(), "\uf09b") != want {
+		if strings.Count(m.View().Content, "\uf09b") != want {
 			t.Fatalf("expected %d GitHub icons", want)
 		}
 	}
 	count(2)
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("git")})
+	m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+
+	for _, r := range "git" {
+		m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+
 	count(3)
 
 	m.icons = false
 
 	count(0)
 
-	if !strings.Contains(ansi.Strip(m.View()), testGitHubName) {
+	if !strings.Contains(ansi.Strip(m.View().Content), testGitHubName) {
 		t.Fatal("issuer text missing")
 	}
 }
@@ -534,7 +551,7 @@ func TestHeaderTimerPlacement(t *testing.T) {
 			found := false
 
 			for line := range strings.SplitSeq(header, "\n") {
-				if strings.HasSuffix(line, "12s") {
+				if strings.HasSuffix(strings.TrimRight(line, " "), "12s") {
 					found = true
 
 					if lipgloss.Width(line) != width {

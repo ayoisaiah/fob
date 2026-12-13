@@ -8,7 +8,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"golang.org/x/crypto/argon2"
 )
 

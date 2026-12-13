@@ -236,13 +236,48 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatalf("expected non-interactive export refusal, got err=%v stderr=%q", err, errOut)
 	}
 
-	existing := filepath.Join(tmpDir, "existing.json")
+	vaultDir := filepath.Join(dataHome, "fob")
+
+	alias := filepath.Join(tmpDir, "vaults")
+	if err := os.Symlink(vaultDir, alias); err != nil {
+		t.Fatal(err)
+	}
+
+	linked := filepath.Join(tmpDir, "linked.json")
+	if err := os.Link(filepath.Join(vaultDir, "vault.enc"), linked); err != nil {
+		t.Fatal(err)
+	}
+
+	const force = "--force"
+
+	for _, tc := range []struct{ path, flag string }{
+		{linked, force},
+		{filepath.Join(vaultDir, "vault-work.enc"), force},
+		{filepath.Join(alias, "vault.enc"), "--yes"},
+		{filepath.Join(vaultDir, "vault.enc"), force},
+	} {
+		before, err := os.ReadFile(tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		stdout, stderr, err := runFob("", "export", "--format", "fob", "--output", tc.path, tc.flag)
+		if err == nil || stdout != "" || !strings.Contains(stderr, "vault file") {
+			t.Errorf("expected vault export refusal for %s with %s", tc.path, tc.flag)
+		}
+
+		if after, err := os.ReadFile(tc.path); err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("export changed vault %s", tc.path)
+		}
+	}
+
+	existing := filepath.Join(tmpDir, "vault.enc")
 	if err := os.WriteFile(existing, []byte("original"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	_, errOut, err = runFob("", "export", "--format", "fob", "--output", existing, "--yes")
-	if err == nil || !strings.Contains(errOut, "--force") {
+	if err == nil || !strings.Contains(errOut, force) {
 		t.Fatalf("expected overwrite refusal: %v %s", err, errOut)
 	}
 
@@ -250,7 +285,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatal("refused overwrite changed destination")
 	}
 
-	if _, stderr, err := runFob("", "export", "--format", "fob", "--output", existing, "--force"); err != nil {
+	if _, stderr, err := runFob("", "export", "--format", "fob", "--output", existing, force); err != nil {
 		t.Fatalf("forced overwrite: %v %s", err, stderr)
 	}
 

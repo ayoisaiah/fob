@@ -5,11 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/help"
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/urfave/cli/v3"
 	"golang.design/x/clipboard"
 
@@ -18,38 +17,46 @@ import (
 	"github.com/ayoisaiah/fob/pkg/config"
 )
 
+const (
+	keyCtrlC           = "ctrl+c"
+	defaultTermWidth   = 80
+	defaultTermHeight  = 24
+	searchInputPadding = 24
+)
+
 type (
 	TickMsg      time.Time
 	clearClipMsg struct{ code string }
 )
 
 type tuiModel struct {
-	help         help.Model
-	now          time.Time
-	lastActivity time.Time
-	toastUntil   time.Time
-	readClip     func() string
-	nowFunc      func() time.Time
-	pinned       map[string]bool
-	unlocked     *vault.Vault
-	vaultName    string
-	toast        string
-	unlockError  string
-	vaultPath    string
-	rows         []row
-	accounts     []vault.Item
-	password     textinput.Model
-	query        textinput.Model
-	cursor       int
-	autoLock     time.Duration
-	height       int
-	width        int
-	offset       int
-	sharedPeriod int
-	locked       bool
-	searching    bool
-	showTTL      bool
-	icons        bool
+	help           help.Model
+	now            time.Time
+	lastActivity   time.Time
+	toastUntil     time.Time
+	readClip       func() string
+	nowFunc        func() time.Time
+	pinned         map[string]bool
+	unlocked       *vault.Vault
+	vaultName      string
+	toast          string
+	unlockError    string
+	vaultPath      string
+	rows           []row
+	accounts       []vault.Item
+	password       textinput.Model
+	query          textinput.Model
+	cursor         int
+	autoLock       time.Duration
+	clipboardClear time.Duration
+	height         int
+	width          int
+	offset         int
+	sharedPeriod   int
+	locked         bool
+	searching      bool
+	showTTL        bool
+	icons          bool
 }
 
 func newTUIModel(items []vault.Item) *tuiModel { return newTUIAt(items, time.Now) }
@@ -57,13 +64,18 @@ func newTUIModel(items []vault.Item) *tuiModel { return newTUIAt(items, time.Now
 func newTUIAt(items []vault.Item, now func() time.Time) *tuiModel {
 	q := textinput.New()
 	q.Prompt = ""
-	q.Width = 80 - 24
+	q.SetWidth(defaultTermWidth - searchInputPadding)
 	q.Placeholder = "search issuer or account"
-	q.Cursor.SetMode(cursor.CursorStatic)
-	q.PlaceholderStyle = dim.Background(panel)
-	q.TextStyle = body.Background(panel)
+	qStyles := q.Styles()
+	qStyles.Cursor.Blink = false
+	qStyles.Focused.Placeholder = dim.Background(panel)
+	qStyles.Blurred.Placeholder = dim.Background(panel)
+	qStyles.Focused.Text = body.Background(panel)
+	qStyles.Blurred.Text = body.Background(panel)
+	q.SetStyles(qStyles)
 	m := &tuiModel{
-		vaultName: config.DefaultVault, accounts: items, icons: true, query: q, width: 80, height: 24, now: now(), nowFunc: now,
+		vaultName: config.DefaultVault, accounts: items, icons: true, query: q,
+		width: defaultTermWidth, height: defaultTermHeight, now: now(), nowFunc: now,
 		pinned: make(map[string]bool),
 		readClip: func() string {
 			data, err := clipboard.Read(context.Background(), clipboard.FmtText)
@@ -77,6 +89,7 @@ func newTUIAt(items []vault.Item, now func() time.Time) *tuiModel {
 	}
 	m.lastActivity = m.now
 	m.autoLock = config.DefaultAutoLock
+	m.clipboardClear = config.DefaultClipboardClear
 	// Keep the countdown and column widths stable while filtering.
 	m.sharedPeriod = 30
 	if len(items) > 0 {
@@ -129,8 +142,9 @@ func tuiAction(_ context.Context, _ *cli.Command) error {
 	m.unlocked = v
 	m.vaultPath = cfg.Paths.Vault
 	m.autoLock = cfg.AutoLock
+	m.clipboardClear = cfg.ClipboardClear
 
-	p := tea.NewProgram(m, tea.WithAltScreen())
+	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {
 		return err
 	}
@@ -196,11 +210,14 @@ func (m *tuiModel) copySelected(next bool) tea.Cmd {
 		return nil
 	}
 
-	const clipboardClearDelay = 20 * time.Second
+	if m.clipboardClear <= 0 {
+		m.notify(fmt.Sprintf("✓ Copied %s", it.Issuer))
+		return nil
+	}
 
-	m.notify(fmt.Sprintf("✓ Copied %s · clipboard clears in 20s", it.Issuer))
+	m.notify(fmt.Sprintf("✓ Copied %s · clipboard clears in %s", it.Issuer, m.clipboardClear))
 
-	return tea.Tick(clipboardClearDelay, func(time.Time) tea.Msg { return clearClipMsg{code} })
+	return tea.Tick(m.clipboardClear, func(time.Time) tea.Msg { return clearClipMsg{code} })
 }
 
 func (m *tuiModel) togglePin() {
@@ -232,7 +249,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !m.locked && m.autoLock > 0 && m.idleTime() >= m.autoLock {
 		m.lock()
 
-		if k, ok := msg.(tea.KeyMsg); ok && k.Type != tea.KeyCtrlC {
+		if k, ok := msg.(tea.KeyPressMsg); ok && k.String() != keyCtrlC {
 			return m, nil
 		}
 	}
@@ -251,22 +268,30 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.notify("Could not clear clipboard")
 		}
 	case tea.WindowSizeMsg:
-		const searchInputPadding = 24
-
 		m.width, m.height = msg.Width, msg.Height
 		if m.locked {
-			m.password.Width = passwordWidth(m.width)
+			m.password.SetWidth(passwordWidth(m.width))
 			m.password.SetCursor(m.password.Position())
 
 			return m, nil
 		}
 
-		m.query.Width = max(1, m.width-searchInputPadding)
+		m.query.SetWidth(max(1, m.width-searchInputPadding))
 		m.query.SetCursor(m.query.Position())
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		cmd := m.handleKeyMsg(msg)
 		return m, cmd
 	default:
+		if _, ok := msg.(tea.PasteMsg); ok && m.locked {
+			m.unlockError = ""
+
+			var cmd tea.Cmd
+
+			m.password, cmd = m.password.Update(msg)
+
+			return m, cmd
+		}
+
 		if m.searching {
 			cmd := m.input(msg)
 			return m, cmd
@@ -276,23 +301,23 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *tuiModel) handleKeyMsg(msg tea.KeyMsg) tea.Cmd {
+func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	if m.locked {
 		return m.lockedKey(msg)
 	}
 
 	m.lastActivity = m.now
 	switch {
-	case msg.Type == tea.KeyCtrlC:
+	case msg.String() == keyCtrlC:
 		return tea.Quit
-	case msg.Type == tea.KeyUp:
+	case msg.String() == "up":
 		m.move(-1)
-	case msg.Type == tea.KeyDown:
+	case msg.String() == "down":
 		m.move(1)
-	case msg.Type == tea.KeyEnter:
+	case msg.String() == "enter":
 		return m.copySelected(false)
 	case m.searching:
-		if msg.Type == tea.KeyEsc {
+		if msg.String() == "esc" {
 			if m.query.Value() != "" {
 				m.query.Reset()
 				m.rebuild("")

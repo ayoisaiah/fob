@@ -1,7 +1,7 @@
 package config
 
 import (
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
 )

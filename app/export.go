@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/vault"
@@ -57,6 +57,20 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
 	}
 
+	outPath := cmd.String("output")
+
+	toFile := outPath != "" && outPath != "-"
+	if toFile {
+		reserved, err := cfg.IsVaultPath(outPath)
+		if err != nil {
+			return fmt.Errorf("check export destination: %w", err)
+		}
+
+		if reserved {
+			return errors.New("refusing to export plaintext to a vault file")
+		}
+	}
+
 	pass, err := vault.GetMasterPassword(false)
 	if err != nil {
 		return err
@@ -92,8 +106,6 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	outPath := cmd.String("output")
-	toFile := outPath != "" && outPath != "-"
 	force := cmd.Bool("force")
 
 	overwrite := force

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ayoisaiah/fob/internal/vault"
@@ -35,8 +35,12 @@ func TestIdleLock(t *testing.T) {
 
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	check("4m")
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("private")})
+	m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+
+	for _, r := range "private" {
+		m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+
 	check("5m")
 
 	now = now.Add(270 * time.Second)
@@ -45,11 +49,11 @@ func TestIdleLock(t *testing.T) {
 
 	now = now.Add(30 * time.Second)
 
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if !m.locked || len(m.rows) != 0 || len(m.accounts) != 0 ||
 		m.query.Value() != "" ||
-		strings.Contains(m.View(), "private") {
+		strings.Contains(m.View().Content, "private") {
 		t.Fatal("expired session still accessible")
 	}
 
@@ -96,19 +100,23 @@ func TestManualLockAndUnlock(t *testing.T) {
 	now := time.Unix(123, 0)
 	m := newTUIAt(v.List(), func() time.Time { return now })
 	m.vaultName, m.vaultPath, m.unlocked, m.autoLock = workVaultName, path, v, 0
-	press := func(s string) { m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}) }
-	enter := func() { m.Update(tea.KeyMsg{Type: tea.KeyEnter}) }
+	press := func(s string) {
+		for _, r := range s {
+			m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		}
+	}
+	enter := func() { m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}) }
 	now = now.Add(24 * time.Hour)
 	m.Update(TickMsg(now))
 
-	if m.locked || strings.Contains(m.View(), "locks in") {
+	if m.locked || strings.Contains(m.View().Content, "locks in") {
 		t.Fatal("auto-lock not disabled")
 	}
 
 	press("l")
 
 	if !m.locked || m.unlocked != nil || len(v.Items) > 0 ||
-		!strings.Contains(m.View(), "work") {
+		!strings.Contains(m.View().Content, "work") {
 		t.Fatal("manual lock failed")
 	}
 
@@ -119,10 +127,15 @@ func TestManualLockAndUnlock(t *testing.T) {
 		t.Fatal("failed unlock did not stay locked")
 	}
 
-	press(pass)
+	m.Update(tea.PasteMsg{Content: pass})
+
+	if m.password.Value() != pass || m.unlockError != "" {
+		t.Fatal("bracketed paste did not update the password after a failed unlock")
+	}
+
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 
-	if strings.Contains(m.View(), pass) {
+	if strings.Contains(m.View().Content, pass) {
 		t.Fatal("password was not masked")
 	}
 
@@ -130,7 +143,7 @@ func TestManualLockAndUnlock(t *testing.T) {
 
 	if m.locked || m.width != 100 || m.autoLock != 0 || m.vaultName != "work" ||
 		m.lastActivity != now ||
-		!strings.Contains(m.View(), "Example") {
+		!strings.Contains(m.View().Content, "Example") {
 		t.Fatal("failed to resume selected vault")
 	}
 
@@ -157,5 +170,40 @@ func TestManualLockAndUnlock(t *testing.T) {
 
 	if !m.locked {
 		t.Fatal("missing vault unlocked")
+	}
+}
+
+func TestLockStatusStability(t *testing.T) {
+	t.Parallel()
+
+	base := time.Unix(120, 900*int64(time.Millisecond))
+	now := base
+	m := newTUIAt(
+		[]vault.Item{{Issuer: "Acme"}},
+		func() time.Time { return now },
+	)
+
+	cases := []struct {
+		at   time.Time
+		want string
+	}{
+		// Stays at 5m through the first minute instead of dropping to 4m on the first tick.
+		{at: time.Unix(121, 2*int64(time.Millisecond)), want: "🔓 locks in 5m"},
+		{at: time.Unix(179, 1*int64(time.Millisecond)), want: "🔓 locks in 5m"},
+		{at: time.Unix(181, 3*int64(time.Millisecond)), want: "🔓 locks in 4m"},
+		// Transitions 1m -> 59s without jumping to 60s, and stays monotonic under tick jitter.
+		{at: time.Unix(360, 998*int64(time.Millisecond)), want: "🔓 locks in 1m"},
+		{at: time.Unix(362, 4*int64(time.Millisecond)), want: "🔓 locks in 59s"},
+		{at: time.Unix(362, 997*int64(time.Millisecond)), want: "🔓 locks in 58s"},
+		{at: time.Unix(364, 5*int64(time.Millisecond)), want: "🔓 locks in 57s"},
+	}
+
+	for _, tc := range cases {
+		now = tc.at
+		m.Update(TickMsg(now))
+
+		if got := m.lockStatus(); got != tc.want {
+			t.Fatalf("at %v: got %q, want %q", tc.at, got, tc.want)
+		}
 	}
 }

@@ -6,7 +6,8 @@ import (
 	"os"
 	"text/tabwriter"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/pterm/pterm"
 
 	"github.com/ayoisaiah/fob/internal/otp"
@@ -43,8 +44,18 @@ var defaultStyle = style{
 		Foreground(lipgloss.Color("#DA3E52")),
 }
 
+func reportWriter(w io.Writer) *colorprofile.Writer {
+	// NO_COLOR should also suppress bold and reset sequences.
+	if os.Getenv("NO_COLOR") != "" {
+		return &colorprofile.Writer{Forward: w, Profile: colorprofile.NoTTY}
+	}
+
+	return colorprofile.NewWriter(w, os.Environ())
+}
+
 // PrintSuccess displays the confirmation and the immediate TOTP code.
 func PrintSuccess(w io.Writer, item *vault.Item, code string) {
+	w = reportWriter(w)
 	check := styleSuccess.Render("✓ Added")
 	name := styleSuccess.Render(item.Issuer)
 
@@ -63,13 +74,13 @@ func PrintSuccess(w io.Writer, item *vault.Item, code string) {
 // PrintCopied displays a clipboard copy confirmation.
 func PrintCopied(w io.Writer, label string) {
 	check := styleSuccess.Render("✓ Copied")
-	fmt.Fprintf(w, "%s %s code to clipboard\n", check, label)
+	fmt.Fprintf(reportWriter(w), "%s %s code to clipboard\n", check, label)
 }
 
 // PrintRemoved displays a deletion confirmation.
 func PrintRemoved(w io.Writer, label string) {
 	check := styleSuccess.Render("✓ Removed")
-	fmt.Fprintf(w, "%s %s\n", check, label)
+	fmt.Fprintf(reportWriter(w), "%s %s\n", check, label)
 }
 
 // PrintMatches renders a table of matching items with their codes and remaining time.
@@ -80,7 +91,7 @@ func PrintMatches(w io.Writer, matches []MatchOutput) {
 
 	const columnPadding = 4
 
-	tw := tabwriter.NewWriter(w, 0, 0, columnPadding, ' ', 0)
+	tw := tabwriter.NewWriter(reportWriter(w), 0, 0, columnPadding, ' ', 0)
 	for _, m := range matches {
 		fmt.Fprintf(
 			tw,
@@ -103,7 +114,7 @@ func PrintList(w io.Writer, items []vault.Item) {
 
 // Fatal prints an error to stderr and exits with a non-zero status code.
 func Fatal(err error) {
-	fmt.Fprintln(os.Stderr, defaultStyle.error.Render(err.Error()))
+	fmt.Fprintln(reportWriter(os.Stderr), defaultStyle.error.Render(err.Error()))
 	os.Exit(1)
 }
 
