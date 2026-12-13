@@ -1,0 +1,231 @@
+package otp_test
+
+import (
+	"crypto/sha1"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base32"
+	"errors"
+	"hash"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ayoisaiah/fob/internal/otp"
+)
+
+func TestGenerateTOTPAt_RFC6238Vectors(t *testing.T) {
+	t.Parallel()
+
+	// RFC 6238 Appendix B test secrets
+	secretSHA1 := base32.StdEncoding.EncodeToString([]byte("12345678901234567890"))
+	secretSHA256 := base32.StdEncoding.EncodeToString([]byte("12345678901234567890123456789012"))
+	secretSHA512 := base32.StdEncoding.EncodeToString(
+		[]byte("1234567890123456789012345678901234567890123456789012345678901234"),
+	)
+
+	cases := []struct {
+		hashFunc func() hash.Hash
+		name     string
+		secret   string
+		want     string
+		unix     int64
+	}{
+		{name: "SHA1 t=59", unix: 59, secret: secretSHA1, hashFunc: sha1.New, want: "94287082"},
+		{name: "SHA256 t=59", unix: 59, secret: secretSHA256, hashFunc: sha256.New, want: "46119246"},
+		{name: "SHA512 t=59", unix: 59, secret: secretSHA512, hashFunc: sha512.New, want: "90693936"},
+
+		{name: "SHA1 t=1111111109", unix: 1111111109, secret: secretSHA1, hashFunc: sha1.New, want: "07081804"},
+		{name: "SHA256 t=1111111109", unix: 1111111109, secret: secretSHA256, hashFunc: sha256.New, want: "68084774"},
+		{name: "SHA512 t=1111111109", unix: 1111111109, secret: secretSHA512, hashFunc: sha512.New, want: "25091201"},
+
+		{name: "SHA1 t=1111111111", unix: 1111111111, secret: secretSHA1, hashFunc: sha1.New, want: "14050471"},
+		{name: "SHA256 t=1111111111", unix: 1111111111, secret: secretSHA256, hashFunc: sha256.New, want: "67062674"},
+		{name: "SHA512 t=1111111111", unix: 1111111111, secret: secretSHA512, hashFunc: sha512.New, want: "99943326"},
+
+		{name: "SHA1 t=1234567890", unix: 1234567890, secret: secretSHA1, hashFunc: sha1.New, want: "89005924"},
+		{name: "SHA256 t=1234567890", unix: 1234567890, secret: secretSHA256, hashFunc: sha256.New, want: "91819424"},
+		{name: "SHA512 t=1234567890", unix: 1234567890, secret: secretSHA512, hashFunc: sha512.New, want: "93441116"},
+
+		{name: "SHA1 t=2000000000", unix: 2000000000, secret: secretSHA1, hashFunc: sha1.New, want: "69279037"},
+		{name: "SHA256 t=2000000000", unix: 2000000000, secret: secretSHA256, hashFunc: sha256.New, want: "90698825"},
+		{name: "SHA512 t=2000000000", unix: 2000000000, secret: secretSHA512, hashFunc: sha512.New, want: "38618901"},
+
+		{name: "SHA1 t=20000000000", unix: 20000000000, secret: secretSHA1, hashFunc: sha1.New, want: "65353130"},
+		{name: "SHA256 t=20000000000", unix: 20000000000, secret: secretSHA256, hashFunc: sha256.New, want: "77737706"},
+		{name: "SHA512 t=20000000000", unix: 20000000000, secret: secretSHA512, hashFunc: sha512.New, want: "47863826"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := otp.GenerateTOTPAt(tc.secret, 30, 8, tc.hashFunc, time.Unix(tc.unix, 0))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGenerateTOTPAt_EdgeCases(t *testing.T) {
+	t.Parallel()
+
+	// Leading zeros preserved (t=1111111109, 8 digits -> 07081804)
+	secret := base32.StdEncoding.EncodeToString([]byte("12345678901234567890"))
+
+	got, err := otp.GenerateTOTPAt(secret, 30, 8, sha1.New, time.Unix(1111111109, 0))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if got != "07081804" {
+		t.Errorf("leading zero not preserved: got %q", got)
+	}
+
+	// 6 digits and 7 digits
+	code6, err := otp.GenerateTOTPAt(secret, 30, 6, sha1.New, time.Unix(59, 0))
+	if err != nil {
+		t.Fatalf("6 digits error: %v", err)
+	}
+
+	if code6 != "287082" {
+		t.Errorf("6 digits: got %q, want %q", code6, "287082")
+	}
+
+	code7, err := otp.GenerateTOTPAt(secret, 30, 7, sha1.New, time.Unix(59, 0))
+	if err != nil {
+		t.Fatalf("7 digits error: %v", err)
+	}
+
+	if code7 != "4287082" {
+		t.Errorf("7 digits: got %q, want %q", code7, "4287082")
+	}
+
+	// Rollover boundary: t=29 and t=30 should differ (or belong to windows 0 and 1)
+	c29, _ := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 30, 6, sha1.New, time.Unix(29, 0))
+	c0, _ := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 30, 6, sha1.New, time.Unix(0, 0))
+	c30, _ := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 30, 6, sha1.New, time.Unix(30, 0))
+
+	if c29 != c0 {
+		t.Errorf("expected same code within window [0, 30): %q vs %q", c0, c29)
+	}
+
+	if c30 == c29 {
+		t.Errorf("expected rollover at t=30, got identical code %q", c30)
+	}
+
+	// Custom period (60s): t=59 still in window 0
+	cCustom0, _ := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 60, 6, sha1.New, time.Unix(0, 0))
+
+	cCustom59, _ := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 60, 6, sha1.New, time.Unix(59, 0))
+	if cCustom0 != cCustom59 {
+		t.Errorf("custom 60s period: expected same code at 0 and 59, got %q vs %q", cCustom0, cCustom59)
+	}
+
+	// Nil hashFunc defaults to SHA-1
+	cNil, err := otp.GenerateTOTPAt(secret, 30, 8, nil, time.Unix(59, 0))
+	if err != nil {
+		t.Fatalf("nil hashFunc error: %v", err)
+	}
+
+	if cNil != "94287082" {
+		t.Errorf("nil hashFunc: got %q, want 94287082", cNil)
+	}
+}
+
+func TestSecretNormalizationAndValidation(t *testing.T) {
+	t.Parallel()
+
+	// Lowercase, spaces, tabs, padding all normalize to the same code
+	raw := "  jbsw y3dp\tehp k3px p=== \n"
+
+	norm := otp.NormalizeSecret(raw)
+	if norm != "JBSWY3DPEHPK3PXP" {
+		t.Errorf("otp.NormalizeSecret(%q) = %q", raw, norm)
+	}
+
+	c1, err := otp.GenerateTOTPAt(raw, 30, 6, sha1.New, time.Unix(123456, 0))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	c2, err := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 30, 6, sha1.New, time.Unix(123456, 0))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if c1 != c2 {
+		t.Errorf("normalized secret mismatch: %q vs %q", c1, c2)
+	}
+
+	// Invalid secrets must fail and must NOT leak the secret in the error message
+	badSecret := "!!!!!SUPERSECRET"
+	if err := otp.ValidateParams(badSecret, 30, 6); err == nil {
+		t.Fatal("expected error for invalid base32 secret")
+	} else if strings.Contains(err.Error(), badSecret) || strings.Contains(err.Error(), "SUPERSECRET") {
+		t.Errorf("error leaked secret: %v", err)
+	}
+
+	if err := otp.ValidateParams("   ", 30, 6); err == nil {
+		t.Fatal("expected error for empty secret")
+	}
+
+	if err := otp.ValidateParams("JBSWY3DPEHPK3PXP", 0, 6); err == nil {
+		t.Fatal("expected error for zero period")
+	}
+
+	if err := otp.ValidateParams("JBSWY3DPEHPK3PXP", -5, 6); err == nil {
+		t.Fatal("expected error for negative period")
+	}
+
+	if err := otp.ValidateParams("JBSWY3DPEHPK3PXP", 30, 5); err == nil {
+		t.Fatal("expected error for 5 digits")
+	}
+
+	if err := otp.ValidateParams("JBSWY3DPEHPK3PXP", 30, 9); err == nil {
+		t.Fatal("expected error for 9 digits")
+	}
+}
+
+func TestRemainingSecondsAndFormatCode(t *testing.T) {
+	t.Parallel()
+
+	if got := otp.RemainingSeconds(30, time.Unix(0, 0)); got != 30 {
+		t.Errorf("t=0: got %d, want 30", got)
+	}
+
+	if got := otp.RemainingSeconds(30, time.Unix(6, 0)); got != 24 {
+		t.Errorf("t=6: got %d, want 24", got)
+	}
+
+	if got := otp.RemainingSeconds(30, time.Unix(29, 0)); got != 1 {
+		t.Errorf("t=29: got %d, want 1", got)
+	}
+
+	if got := otp.RemainingSeconds(0, time.Unix(10, 0)); got != 0 {
+		t.Errorf("period=0: got %d, want 0", got)
+	}
+
+	if got := otp.FormatCode("123456"); got != "123 456" {
+		t.Errorf("otp.FormatCode(123456) = %q", got)
+	}
+
+	if got := otp.FormatCode("12345678"); got != "1234 5678" {
+		t.Errorf("otp.FormatCode(12345678) = %q", got)
+	}
+}
+
+func TestIncompleteBase32(t *testing.T) {
+	t.Parallel()
+
+	for _, secret := range []string{"A", "AAA", "AAAAAA", "JBSWY3DPA", "JBSWY3DPAAA", "JBSWY3DPAAAAAA"} {
+		if err := otp.ValidateParams(secret, 30, 6); !errors.Is(err, otp.ErrInvalidSecret) {
+			t.Errorf("length %d: expected invalid secret, got %v", len(secret), err)
+		}
+	}
+}

@@ -1,0 +1,420 @@
+//nolint:testpackage // Exercise private model state and the clipboard hook.
+package app
+
+import (
+	"fmt"
+	"github.com/ayoisaiah/fob/internal/otp"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/exp/teatest"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ayoisaiah/fob/internal/vault"
+	"github.com/ayoisaiah/fob/pkg/config"
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+func TestTUIModel_Behavior(t *testing.T) {
+	items := []vault.Item{
+		{
+			Issuer:    "aws",
+			Account:   "root",
+			Secret:    "JBSWY3DPEHPK3PXP",
+			Digits:    6,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+		},
+		{
+			Issuer:    "github",
+			Account:   "work",
+			Secret:    "GEZDGNBVGY3TQOJQ",
+			Digits:    6,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+		},
+	}
+
+	fixedNow := time.Unix(6, 0) // 24s remaining
+	m := newTUIModel(items)
+	m.nowFunc = func() time.Time { return fixedNow }
+	m.now = fixedNow
+
+	view := m.View()
+	if !strings.Contains(view, "2 accounts") || !strings.Contains(view, "aws") || !strings.Contains(view, "root") || !strings.Contains(view, "24s") {
+		t.Fatal("unexpected initial TUI view")
+	}
+
+	// Resizing should update dimensions and NOT return a tick command
+	_, cmd := m.Update(tea.WindowSizeMsg{Width: 45, Height: 20})
+	if cmd != nil {
+		t.Fatalf("expected nil cmd on WindowSizeMsg, got %v", cmd)
+	}
+
+	if m.width != 45 {
+		t.Fatalf("expected width 45, got %d", m.width)
+	}
+
+	// Filter via '/' -> type "git" -> enter
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+	for _, r := range "git" {
+		_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+
+	if len(m.rows) != 2 || m.rows[m.cursor].item.Label() != "github:work" {
+		t.Fatal("wrong search result")
+	}
+	// Copy selected code with Enter (mock clipboard)
+	origClip := writeClipboard
+	defer func() { writeClipboard = origClip }()
+
+	var copied string
+
+	writeClipboard = func(text string) error {
+		copied = text
+		return nil
+	}
+
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	want, err := otp.GenerateTOTPAt(items[1].Secret, 30, 6, items[1].Algorithm.HashFunc(), fixedNow)
+	if err != nil || copied != want || !strings.Contains(m.toast, "github") || !m.searching {
+		t.Fatal("wrong current copy")
+	}
+	fixedNow = fixedNow.Add(2 * time.Second)
+	_, cmd = m.Update(TickMsg(fixedNow))
+	if cmd == nil || m.toast == "" {
+		t.Fatal("toast vanished early")
+	}
+	fixedNow = fixedNow.Add(time.Second)
+	m.Update(TickMsg(fixedNow))
+	if m.toast != "" {
+		t.Fatal("toast did not expire")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if !m.searching || m.query.Value() != "" {
+		t.Fatal("first escape should clear filter")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.searching {
+		t.Fatal("second escape should leave search")
+	}
+	// Empty state
+	emptyModel := newTUIModel(nil)
+	if !strings.Contains(emptyModel.View(), "No authenticators in vault yet") {
+		t.Fatalf("expected empty-state message in view:\n%s", emptyModel.View())
+	}
+}
+
+func TestScrollAndCopyFailure(t *testing.T) {
+	items := make([]vault.Item, 22)
+	for i := range items {
+		items[i] = vault.Item{Issuer: fmt.Sprintf("item%02d", i), Secret: "MZXW6YTB", Digits: 6, Period: 30}
+	}
+
+	m := newTUIModel(items)
+
+	m.height = 15
+	for range 21 {
+		_, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	}
+
+	if view := m.View(); !strings.Contains(view, "item21") || strings.Contains(view, "item00") || strings.Count(view, "\n") >= m.height {
+		t.Fatal("unexpected viewport")
+	}
+
+	orig := writeClipboard
+	defer func() { writeClipboard = orig }()
+
+	writeClipboard = func(string) error { return errClipboardWrite }
+	m.toast = "previous success"
+
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if !strings.Contains(updated.View(), "clipboard unavailable") {
+		t.Fatal("copy failure hidden")
+	}
+}
+
+func TestUnicodeLabel(t *testing.T) {
+	t.Parallel()
+
+	m := newTUIModel([]vault.Item{{Issuer: strings.Repeat("日", 20), Secret: "MZXW6YTB", Period: 30, Digits: 6}})
+	if view := m.View(); !strings.Contains(view, strings.Repeat("日", 8)) || strings.Contains(view, "�") {
+		t.Fatal("invalid issuer truncation")
+	}
+}
+
+func TestBuildRows(t *testing.T) {
+	items := []vault.Item{{Issuer: "Zoo", Account: "abc"}, {Issuer: "Git", Account: "z"}, {Issuer: "Git", Account: "A"}, {Issuer: "Git", Account: "b"}, {Issuer: "Ábc", Account: "日Git"}}
+	for _, tt := range []struct {
+		name, query string
+		want        []string
+	}{
+		{"groups", "", []string{"PINNED 2", "Git:z", "Zoo:abc", "", "ALL 3", "Git:A", ":b", "Ábc:日Git"}},
+		{"search", "gIT", []string{"PINNED 1", "Git:z", "", "MATCHES 3", "Git:A", "Git:b", "Ábc:日Git"}},
+		{"none", "missing", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rows := buildRows(items, tt.query, map[string]bool{"Git:z": true, "Zoo:abc": true})
+			var got []string
+			for _, r := range rows {
+				if r.item == nil {
+					got = append(got, r.header)
+					continue
+				}
+				label := r.item.Label()
+				if !r.showIssuer {
+					label = ":" + r.item.Account
+				}
+				got = append(got, label)
+				if tt.query != "" {
+					if r.item.Issuer == "Git" && !slices.Equal(r.issuerMatches, []int{0, 1, 2}) {
+						t.Fatal("issuer positions")
+					}
+					if r.item.Issuer == "Ábc" && !slices.Equal(r.accountMatches, []int{1, 2, 3}) {
+						t.Fatal("account positions")
+					}
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCountdown(t *testing.T) {
+	for _, tt := range []struct {
+		period, second, left int
+		color                lipgloss.Color
+	}{
+		{30, 24, 6, green}, {30, 25, 5, red}, {60, 25, 35, green}, {60, 55, 5, red}, {60, 60, 60, green},
+	} {
+		m := newTUIAt(nil, func() time.Time { return time.Unix(int64(tt.second), 0) })
+		left, color := countdown(tt.period, m.now)
+		if left != tt.left || color != tt.color {
+			t.Errorf("period %d second %d: got %d %s", tt.period, tt.second, left, color)
+		}
+	}
+}
+
+func TestClipboard(t *testing.T) {
+	old := writeClipboard
+	defer func() { writeClipboard = old }()
+	it := vault.Item{Issuer: "example", Period: 60, Digits: 8, Secret: "MZXW6YTB"}
+	m := newTUIAt([]vault.Item{it}, func() time.Time { return time.Unix(25, 0) })
+	var clip string
+	writeClipboard = func(value string) error { clip = value; return nil }
+	m.readClip = func() string { return clip }
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("n")})
+	want, err := otp.GenerateTOTPAt(it.Secret, 60, 8, it.Algorithm.HashFunc(), time.Unix(60, 0))
+	if cmd == nil || err != nil || clip != want {
+		t.Fatal("incorrect next copy")
+	}
+	m.Update(clearClipMsg{want})
+	if clip != "" {
+		t.Fatal("code left on clipboard")
+	}
+	clip = "other"
+	m.Update(clearClipMsg{want})
+	if clip != "other" {
+		t.Fatal("overwrote newer clipboard contents")
+	}
+}
+
+func TestMainView(t *testing.T) {
+	items := []vault.Item{
+		{Issuer: "GitHub", Account: "alexandra@example-with-a-very-long-domain.test", Pinned: true},
+		{Issuer: "GitHub", Account: "work"}, {Issuer: "GitHub", Account: "personal"}, {Issuer: "Cloud", Account: "ops", Period: 60, Digits: 8},
+	}
+	for i := range items {
+		it := &items[i]
+		it.Type = config.TypeTOTP
+		it.Algorithm = config.AlgoSHA1
+		it.Secret = "MZXW6YTB"
+		if it.Period == 0 {
+			it.Period = 30
+			it.Digits = 6
+		}
+	}
+	for _, size := range [][2]int{{120, 40}, {80, 24}} {
+		w, h := size[0], size[1]
+		t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
+			m := newTUIAt(items, func() time.Time { return time.Unix(18, 0) })
+			tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(w, h))
+			tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+			tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
+			view := ansi.Strip(m.View())
+			if lipgloss.Height(view) != h || lipgloss.Width(view) != w || strings.Contains(view, "Algorithm") != (w >= 100) {
+				t.Fatal("wrong layout")
+			}
+			masked := regexp.MustCompile(`[0-9]{3,4} [0-9]{3,4}`).ReplaceAllStringFunc(view, func(s string) string { return strings.Repeat("x", len(s)/2) + " " + strings.Repeat("x", len(s)/2) })
+			lines := strings.Split(masked, "\n")
+			for i, line := range lines {
+				// Mask the block digits in the pane as well as the numeric codes.
+				if w >= 100 {
+					pane := ansi.Cut(line, w-paneWidth, w)
+					if strings.ContainsAny(pane, "█▀▄") {
+						line = ansi.Cut(line, 0, w-paneWidth) + " [redacted]"
+					}
+				}
+				lines[i] = strings.TrimRight(line, " ")
+			}
+			teatest.RequireEqualOutput(t, []byte(strings.Join(lines, "\n")+"\n"))
+		})
+	}
+}
+
+func TestPinAndNavigation(t *testing.T) {
+	m := newTUIModel([]vault.Item{{Issuer: "A"}, {Issuer: "B"}, {Issuer: "C"}})
+	press := func(k string) { m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}) }
+	check := func(issuer string) {
+		t.Helper()
+		height := m.listHeight(m.bottom())
+		if it := m.rows[m.cursor].item; it == nil || it.Issuer != issuer || m.cursor < m.offset || m.cursor >= m.offset+height-listHeaderHeight(height) {
+			t.Fatal("selection missing or out of view")
+		}
+	}
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 8})
+	press("j")
+	press("p")
+	check("B")
+	if !m.pinned["B"] {
+		t.Fatal("pin missing")
+	}
+	press("j")
+	check("A")
+	press("k")
+	check("B")
+	press("p")
+	check("B")
+	if m.rows[0].item == nil || len(m.rows) != 3 {
+		t.Fatal("unexpected group header after last unpin")
+	}
+	if m.pinned["B"] {
+		t.Fatal("unpin failed")
+	}
+	press("/")
+	press("p")
+	if !strings.Contains(ansi.Strip(m.View()), `No accounts match "p". esc clears the search, a adds one.`) {
+		t.Fatal("empty search missing")
+	}
+}
+
+func TestSharedCountdown(t *testing.T) {
+	for _, tc := range []struct {
+		periods []int
+		timer   string
+		ttl     bool
+	}{
+		{[]int{30, 30}, "12s", false},
+		{[]int{60, 60}, "42s", false},
+		{[]int{60, 30}, "12s", true},
+		{[]int{60, 90}, "", true},
+	} {
+		items := make([]vault.Item, len(tc.periods))
+		for i, p := range tc.periods {
+			items[i] = vault.Item{Issuer: fmt.Sprint(i), Period: p}
+		}
+		m := newTUIAt(items, func() time.Time { return time.Unix(18, 0) })
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+		header := strings.TrimSpace(ansi.Strip(m.header()))
+		if strings.ContainsAny(header, "━╸") != (tc.timer != "") || !strings.HasSuffix(header, tc.timer) || strings.Contains(m.columns(80, -1), "TTL") != tc.ttl {
+			t.Errorf("wrong countdown or TTL for %v", tc.periods)
+		}
+		for i, p := range tc.periods {
+			row := ansi.Strip(m.columns(80, i))
+			if lipgloss.Width(row) != 80 || strings.Contains(row, fmt.Sprintf("%ds", p-18)) != (tc.ttl && p != 30) {
+				t.Errorf("wrong row layout for %v", tc.periods)
+			}
+		}
+	}
+}
+
+func TestContinuousProgress(t *testing.T) {
+	for _, period := range []int{30, 60} {
+		previous := ""
+		for left := period; left >= 0; left-- {
+			bar := ansi.Strip(progress(left, period, paneContentWidth, body, dim))
+			if lipgloss.Width(bar) != paneContentWidth || bar == previous {
+				t.Fatalf("bar width or movement at %d/%d", left, period)
+			}
+			previous = bar
+		}
+	}
+	if got := ansi.Strip(progress(1, 30, 15, body, dim)); got != "╸"+strings.Repeat("─", 14) {
+		t.Fatal("expected a fractional block at one second")
+	}
+}
+
+func TestIssuerIcons(t *testing.T) {
+	m := newTUIModel([]vault.Item{{Issuer: "GitHub", Account: "a"}, {Issuer: "GitHub", Account: "b"}})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	for name, want := range map[string]string{"GITHUB": "\uf09b ", "GitHub.com": "\uf09b ", "GitHub.example": "\uf084 ", "": ""} {
+		if ansi.Strip(m.icon(name, body)) != want {
+			t.Errorf("wrong icon for %q", name)
+		}
+	}
+	count := func(want int) {
+		t.Helper()
+		if strings.Count(m.View(), "\uf09b") != want {
+			t.Fatalf("expected %d GitHub icons", want)
+		}
+	}
+	count(2)
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("git")})
+	count(3)
+	m.icons = false
+	count(0)
+	if !strings.Contains(ansi.Strip(m.View()), "GitHub") {
+		t.Fatal("issuer text missing")
+	}
+}
+
+func TestCompactDetail(t *testing.T) {
+	for _, digits := range []int{6, 8} {
+		it := vault.Item{Issuer: "Example", Account: strings.Repeat("a", 45), Digits: digits, Period: 60, Secret: "MZXW6YTB", Algorithm: config.AlgoSHA1, Type: config.TypeTOTP}
+		m := newTUIAt([]vault.Item{it}, func() time.Time { return time.Unix(55, 0) })
+		m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+		pane := ansi.Strip(m.detail(m.listHeight(m.bottom())))
+		if lipgloss.Width(pane) != paneWidth || !strings.Contains(pane, "5s left") || !strings.Contains(pane, "p pin") {
+			t.Fatal("compact pane clipped")
+		}
+		blocks := 0
+		for line := range strings.SplitSeq(pane, "\n") {
+			if strings.ContainsAny(line, "█▀▄") {
+				blocks++
+			}
+		}
+		if blocks != 3 {
+			t.Fatal("expected three rows of digits")
+		}
+	}
+}
+
+func TestHeaderTimerPlacement(t *testing.T) {
+	m := newTUIAt([]vault.Item{{Period: 30}}, func() time.Time { return time.Unix(18, 0) })
+	for _, height := range []int{20, 24} {
+		for _, width := range []int{80, 99, 100, 120} {
+			m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+			header := ansi.Strip(m.header())
+			found := false
+			for line := range strings.SplitSeq(header, "\n") {
+				if strings.HasSuffix(line, "12s") {
+					found = true
+					if lipgloss.Width(line) != width {
+						t.Fatal("timer not right aligned")
+					}
+				}
+			}
+			if found != (width < 100) {
+				t.Fatalf("wrong timer visibility at %dx%d", width, height)
+			}
+		}
+	}
+}

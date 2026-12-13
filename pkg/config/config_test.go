@@ -1,0 +1,248 @@
+//nolint:testpackage // Exercise private URI and QR parsers.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/makiuchi-d/gozxing"
+	"github.com/makiuchi-d/gozxing/qrcode"
+)
+
+func TestParseOTPUri(t *testing.T) {
+	t.Parallel()
+
+	t.Run("valid full totp uri", func(t *testing.T) {
+		t.Parallel()
+
+		uri := "otpauth://totp/GitHub:john%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA256&digits=8&period=60"
+
+		opts, err := parseOTPUri(uri)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if opts.Issuer != "GitHub" || opts.Account != "john@example.com" {
+			t.Errorf("unexpected label: %s:%s", opts.Issuer, opts.Account)
+		}
+
+		if opts.Secret != "JBSWY3DPEHPK3PXP" {
+			t.Errorf("unexpected secret: %q", opts.Secret)
+		}
+
+		if opts.Algorithm != AlgoSHA256 || opts.Digits != 8 || opts.Period != 60 || opts.Type != TypeTOTP {
+			t.Errorf("unexpected params: %+v", opts)
+		}
+	})
+
+	t.Run("unsupported otp type rejected", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := parseOTPUri("otpauth://hotp/Example:alice?secret=JBSWY3DPEHPK3PXP&counter=1")
+		if err == nil {
+			t.Fatal("expected error for hotp URI")
+		}
+	})
+
+	t.Run("invalid scheme rejected", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := parseOTPUri("https://example.com?secret=JBSWY3DPEHPK3PXP")
+		if err == nil {
+			t.Fatal("expected error for non-otpauth scheme")
+		}
+	})
+
+	t.Run("missing secret rejected", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := parseOTPUri("otpauth://totp/GitHub:work")
+		if err == nil {
+			t.Fatal("expected error for missing secret")
+		}
+	})
+
+	t.Run("invalid digits rejected", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := parseOTPUri("otpauth://totp/GitHub:work?secret=JBSWY3DPEHPK3PXP&digits=abc")
+		if err == nil {
+			t.Fatal("expected error for non-integer digits")
+		}
+	})
+}
+
+func TestDecodeQRImage(t *testing.T) {
+	t.Parallel()
+
+	uri := "otpauth://totp/Acme:alice@acme.test?secret=JBSWY3DPEHPK3PXP&issuer=Acme"
+	writer := qrcode.NewQRCodeWriter()
+
+	matrix, err := writer.Encode(uri, gozxing.BarcodeFormat_QR_CODE, 256, 256, nil)
+	if err != nil {
+		t.Fatalf("failed to encode QR fixture: %v", err)
+	}
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, matrix); err != nil {
+		t.Fatalf("failed to encode PNG: %v", err)
+	}
+
+	opts, err := decodeQRImage(buf.Bytes())
+	if err != nil {
+		t.Fatalf("decodeQRImage failed: %v", err)
+	}
+
+	if opts.Issuer != "Acme" || opts.Account != "alice@acme.test" || opts.Secret != "JBSWY3DPEHPK3PXP" {
+		t.Fatalf("unexpected decoded opts: %+v", opts)
+	}
+
+	if _, err := decodeQRImage([]byte("not-an-image")); err == nil {
+		t.Fatal("expected error for invalid image bytes")
+	}
+}
+
+func TestParseAlgorithmAndType(t *testing.T) {
+	t.Parallel()
+
+	if a, err := parseAlgorithm("sha-256"); err != nil || a != AlgoSHA256 {
+		t.Errorf("got (%q, %v), want SHA256", a, err)
+	}
+
+	if _, err := parseAlgorithm("MD5"); err == nil {
+		t.Error("expected error for MD5")
+	}
+
+	if typ, err := ParseType("TOTP"); err != nil || typ != TypeTOTP {
+		t.Errorf("got (%q, %v), want totp", typ, err)
+	}
+
+	if _, err := ParseType("steam"); err == nil {
+		t.Error("expected error for steam in v0.1")
+	}
+}
+
+func TestViperConfig(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.yaml")
+
+	c := &Config{
+		Paths: &AppPaths{
+			Vault:  filepath.Join(dir, "vault.enc"),
+			Config: cfgPath,
+		},
+		New: &NewOpts{},
+	}
+
+	if err := WithViperConfig()(c); err != nil {
+		t.Fatalf("WithViperConfig default creation failed: %v", err)
+	}
+
+	if c.New.Digits != 6 || c.New.Period != 30 || c.New.Algorithm != AlgoSHA1 || c.New.Type != TypeTOTP {
+		t.Fatalf("unexpected defaults: %+v", c.New)
+	}
+
+	if c.AutoLock != 5*time.Minute {
+		t.Fatal("unexpected default timeout")
+	}
+	if !c.Icons {
+		t.Fatal("icons should default to enabled")
+	}
+	if err := os.WriteFile(cfgPath, []byte("icons: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WithViperConfig()(c); err != nil || c.Icons {
+		t.Fatal("could not disable icons")
+	}
+
+	for _, tc := range []struct {
+		value    string
+		duration time.Duration
+		invalid  bool
+	}{
+		{"90s", 90 * time.Second, false}, {"0", 0, false}, {"-1m", 0, true}, {"invalid", 0, true},
+	} {
+		if err := os.WriteFile(cfgPath, []byte("auto_lock: "+tc.value+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := WithViperConfig()(c); (err != nil) != tc.invalid || !tc.invalid && c.AutoLock != tc.duration {
+			t.Errorf("unexpected timeout result for %s", tc.value)
+		}
+	}
+
+	// Override with invalid digits should fail
+	invalidYAML := "defaults:\n  digits: 4\n  period: 30\n  algorithm: SHA1\n  type: totp\n"
+	if err := os.WriteFile(cfgPath, []byte(invalidYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WithViperConfig()(c); err == nil {
+		t.Fatal("expected error for invalid defaults.digits")
+	}
+}
+
+func TestUnavailableClipboard(t *testing.T) {
+	t.Parallel()
+
+	_, err := readQR(func() error { return errors.New("no display") })
+	if !errors.Is(err, errClipboardInit) {
+		t.Fatalf("expected interactive fallback sentinel, got %v", err)
+	}
+}
+
+func TestInvalidImportURIs(t *testing.T) {
+	t.Parallel()
+
+	for _, suffix := range []string{"&period=0", "&digits=0", "&digits=", "&period=SECRET", "&digits=7&digits=8", "&period=%xx"} {
+		_, err := parseOTPUri("otpauth://totp/demo?secret=SECRET" + suffix)
+		if err == nil || strings.Contains(err.Error(), "SECRET") {
+			t.Errorf("unsafe or missing error: %v", err)
+		}
+	}
+
+	_, err := parseOTPUri("otpauth://totp/%zz?secret=SECRET")
+	if err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("unsafe URL parse failure: %v", err)
+	}
+}
+
+func TestStratumBackup(t *testing.T) {
+	t.Parallel()
+
+	data := []byte(`{"Authenticators":[{"Type":1},{"Type":2,"Issuer":"Acme","Username":"home","Secret":"MZXW6YTB","Algorithm":2,"Digits":8,"Period":60}]}`)
+
+	entries, skipped, err := ParseBackup(data)
+	if err != nil || len(entries) != 1 || skipped != 1 {
+		t.Fatalf("parse: %v, skipped %d", err, skipped)
+	}
+
+	o := entries[0]
+	if o.Label() != "Acme:home" || o.Algorithm != AlgoSHA512 || o.Digits != 8 || o.Period != 60 {
+		t.Fatal("incorrect Stratum field mapping")
+	}
+}
+
+func TestBackupSkipsOtherOTPTypes(t *testing.T) {
+	t.Parallel()
+
+	data := []byte("otpauth://steam/one?secret=ABC\notpauth://HOTP/two?secret=ABC\notpauth://totp/three?secret=MZXW6YTB")
+
+	entries, skipped, err := ParseBackup(data)
+	if err != nil || skipped != 2 || len(entries) != 1 || entries[0].Issuer != "three" {
+		t.Fatalf("mixed backup: %v, skipped %d", err, skipped)
+	}
+
+	for _, line := range []string{"otpauth:///bad", "https://example.org", "otpauth://totp/bad?period=0&secret=MZXW6YTB"} {
+		if _, _, err := ParseBackup(append(data, []byte("\n"+line)...)); err == nil {
+			t.Fatal("malformed input silently skipped")
+		}
+	}
+}

@@ -1,0 +1,40 @@
+
+   ▄███          ██
+   ██    ▄████▄  ██▄▄▄▄    4 accounts · 1 pinned
+ ▀▀██▀▀ ██    ██ ██▀  ██
+   ██    ▀████▀  █████▀    Vault default · dev                                                            🔓 locks in 5m
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ / search issuer or account                                                                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+   ISSUER             ACCOUNT                         CODE      NEXT      TTL
+ ──────────────────────────────────────────────────────────────────────────────    GitHub
+   PINNED 1                                                                       alexandra@example-with-a-very-long-
+ ▌  GitHub           alexandra@example-with-a-very-… xxx xxx   xxx xxx           domain.test
+ ──────────────────────────────────────────────────────────────────────────────
+   ALL 3
+    Cloud            ops                             xxxx xxxx xxxx xxxx 42s    [redacted]
+    GitHub           personal                        xxx xxx   xxx xxx          [redacted]
+                      work                            xxx xxx   xxx xxx          [redacted]
+
+                                                                                  ━━━━━━━━━━━━━━╸─────────────────────
+                                                                                  next xxx xxx                12s left
+
+
+                                                                                  Type          TOTP
+                                                                                  Period        30s
+                                                                                  Digits        6
+                                                                                  Algorithm     SHA1
+
+
+                                                                                  ⏎ copy   n copy next   p unpin
+
+
+
+
+
+
+
+
+
+↑↓ jk move · / search · ⏎ copy · n copy next · p pin · a add · e edit                                    ? help · q quit
