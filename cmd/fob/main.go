@@ -9,15 +9,12 @@ import (
 )
 
 func main() {
-	// config.Init(config.WithViperConfig())
-
-	fob, err := app.Get(os.Stdin, os.Stdout)
+	fob, err := app.Get(os.Stdin, os.Stdout, os.Stderr)
 	if err != nil {
 		report.Fatal(err)
 	}
 
-	err = fob.Run(context.Background(), os.Args)
-	if err != nil {
+	if err := fob.Run(context.Background(), os.Args); err != nil {
 		report.Fatal(err)
 	}
 }

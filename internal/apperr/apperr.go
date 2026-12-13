@@ -29,6 +29,7 @@ func (e *Error) Unwrap() error {
 func (e *Error) Wrap(err error) *Error {
 	newE := *e
 	newE.Cause = err
+
 	return &newE
 }
 
@@ -36,6 +37,7 @@ func (e *Error) Wrap(err error) *Error {
 func (e *Error) Fmt(str ...any) *Error {
 	newE := *e
 	newE.Message = fmt.Sprintf(e.Message, str...)
+
 	return &newE
 }
 
@@ -43,6 +45,7 @@ func (e *Error) Fmt(str ...any) *Error {
 func (e *Error) WithCtx(ctx any) *Error {
 	newE := *e
 	newE.Context = ctx
+
 	return &newE
 }
 

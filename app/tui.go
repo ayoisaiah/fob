@@ -3,289 +3,282 @@ package app
 import (
 	"context"
 	"fmt"
-	"sort"
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
-
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/table"
+	"github.com/charmbracelet/bubbles/cursor"
+	"github.com/charmbracelet/bubbles/help"
+	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/urfave/cli/v3"
+	"golang.design/x/clipboard"
 )
 
-const (
-	widthName    = 10
-	widthAccount = 20
-	widthCode    = 10
-	widthBar     = 12
-	widthTimer   = 4
-)
-
-var (
-	docStyle      = lipgloss.NewStyle().Margin(1, 2)
-	styleSelected = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("212")).
-			Bold(true)
-	// Pink
-	styleNormal = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("252"))
-	// White
-	styleDim = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("241"))
-	// Gray
-	styleCode = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("42")).
-			Bold(true)
-	// Green
-	styleRed = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("196"))
-	// Red
-	styleYellow = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("220"))
-		// Yellow
-
-	styleName = lipgloss.NewStyle().
-			Width(widthName).
-			Foreground(lipgloss.Color("252"))
-	// White
-	styleAccount = lipgloss.NewStyle().
-			Width(widthAccount).
-			Foreground(lipgloss.Color("241"))
-	// Gray
-	styleBar = lipgloss.NewStyle().
-			Width(widthBar).
-			Foreground(lipgloss.Color("42"))
-	// Green
-	styleTimer = lipgloss.NewStyle().
-			Width(widthTimer).
-			Align(lipgloss.Right).
-			Foreground(lipgloss.Color("241"))
-		// Gray
-
-	// Separator (optional visual spacer)
-	sep = lipgloss.NewStyle().Foreground(lipgloss.Color("236")).SetString(" : ")
-)
-
-// --- Model ---
-type item struct {
-	vault.Item
-	currentCode string
-	remaining   int
-	percent     float64
-}
-
-func (i item) Title() string {
-	return renderRow(i.Issuer, i.currentCode, 30, 30)
-	// return fmt.Sprintf("%s:%s -> %s", i.Issuer, i.Account, i.currentCode)
-}
-
-func (i item) Description() string { return i.Account }
-
-func (i item) FilterValue() string {
-	return fmt.Sprintf("%s:%s -> %s", i.Issuer, i.Account, i.currentCode)
-}
-
-type model struct {
-	items      []item
-	filtered   []item
-	cursor     int
-	filterMode bool
-	filter     textinput.Model
-	copyMsg    string
-	copyTimer  int
-	tableRows  []table.Row
-}
-
-type authList struct {
-	items []item
-	list  list.Model
-}
-
-// TickMsg is sent every second to update timers
 type TickMsg time.Time
+type clearClipMsg struct{ code string }
 
-func doTick() tea.Cmd {
-	return tea.Tick(time.Second, func(t time.Time) tea.Msg {
-		return TickMsg(t)
-	})
+type tuiModel struct {
+	vaultName                     string
+	accounts                      []vault.Item
+	icons                         bool
+	rows                          []row
+	sharedPeriod                  int
+	showTTL                       bool
+	cursor, offset, width, height int
+	query                         textinput.Model
+	searching                     bool
+	help                          help.Model
+	pinned                        map[string]bool
+	vaultPath                     string
+	unlocked                      *vault.Vault
+	autoLock                      time.Duration
+	lastActivity                  time.Time
+	locked                        bool
+	password                      textinput.Model
+	unlockError                   string
+	readClip                      func() string
+	toast                         string
+	toastUntil, now               time.Time
+	nowFunc                       func() time.Time
 }
 
-func tuiAction(ctx context.Context, cmd *cli.Command) error {
+func newTUIModel(items []vault.Item) *tuiModel { return newTUIAt(items, time.Now) }
+
+func newTUIAt(items []vault.Item, now func() time.Time) *tuiModel {
+	q := textinput.New()
+	q.Prompt = ""
+	q.Width = 80 - 24
+	q.Placeholder = "search issuer or account"
+	q.Cursor.SetMode(cursor.CursorStatic)
+	q.PlaceholderStyle = dim.Background(panel)
+	q.TextStyle = body.Background(panel)
+	m := &tuiModel{vaultName: config.DefaultVault, accounts: items, icons: true, query: q, width: 80, height: 24, now: now(), nowFunc: now,
+		pinned:   make(map[string]bool),
+		readClip: func() string { return string(clipboard.Read(clipboard.FmtText)) }, help: newHelp()}
+	m.lastActivity = m.now
+	m.autoLock = config.DefaultAutoLock
+	// Keep the countdown and column widths stable while filtering.
+	m.sharedPeriod = 30
+	if len(items) > 0 {
+		m.sharedPeriod = items[0].Period
+	}
+	hasStandard := false
+	for _, it := range items {
+		hasStandard = hasStandard || it.Period == 30
+		m.showTTL = m.showTTL || it.Period != m.sharedPeriod
+		if it.Pinned {
+			m.pinned[it.Label()] = true
+		}
+	}
+	if m.showTTL {
+		m.sharedPeriod = 0
+		if hasStandard {
+			m.sharedPeriod = 30
+		}
+	}
+	m.rebuild("")
+	return m
+}
+
+func tuiAction(_ context.Context, _ *cli.Command) error {
 	cfg := config.Get()
-	key, err := vault.GetMasterKey()
+	if !vault.Exists(cfg.Paths.Vault) {
+		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
+	}
+
+	pass, err := vault.GetMasterPassword(false)
 	if err != nil {
 		return err
 	}
 
-	v, err := vault.Load(cfg.Paths.Vault, key)
+	v, err := vault.OpenExisting(cfg.Paths.Vault, pass)
 	if err != nil {
 		return err
 	}
 
-	var l authList
+	m := newTUIModel(v.List())
+	m.vaultName = cfg.VaultName
+	m.icons = cfg.Icons
+	m.unlocked = v
+	m.vaultPath = cfg.Paths.Vault
+	m.autoLock = cfg.AutoLock
 
-	var items []item
-	for _, i := range v.Items {
-		items = append(items, item{Item: i})
-	}
-
-	sort.Slice(
-		items,
-		func(i, j int) bool { return items[i].Issuer < items[j].Issuer },
-	)
-
-	l.items = items
-
-	var items2 []list.Item
-
-	for _, i := range l.items {
-		items2 = append(items2, i)
-	}
-
-	delegate := list.NewDefaultDelegate()
-	// delegate.ShowDescription = false
-
-	l.list = list.New(items2, delegate, 0, 0)
-	l.list.Title = "FOB 2FA"
-
-	p := tea.NewProgram(l, tea.WithAltScreen())
+	p := tea.NewProgram(m, tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		return err
 	}
+
 	return nil
 }
 
-func (l authList) Init() tea.Cmd {
-	l.generateCode()
-	return doTick()
+func (m *tuiModel) Init() tea.Cmd {
+	return tea.Every(time.Second, func(t time.Time) tea.Msg { return TickMsg(t) })
 }
 
-func (l authList) generateCode() {
-	for i := range l.items {
-		// Recalculate OTP
-		it := &l.items[i]
-		if it.Type == config.TypeTOTP {
-			code, _ := otp.GenerateTOTP(it.Secret, it.Period, it.Digits)
-			it.currentCode = code
-			fmt.Println(it.currentCode)
-
-			// Calc Time Remaining
-			now := time.Now().Unix()
-			it.remaining = it.Period - int(now%int64(it.Period))
-			it.percent = float64(it.remaining) / float64(it.Period)
+func (m *tuiModel) rebuild(keep string) {
+	m.rows = buildRows(m.accounts, m.query.Value(), m.pinned)
+	m.cursor = 0
+	for i, r := range m.rows {
+		if r.item != nil && (keep == "" || r.item.Label() == keep) {
+			m.cursor = i
+			break
 		}
 	}
 }
 
-func (l authList) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var cmd tea.Cmd
+func (m *tuiModel) move(step int) {
+	for i := m.cursor + step; i >= 0 && i < len(m.rows); i += step {
+		if m.rows[i].item != nil {
+			m.cursor = i
+			return
+		}
+	}
+}
 
+func (m *tuiModel) notify(text string) {
+	m.toast = text
+	m.toastUntil = m.now.Add(2500 * time.Millisecond)
+}
+
+func generateCode(it *vault.Item, now time.Time, next bool) (string, error) {
+	if next {
+		now = now.Add(time.Duration(it.Period) * time.Second)
+	}
+	return otp.GenerateTOTPAt(it.Secret, it.Period, it.Digits, it.Algorithm.HashFunc(), now)
+}
+
+func (m *tuiModel) copySelected(next bool) tea.Cmd {
+	if len(m.rows) == 0 {
+		return nil
+	}
+	it := m.rows[m.cursor].item
+	code, err := generateCode(it, m.now, next)
+	if err != nil {
+		m.notify("Unable to generate code")
+		return nil
+	}
+	if writeClipboard(code) != nil {
+		m.notify("clipboard unavailable")
+		return nil
+	}
+	m.notify(fmt.Sprintf("✓ Copied %s · clipboard clears in 20s", it.Issuer))
+	return tea.Tick(20*time.Second, func(time.Time) tea.Msg { return clearClipMsg{code} })
+}
+
+func (m *tuiModel) togglePin() {
+	if len(m.rows) == 0 {
+		return
+	}
+	label := m.rows[m.cursor].item.Label()
+	pin := !m.pinned[label]
+	if m.unlocked != nil && m.unlocked.SetPinned(label, pin) != nil {
+		m.notify("Could not save pin")
+		return
+	}
+	if pin {
+		m.pinned[label] = true
+	} else {
+		delete(m.pinned, label)
+	}
+	m.rebuild(label)
+}
+
+func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.now = m.nowFunc()
+	// Check before handling a key, even if the next tick has not arrived.
+	if !m.locked && m.autoLock > 0 && m.idleTime() >= m.autoLock {
+		m.lock()
+		if k, ok := msg.(tea.KeyMsg); ok && k.Type != tea.KeyCtrlC {
+			return m, nil
+		}
+	}
+	if !m.now.Before(m.toastUntil) {
+		m.toast = ""
+	}
+	defer m.scroll()
 	switch msg := msg.(type) {
 	case TickMsg:
-		l.generateCode()
-
+		return m, m.Init()
+	case clearClipMsg:
+		if msg.code != "" && m.readClip() == msg.code && writeClipboard("") != nil {
+			m.notify("Could not clear clipboard")
+		}
 	case tea.WindowSizeMsg:
-		h, v := docStyle.GetFrameSize()
-		l.list.SetSize(msg.Width-h, msg.Height-v)
-
-		// Clear "Copied" message after 2 ticks
-		// if m.copyTimer > 0 {
-		// 	m.copyTimer--
-		// 	if m.copyTimer == 0 {
-		// 		m.copyMsg = ""
-		// 	}
-		// }
-		return l, doTick()
-
-	// B. Key Presses
+		m.width, m.height = msg.Width, msg.Height
+		if m.locked {
+			m.password.Width = passwordWidth(m.width)
+			m.password.SetCursor(m.password.Position())
+			return m, nil
+		}
+		m.query.Width = max(1, m.width-24)
+		m.query.SetCursor(m.query.Position())
 	case tea.KeyMsg:
-		// 1. Filter Mode Input
-		// if m.filterMode {
-		// 	if msg.Type == tea.KeyEnter || msg.Type == tea.KeyEsc {
-		// 		m.filterMode = false
-		// 		m.filter.Blur()
-		// 		return m, nil
-		// 	}
-		// 	m.filter, cmd = m.filter.Update(msg)
-		// 	m.applyFilter()
-		// 	return m, cmd
-		// }
-
-		// 2. Navigation Mode
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return l, tea.Quit
-
-			// case "up", "k":
-			// 	if m.cursor > 0 {
-			// 		m.cursor--
-			// 	}
-			//
-			// case "down", "j":
-			// 	if m.cursor < len(m.filtered)-1 {
-			// 		m.cursor++
-			// 	}
-			//
-			// case "/":
-			// 	m.filterMode = true
-			// 	m.filter.Focus()
-			// 	return m, nil
-			//
-			// case "enter", " ":
-			// 	if len(m.filtered) > 0 {
-			// 		selected := m.filtered[m.cursor]
-			// 		// Copy raw code (remove spaces)
-			// 		// cleanCode := strings.ReplaceAll(selected.currentCode, " ", "")
-			// 		// CopyToClipboard(cleanCode)
-			// 		m.copyMsg = fmt.Sprintf("Copied %s!", selected.Name)
-			// 		m.copyTimer = 2 // Show for 2 seconds
-			// 	}
+		if m.locked {
+			return m, m.lockedKey(msg)
+		}
+		m.lastActivity = m.now
+		switch {
+		case msg.Type == tea.KeyCtrlC:
+			return m, tea.Quit
+		case msg.Type == tea.KeyUp:
+			m.move(-1)
+		case msg.Type == tea.KeyDown:
+			m.move(1)
+		case msg.Type == tea.KeyEnter:
+			return m, m.copySelected(false)
+		case m.searching:
+			if msg.Type == tea.KeyEsc {
+				if m.query.Value() != "" {
+					m.query.Reset()
+					m.rebuild("")
+				} else {
+					m.searching = false
+					m.query.Blur()
+				}
+				return m, nil
+			}
+			return m, m.input(msg)
+		case key.Matches(msg, keys.lock):
+			m.lock()
+		case key.Matches(msg, keys.quit):
+			return m, tea.Quit
+		case key.Matches(msg, keys.search):
+			m.searching = true
+			return m, m.query.Focus()
+		case key.Matches(msg, keys.move):
+			if msg.String() == "k" {
+				m.move(-1)
+			} else {
+				m.move(1)
+			}
+		case key.Matches(msg, keys.copy):
+			return m, m.copySelected(false)
+		case key.Matches(msg, keys.next):
+			return m, m.copySelected(true)
+		case key.Matches(msg, keys.pin):
+			m.togglePin()
+		case key.Matches(msg, keys.help):
+			m.help.ShowAll = !m.help.ShowAll
+		case key.Matches(msg, keys.add, keys.edit):
+			m.notify("coming soon")
+		}
+	default:
+		if m.searching {
+			return m, m.input(msg)
 		}
 	}
-
-	l.list, cmd = l.list.Update(msg)
-
-	return l, cmd
+	return m, nil
 }
 
-func (l authList) View() string {
-	return docStyle.Render(l.list.View())
-}
-
-// Helper to prevent misalignment
-func truncate(s string, max int) string {
-	if len(s) > max {
-		return s[:max-1] + "…"
+func (m *tuiModel) input(msg tea.Msg) tea.Cmd {
+	before := m.query.Value()
+	var cmd tea.Cmd
+	m.query, cmd = m.query.Update(msg)
+	if m.query.Value() != before {
+		m.rebuild("")
 	}
-	return s
-}
-
-// renderRow renders a single aligned row
-func renderRow(name, code string, remaining, period int) string {
-	// 1. Truncate text if it's too long to prevent alignment breaking
-	name = truncate(name, widthName)
-
-	// 2. Generate Progress Bar
-	// Example: ■■■■■------
-	// percent := float64(remaining) / float64(period)
-	// filledCount := int(float64(widthBar-1) * percent) // -1 for safety
-	// bar := strings.Repeat(
-	// 	"■",
-	// 	filledCount,
-	// ) + strings.Repeat(
-	// 	"-",
-	// 	(widthBar-1)-filledCount,
-	// )
-
-	// 3. Render Columns
-	return lipgloss.JoinHorizontal(lipgloss.Left,
-		styleName.Render(name),
-		styleCode.Render(code),
-		// styleBar.Render(bar),
-	)
+	return cmd
 }

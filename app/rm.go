@@ -1,0 +1,112 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/ayoisaiah/fob/internal/vault"
+	"github.com/ayoisaiah/fob/report"
+	"github.com/charmbracelet/huh"
+	"github.com/urfave/cli/v3"
+)
+
+var errRemoveUsage = errors.New("specify an authenticator to remove (e.g. 'fob rm github:work')")
+
+var rmCmd = cli.Command{
+	Name:      "rm",
+	Aliases:   []string{"remove", "delete"},
+	Usage:     "Remove an authenticator from the vault",
+	ArgsUsage: "<issuer>[:<account>]",
+	Flags: []cli.Flag{
+		&cli.BoolFlag{
+			Name:    "force",
+			Aliases: []string{"f"},
+			Usage:   "Remove without confirmation",
+		},
+	},
+	Action: rmAction,
+}
+
+func rmAction(_ context.Context, cmd *cli.Command) error {
+	cfg, err := commandConfig(cmd)
+	if err != nil {
+		return err
+	}
+
+	query := strings.TrimSpace(cmd.Args().First())
+	if query == "" {
+		return errRemoveUsage
+	}
+
+	if !vault.Exists(cfg.Paths.Vault) {
+		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
+	}
+
+	pass, err := vault.GetMasterPassword(false)
+	if err != nil {
+		return err
+	}
+
+	v, err := vault.Load(cfg.Paths.Vault, pass)
+	if err != nil {
+		return err
+	}
+
+	var target vault.Item
+	if exact, ok := v.Get(query); ok {
+		target = exact
+	} else {
+		matches := v.Find(query)
+		if len(matches) == 0 {
+			return errServiceNotFound.Fmt(query)
+		}
+
+		if len(matches) > 1 {
+			labels := make([]string, len(matches))
+			for i, m := range matches {
+				labels[i] = m.Label()
+			}
+
+			return errAmbiguousMatch.Fmt(query, strings.Join(labels, ", "))
+		}
+
+		target = matches[0]
+	}
+
+	if !cmd.Bool("force") {
+		if !isTerminal(os.Stdin) {
+			return errors.New("refusing to remove without confirmation in non-interactive mode (use --force)")
+		}
+
+		confirmed := false
+		form := huh.NewForm(
+			huh.NewGroup(
+				huh.NewConfirm().
+					Title(fmt.Sprintf("Remove authenticator '%s'?", target.Label())).
+					Description("This cannot be undone.").
+					Affirmative("Remove").
+					Negative("Cancel").
+					Value(&confirmed),
+			),
+		)
+
+		if err := form.Run(); err != nil {
+			return err
+		}
+
+		if !confirmed {
+			return nil
+		}
+	}
+
+	if err := v.Remove(target.Label()); err != nil {
+		return err
+	}
+
+	report.PrintRemoved(cmd.Writer, target.Label())
+
+	return nil
+}

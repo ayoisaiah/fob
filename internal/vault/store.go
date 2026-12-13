@@ -1,10 +1,14 @@
 package vault
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,79 +16,151 @@ import (
 	"time"
 )
 
-// Save encrypts and writes the vault to disk atomically.
+const (
+	vaultMagic       = "FOBV"
+	vaultFileVersion = byte(2)
+	kdfArgon2id      = byte(1)
+	headerBaseSize   = 4 + 1 + 1 + 4 + 4 + 1 + 1 // magic + ver + kdf + time + mem + threads + saltLen
+)
+
+var (
+	ErrVaultChanged = errors.New("vault changed on disk, retry the operation")
+	ErrCorruptVault = errors.New("corrupt vault file")
+	ErrUnlockFailed = errors.New("failed to decrypt vault (wrong password or tampered file)")
+)
+
+// Save encrypts and writes the vault to disk atomically under a file lock.
 func (v *Vault) Save() error {
-	// 1. Serialize to JSON
+	const vaultDirMode = 0o700
+
+	dir := filepath.Dir(v.filePath)
+	if err := os.MkdirAll(dir, vaultDirMode); err != nil {
+		return fmt.Errorf("failed to create directory: %w", err)
+	}
+
+	unlock, err := acquireFileLock(v.filePath + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	// Compare under the same lock as the rename, including first creation and migration.
+	current, err := os.ReadFile(v.filePath)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("failed to check vault revision: %w", err)
+	}
+
+	var revision [sha256.Size]byte
+	if err == nil {
+		revision = sha256.Sum256(current)
+	}
+
+	if revision != v.revision {
+		return ErrVaultChanged
+	}
+
+	if len(v.salt) == 0 || len(v.masterKey) == 0 {
+		return errors.New("vault encryption key is not initialized")
+	}
+
 	v.UpdatedAt = time.Now()
-	data, err := json.Marshal(v)
+
+	plaintext, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("json marshal error: %w", err)
 	}
 
-	// 2. Encrypt
-	encryptedData, err := encrypt(data, v.masterKey)
+	header := encodeHeader(v.kdfParams, v.salt)
+
+	ciphertext, err := encrypt(plaintext, v.masterKey, header)
 	if err != nil {
 		return fmt.Errorf("encryption error: %w", err)
 	}
 
-	// 3. Atomic Write (Write to temp -> Rename)
-	// Create temp file in the same directory to ensure atomic rename works
-	dir := filepath.Dir(v.filePath)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("failed to create directory: %w", err)
-	}
+	payload := make([]byte, 0, len(header)+len(ciphertext))
+	payload = append(payload, header...)
+	payload = append(payload, ciphertext...)
 
 	tmpFile, err := os.CreateTemp(dir, "fob-save-*.tmp")
 	if err != nil {
 		return fmt.Errorf("failed to create temp file: %w", err)
 	}
-	defer os.Remove(tmpFile.Name()) // Clean up if we fail before rename
 
-	if _, err := tmpFile.Write(encryptedData); err != nil {
+	tmpName := tmpFile.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+
+	if _, err := tmpFile.Write(payload); err != nil {
+		_ = tmpFile.Close()
 		return fmt.Errorf("failed to write data: %w", err)
 	}
+
 	if err := tmpFile.Sync(); err != nil {
+		_ = tmpFile.Close()
 		return fmt.Errorf("failed to sync data: %w", err)
 	}
+
 	if err := tmpFile.Close(); err != nil {
 		return fmt.Errorf("failed to close temp file: %w", err)
 	}
 
-	// The Atomic Switch
-	if err := os.Rename(tmpFile.Name(), v.filePath); err != nil {
+	if err := os.Rename(tmpName, v.filePath); err != nil {
 		return fmt.Errorf("failed to rename file: %w", err)
 	}
 
-	v.dirty = false
+	v.revision = sha256.Sum256(payload)
+
 	return nil
 }
 
 // Load reads, decrypts, and unmarshals the vault.
-func Load(path string, masterKey []byte) (*Vault, error) {
-	// 1. Read File
-	encryptedData, err := os.ReadFile(path)
+// If the vault file does not exist, a new in-memory vault is returned.
+// Legacy v1 (SHA-256) vaults are transparently decrypted and upgraded to v2 (Argon2id).
+func Load(path, password string) (*Vault, error) {
+	v, err := OpenExisting(path, password)
+	if errors.Is(err, os.ErrNotExist) {
+		return NewVault(path, password)
+	}
+	return v, err
+}
+
+// OpenExisting unlocks a saved vault without creating a new one.
+func OpenExisting(path, password string) (*Vault, error) {
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			// Return a new empty vault if file doesn't exist
-			return NewVault(path, masterKey), nil
-		}
 		return nil, fmt.Errorf("failed to read vault file: %w", err)
 	}
 
-	// 2. Decrypt
-	data, err := decrypt(encryptedData, masterKey)
-	if err != nil {
-		return nil, fmt.Errorf("decryption failed (wrong password?): %w", err)
+	if len(raw) >= len(vaultMagic) && string(raw[:len(vaultMagic)]) == vaultMagic {
+		return loadV2(path, password, raw)
 	}
 
-	// 3. Unmarshal
+	return loadAndMigrateV1(path, password, raw)
+}
+
+func loadV2(path, password string, raw []byte) (*Vault, error) {
+	header, params, salt, ciphertext, err := decodeHeader(raw)
+	if err != nil {
+		return nil, err
+	}
+
+	key := deriveArgon2idKey(password, salt, params)
+
+	plaintext, err := decrypt(ciphertext, key, header)
+	if err != nil {
+		return nil, ErrUnlockFailed
+	}
+
 	var v Vault
-	if err := json.Unmarshal(data, &v); err != nil {
-		return nil, fmt.Errorf("corrupt vault data: %w", err)
+	if err := json.Unmarshal(plaintext, &v); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCorruptVault, err)
 	}
 
 	v.filePath = path
-	v.masterKey = masterKey
+	v.revision = sha256.Sum256(raw)
+	v.masterKey = key
+	v.salt = salt
+
+	v.kdfParams = params
 	if v.Items == nil {
 		v.Items = make(map[string]Item)
 	}
@@ -92,9 +168,100 @@ func Load(path string, masterKey []byte) (*Vault, error) {
 	return &v, nil
 }
 
-// --- Crypto Helpers (AES-GCM) ---
+func loadAndMigrateV1(path, password string, raw []byte) (*Vault, error) {
+	legacyKey := deriveLegacySHA256Key(password)
 
-func encrypt(plaintext, key []byte) ([]byte, error) {
+	plaintext, err := decrypt(raw, legacyKey, nil)
+	if err != nil {
+		return nil, ErrUnlockFailed
+	}
+
+	var v Vault
+	if err := json.Unmarshal(plaintext, &v); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCorruptVault, err)
+	}
+
+	salt, err := generateSalt()
+	if err != nil {
+		return nil, err
+	}
+
+	params := defaultArgon2Params()
+	v.filePath = path
+	v.revision = sha256.Sum256(raw)
+	v.salt = salt
+	v.kdfParams = params
+
+	v.masterKey = deriveArgon2idKey(password, salt, params)
+	if v.Items == nil {
+		v.Items = make(map[string]Item)
+	}
+
+	// Persist upgrade to Argon2id format immediately.
+	if err := v.Save(); err != nil {
+		return nil, fmt.Errorf("failed to upgrade vault format: %w", err)
+	}
+
+	return &v, nil
+}
+
+func encodeHeader(p argon2Params, salt []byte) []byte {
+	buf := make([]byte, headerBaseSize+len(salt))
+	copy(buf[0:4], vaultMagic)
+	buf[4] = vaultFileVersion
+	buf[5] = kdfArgon2id
+	binary.BigEndian.PutUint32(buf[6:10], p.Time)
+	binary.BigEndian.PutUint32(buf[10:14], p.Memory)
+	buf[14] = p.Threads
+	buf[15] = byte(len(salt)) //nolint:gosec // Salt length comes from a byte in v2 or the 16-byte generator.
+	copy(buf[headerBaseSize:], salt)
+
+	return buf
+}
+
+func decodeHeader(raw []byte) (header []byte, params argon2Params, salt, ciphertext []byte, err error) {
+	if len(raw) < headerBaseSize {
+		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: truncated header", ErrCorruptVault)
+	}
+
+	if !bytes.Equal(raw[0:4], []byte(vaultMagic)) {
+		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: invalid magic", ErrCorruptVault)
+	}
+
+	if raw[4] != vaultFileVersion {
+		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: unsupported version %d", ErrCorruptVault, raw[4])
+	}
+
+	if raw[5] != kdfArgon2id {
+		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: unsupported kdf %d", ErrCorruptVault, raw[5])
+	}
+
+	params = argon2Params{
+		Time:    binary.BigEndian.Uint32(raw[6:10]),
+		Memory:  binary.BigEndian.Uint32(raw[10:14]),
+		Threads: raw[14],
+	}
+	// The header is unauthenticated until decryption. Only accept the profile written by v2.
+	if params != defaultArgon2Params() {
+		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: invalid kdf parameters", ErrCorruptVault)
+	}
+
+	saltLen := int(raw[15])
+	if saltLen < 8 || len(raw) < headerBaseSize+saltLen {
+		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: invalid salt", ErrCorruptVault)
+	}
+
+	headerEnd := headerBaseSize + saltLen
+	header = raw[:headerEnd]
+	salt = raw[headerBaseSize:headerEnd]
+	ciphertext = raw[headerEnd:]
+
+	return header, params, salt, ciphertext, nil
+}
+
+// --- Crypto Helpers (AES-256-GCM) ---
+
+func encrypt(plaintext, key, aad []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
@@ -110,10 +277,10 @@ func encrypt(plaintext, key []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	return gcm.Seal(nonce, nonce, plaintext, nil), nil
+	return gcm.Seal(nonce, nonce, plaintext, aad), nil
 }
 
-func decrypt(ciphertext, key []byte) ([]byte, error) {
+func decrypt(ciphertext, key, aad []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
@@ -126,9 +293,10 @@ func decrypt(ciphertext, key []byte) ([]byte, error) {
 
 	nonceSize := gcm.NonceSize()
 	if len(ciphertext) < nonceSize {
-		return nil, fmt.Errorf("ciphertext too short")
+		return nil, fmt.Errorf("%w: ciphertext too short", ErrCorruptVault)
 	}
 
 	nonce, ciphertext := ciphertext[:nonceSize], ciphertext[nonceSize:]
-	return gcm.Open(nil, nonce, ciphertext, nil)
+
+	return gcm.Open(nil, nonce, ciphertext, aad)
 }

@@ -1,105 +1,126 @@
 package vault
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/charmbracelet/huh"
+	"golang.org/x/crypto/argon2"
 )
 
 const (
-	// Service name used in the OS Keychain
-	// Mac: Shows as "fob-cli" in Keychain Access
-	// Windows: Shows as "Generic Credential: fob-cli"
-	keyringService = "fob-cli"
-
-	// The specific key identifier
-	keyringUser = "master-key"
+	defaultArgonTime    uint32 = 3
+	defaultArgonMemory  uint32 = 64 * 1024 // 64 MiB
+	defaultArgonThreads uint8  = 4
+	defaultKeyLen       uint32 = 32 // AES-256
+	defaultSaltLen             = 16
 )
 
-// GetMasterKey retrieves the 32-byte AES key from the system keyring.
-// If it doesn't exist (first run), it creates a new one and saves it.
-// func GetMasterKey() ([]byte, error) {
-// 	// 1. Try to fetch existing key
-// 	hexKey, err := keyring.Get(keyringService, keyringUser)
-//
-// 	// Case A: Key found
-// 	if err == nil {
-// 		key, err := hex.DecodeString(hexKey)
-// 		if err != nil {
-// 			return nil, fmt.Errorf(
-// 				"corrupt key data in system keyring: %w",
-// 				err,
-// 			)
-// 		}
-// 		if len(key) != 32 {
-// 			return nil, fmt.Errorf(
-// 				"invalid key length in system keyring (expected 32 bytes)",
-// 			)
-// 		}
-// 		return key, nil
-// 	}
-//
-// 	// Case B: Real Error (e.g., User clicked "Deny", or D-Bus missing on Linux)
-// 	if !errors.Is(err, keyring.ErrNotFound) {
-// 		return nil, fmt.Errorf("system keyring error: %w", err)
-// 	}
-//
-// 	// Case C: Key Not Found -> Generate New One (First Run)
-// 	newKey := make([]byte, 32) // AES-256
-// 	if _, err := rand.Read(newKey); err != nil {
-// 		return nil, fmt.Errorf("failed to generate random key: %w", err)
-// 	}
-//
-// 	// Encode to Hex for safe string storage
-// 	encodedKey := hex.EncodeToString(newKey)
-//
-// 	// Save to Keyring
-// 	if err := keyring.Set(keyringService, keyringUser, encodedKey); err != nil {
-// 		return nil, fmt.Errorf("failed to save new key to keyring: %w", err)
-// 	}
-//
-// 	return newKey, nil
-// }
+type argon2Params struct {
+	Time    uint32
+	Memory  uint32
+	Threads uint8
+}
 
-// GetMasterKey asks the user for a password and hashes it to create the
-// encryption key.
-func GetMasterKey() ([]byte, error) {
+func defaultArgon2Params() argon2Params {
+	return argon2Params{
+		Time:    defaultArgonTime,
+		Memory:  defaultArgonMemory,
+		Threads: defaultArgonThreads,
+	}
+}
+
+func generateSalt() ([]byte, error) {
+	salt := make([]byte, defaultSaltLen)
+	if _, err := io.ReadFull(rand.Reader, salt); err != nil {
+		return nil, fmt.Errorf("failed to generate salt: %w", err)
+	}
+
+	return salt, nil
+}
+
+func deriveArgon2idKey(password string, salt []byte, p argon2Params) []byte {
+	return argon2.IDKey(
+		[]byte(password),
+		salt,
+		p.Time,
+		p.Memory,
+		p.Threads,
+		defaultKeyLen,
+	)
+}
+
+func deriveLegacySHA256Key(password string) []byte {
+	hash := sha256.Sum256([]byte(password))
+	return hash[:]
+}
+
+// Exists reports whether a vault file already exists at path.
+func Exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// GetMasterPassword retrieves the vault password from FOB_PASS or an
+// interactive prompt. When creating is true, the user is asked to confirm
+// the password.
+func GetMasterPassword(creating bool) (string, error) {
 	if envPass := os.Getenv("FOB_PASS"); envPass != "" {
-		return deriveKey(envPass), nil
+		return envPass, nil
 	}
 
 	var password string
 
-	form := huh.NewForm(
-		huh.NewGroup(
-			huh.NewInput().
-				Title("🔒 Enter vault password").
-				Prompt("Key: ").
-				Value(&password).
-				EchoMode(huh.EchoModePassword).
-				Validate(func(str string) error {
-					if len(str) == 0 {
-						return errors.New("password cannot be empty")
-					}
-					return nil
-				}),
-		),
-	)
-
-	err := form.Run()
-	if err != nil {
-		return nil, fmt.Errorf("failed to read password: %w", err)
+	title := "🔒 Enter vault password"
+	if creating {
+		title = "🔒 Create vault password"
 	}
 
-	return deriveKey(password), nil
-}
+	fields := []huh.Field{
+		huh.NewInput().
+			Title(title).
+			Prompt("Password: ").
+			Value(&password).
+			EchoMode(huh.EchoModePassword).
+			Validate(func(str string) error {
+				if str == "" {
+					return errors.New("password cannot be empty")
+				}
 
-// deriveKey turns a user string into a 32-byte AES key.
-// In production, use Argon2 or PBKDF2. For MVP, SHA256 is fine.
-func deriveKey(password string) []byte {
-	hash := sha256.Sum256([]byte(password))
-	return hash[:]
+				return nil
+			}),
+	}
+
+	var confirm string
+	if creating {
+		fields = append(fields, huh.NewInput().
+			Title("🔒 Confirm vault password").
+			Prompt("Confirm: ").
+			Value(&confirm).
+			EchoMode(huh.EchoModePassword).
+			Validate(func(str string) error {
+				if str != password {
+					return errors.New("passwords do not match")
+				}
+
+				return nil
+			}),
+		)
+	}
+
+	form := huh.NewForm(huh.NewGroup(fields...))
+	if err := form.Run(); err != nil {
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) && pathErr.Path == "/dev/tty" {
+			return "", errors.New("cannot prompt for a vault password without a controlling terminal. Run interactively or set FOB_PASS")
+		}
+
+		return "", fmt.Errorf("failed to read password: %w", err)
+	}
+
+	return password, nil
 }

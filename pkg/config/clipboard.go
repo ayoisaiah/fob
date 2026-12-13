@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	_ "image/png" // Register the clipboard PNG decoder.
 	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
+	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
 	"github.com/urfave/cli/v3"
@@ -57,15 +59,20 @@ func WithClipBoardConfig(cmd *cli.Command) Option {
 			return nil
 		}
 
-		newOpts, err := readQR()
-		if !errors.Is(err, errClipboardEmpty) {
+		newOpts, err := readQR(clipboard.Init)
+		if err != nil {
+			if errors.Is(err, errClipboardEmpty) || errors.Is(err, errClipboardInit) {
+				return nil
+			}
+
 			return err
 		}
 
-		// Nothng relevant in the clipboard
 		if newOpts == nil {
 			return nil
 		}
+
+		c.New.ImportedFromClipboard = true
 
 		if newOpts.Issuer != "" {
 			c.New.Issuer = newOpts.Issuer
@@ -91,10 +98,6 @@ func WithClipBoardConfig(cmd *cli.Command) Option {
 			c.New.Period = newOpts.Period
 		}
 
-		if newOpts.Counter != 0 {
-			c.New.Counter = newOpts.Counter
-		}
-
 		if newOpts.Algorithm != "" {
 			c.New.Algorithm = newOpts.Algorithm
 		}
@@ -104,9 +107,9 @@ func WithClipBoardConfig(cmd *cli.Command) Option {
 }
 
 // readQR attempts to read an image or text from the clipboard and parse it.
-func readQR() (*NewOpts, error) {
-	if err := clipboard.Init(); err != nil {
-		return nil, errClipboardInit.Wrap(err)
+func readQR(initClipboard func() error) (*NewOpts, error) {
+	if err := initClipboard(); err != nil {
+		return nil, errClipboardInit
 	}
 
 	// Try reading image (QR code)
@@ -118,7 +121,7 @@ func readQR() (*NewOpts, error) {
 	// Try reading text (Raw otpauth:// URI)
 	textBytes := clipboard.Read(clipboard.FmtText)
 	if len(textBytes) > 0 {
-		text := string(textBytes)
+		text := strings.TrimSpace(string(textBytes))
 
 		if strings.HasPrefix(text, "otpauth://") {
 			return parseOTPUri(text)
@@ -128,7 +131,7 @@ func readQR() (*NewOpts, error) {
 	return nil, errClipboardEmpty
 }
 
-// decodeQRImage decodes PNG bytes -> Image -> String
+// decodeQRImage decodes PNG bytes -> Image -> String.
 func decodeQRImage(data []byte) (*NewOpts, error) {
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -141,6 +144,7 @@ func decodeQRImage(data []byte) (*NewOpts, error) {
 	}
 
 	reader := qrcode.NewQRCodeReader()
+
 	result, err := reader.Decode(bmp, nil)
 	if err != nil {
 		return nil, errNoQRFound.Wrap(err)
@@ -149,34 +153,48 @@ func decodeQRImage(data []byte) (*NewOpts, error) {
 	return parseOTPUri(result.String())
 }
 
-// parseOTPUri converts a standard OTP URI into our struct
-// Format: otpauth://type/label?parameters
+// parseOTPUri converts a standard OTP URI into our struct.
+// Format: otpauth://totp/label?parameters
 func parseOTPUri(uriString string) (*NewOpts, error) {
-	u, err := url.Parse(uriString)
+	u, err := url.Parse(strings.TrimSpace(uriString))
 	if err != nil {
-		return nil, errInvalidURI.Wrap(err)
+		return nil, errInvalidURI
 	}
 
 	if u.Scheme != "otpauth" {
-		return nil, errInvalidScheme.WithCtx(u.Scheme)
+		return nil, errInvalidScheme
 	}
 
-	ret := &NewOpts{}
-	q := u.Query()
-
-	t, err := parseType(u.Host) // "totp" or "hotp"
-	if err != nil {
-		return nil, err
+	if u.Host == "" || u.Host != u.Hostname() || u.Path == "" {
+		return nil, errInvalidURI
 	}
-	ret.Type = t
+	// URL and conversion errors can include the full input, including the seed.
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || u.User != nil || u.Fragment != "" {
+		return nil, errInvalidURI
+	}
 
-	// Path often comes as "/Name:Account" or "/Account"
+	for _, key := range []string{"secret", "issuer", "algorithm", "digits", "period"} {
+		if len(q[key]) > 1 {
+			return nil, errInvalidURI
+		}
+	}
+
+	if !strings.EqualFold(u.Host, "totp") {
+		return nil, errUnsupportedType
+	}
+
+	ret := &NewOpts{
+		Type: TypeTOTP,
+	}
+
+	// Path often comes as "/Issuer:Account" or "/Account"
 	path := strings.TrimPrefix(u.Path, "/")
 	if before, after, found := strings.Cut(path, ":"); found {
 		ret.Issuer = strings.TrimSpace(before)
 		ret.Account = strings.TrimSpace(after)
 	} else {
-		ret.Account = path
+		ret.Account = strings.TrimSpace(path)
 	}
 
 	ret.Secret = q.Get("secret")
@@ -184,8 +202,8 @@ func parseOTPUri(uriString string) (*NewOpts, error) {
 		return nil, errMissingSecret
 	}
 
-	// Issuer might be in query params, overriding the label
-	if iss := q.Get("issuer"); iss != "" {
+	// Issuer query param overrides the label prefix
+	if iss := strings.TrimSpace(q.Get("issuer")); iss != "" {
 		ret.Issuer = iss
 	}
 
@@ -196,24 +214,25 @@ func parseOTPUri(uriString string) (*NewOpts, error) {
 		}
 	}
 
-	if d := q.Get("digits"); d != "" {
+	if d := q.Get("digits"); q.Has("digits") {
 		ret.Digits, err = strconv.Atoi(d)
 		if err != nil {
-			return nil, errParseInt.WithCtx("digits").Wrap(err)
+			return nil, errParseInt
+		}
+
+		if ret.Digits < otp.MinDigits || ret.Digits > otp.MaxDigits {
+			return nil, otp.ErrInvalidDigits
 		}
 	}
 
-	if p := q.Get("period"); p != "" {
+	if p := q.Get("period"); q.Has("period") {
 		ret.Period, err = strconv.Atoi(p)
 		if err != nil {
-			return nil, errParseInt.WithCtx("period").Wrap(err)
+			return nil, errParseInt
 		}
-	}
 
-	if c := q.Get("counter"); c != "" {
-		ret.Counter, err = strconv.Atoi(c)
-		if err != nil {
-			return nil, errParseInt.WithCtx("counter").Wrap(err)
+		if ret.Period <= 0 {
+			return nil, otp.ErrInvalidPeriod
 		}
 	}
 

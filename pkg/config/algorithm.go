@@ -40,6 +40,8 @@ func parseAlgorithm(s string) (Algorithm, error) {
 // HashFunc returns the actual crypto function needed by the OTP package.
 func (a Algorithm) HashFunc() func() hash.Hash {
 	switch a {
+	case AlgoSHA1:
+		return sha1.New
 	case AlgoSHA256:
 		return sha256.New
 	case AlgoSHA512:

@@ -5,63 +5,169 @@ import (
 	"crypto/sha1"
 	"encoding/base32"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"hash"
 	"strings"
 	"time"
 )
 
-// GenerateTOTP calculates a Time-based One-Time Password.
-// secret: The Base32 string (e.g., "JBSWY3...")
-// period: How often it rotates (usually 30s)
-// digits: Length of code (usually 6)
-func GenerateTOTP(secret string, period int, digits int) (string, error) {
-	// 1. Decode the Secret
-	// Standardize input: Upper case, remove spaces/padding
-	cleanSecret := strings.ToUpper(strings.TrimSpace(secret))
-	cleanSecret = strings.TrimRight(cleanSecret, "=")
+const (
+	MinDigits = 6
+	MaxDigits = 8
+)
 
-	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).
-		DecodeString(cleanSecret)
-	if err != nil {
-		// Fallback: Try standard padding if NoPadding fails
-		key, err = base32.StdEncoding.DecodeString(cleanSecret)
-		if err != nil {
-			return "", fmt.Errorf("invalid base32 secret: %v", err)
+var (
+	ErrEmptySecret   = errors.New("secret cannot be empty")
+	ErrInvalidSecret = errors.New("invalid base32 secret")
+	ErrInvalidPeriod = errors.New("period must be greater than 0")
+	ErrInvalidDigits = errors.New("digits must be between 6 and 8")
+	ErrInvalidTime   = errors.New("timestamp must not be negative")
+)
+
+// NormalizeSecret standardizes a Base32 secret by removing all whitespace,
+// converting to uppercase, and stripping trailing padding.
+func NormalizeSecret(secret string) string {
+	var b strings.Builder
+	b.Grow(len(secret))
+
+	for _, r := range secret {
+		switch r {
+		case ' ', '\t', '\n', '\r':
+			continue
+		default:
+			b.WriteRune(r)
 		}
 	}
 
-	// 2. Calculate the Counter (Time Step)
-	// T = (Current Unix Time - T0) / X
-	// We assume T0 is 0.
-	now := time.Now().Unix()
-	counter := uint64(now) / uint64(period)
-
-	// 3. Generate HOTP (HMAC-based OTP)
-	return generateHOTP(key, counter, digits), nil
+	return strings.TrimRight(strings.ToUpper(b.String()), "=")
 }
 
-func generateHOTP(key []byte, counter uint64, digits int) string {
-	// A. HMAC-SHA1
-	h := hmac.New(sha1.New, key)
-	binary.Write(h, binary.BigEndian, counter)
-	hash := h.Sum(nil)
+// DecodeSecret normalizes and decodes a Base32 secret.
+// Returned errors intentionally omit the secret value.
+func DecodeSecret(secret string) ([]byte, error) {
+	clean := NormalizeSecret(secret)
+	if clean == "" {
+		return nil, ErrEmptySecret
+	}
 
-	// B. Dynamic Truncation
-	// Take the last byte's lower 4 bits to find the offset
-	offset := hash[len(hash)-1] & 0x0f
+	encoding := base32.StdEncoding.WithPadding(base32.NoPadding)
+	key, err := encoding.DecodeString(clean)
+	// The decoder can silently discard an incomplete final group.
+	if err != nil || len(key) == 0 || encoding.EncodedLen(len(key)) != len(clean) {
+		return nil, ErrInvalidSecret
+	}
 
-	// Read 4 bytes starting at offset
-	// (mask the top bit to ensure it's a positive integer)
-	binaryCode := binary.BigEndian.Uint32(hash[offset:]) & 0x7fffffff
+	return key, nil
+}
 
-	// C. Modulo to get the digits
+// ValidateParams validates the secret, period, and digit length for TOTP.
+func ValidateParams(secret string, period, digits int) error {
+	if _, err := DecodeSecret(secret); err != nil {
+		return err
+	}
+
+	if period <= 0 {
+		return ErrInvalidPeriod
+	}
+
+	if digits < MinDigits || digits > MaxDigits {
+		return ErrInvalidDigits
+	}
+
+	return nil
+}
+
+// RemainingSeconds returns the number of seconds remaining in the current
+// TOTP window for the given period and timestamp.
+func RemainingSeconds(period int, t time.Time) int {
+	if period <= 0 {
+		return 0
+	}
+
+	rem := int(t.Unix() % int64(period))
+	if rem < 0 {
+		rem += period
+	}
+
+	return period - rem
+}
+
+// FormatCode splits a 6- or 8-digit code into readable groups (e.g. "123 456").
+func FormatCode(code string) string {
+	switch len(code) {
+	case MinDigits:
+		return code[:3] + " " + code[3:]
+	case MaxDigits:
+		return code[:4] + " " + code[4:]
+	default:
+		return code
+	}
+}
+
+// GenerateTOTP calculates a Time-based One-Time Password for the current time.
+func GenerateTOTP(
+	secret string,
+	period, digits int,
+	hashFunc func() hash.Hash,
+) (string, error) {
+	return GenerateTOTPAt(secret, period, digits, hashFunc, time.Now())
+}
+
+// GenerateTOTPAt calculates a Time-based One-Time Password at the given timestamp.
+func GenerateTOTPAt(
+	secret string,
+	period, digits int,
+	hashFunc func() hash.Hash,
+	t time.Time,
+) (string, error) {
+	if period <= 0 {
+		return "", ErrInvalidPeriod
+	}
+
+	if digits < MinDigits || digits > MaxDigits {
+		return "", ErrInvalidDigits
+	}
+
+	unixTime := t.Unix()
+	if unixTime < 0 {
+		return "", ErrInvalidTime
+	}
+
+	key, err := DecodeSecret(secret)
+	if err != nil {
+		return "", err
+	}
+
+	if hashFunc == nil {
+		hashFunc = sha1.New
+	}
+
+	counter := uint64(unixTime) / uint64(period)
+
+	return generateHOTP(key, counter, digits, hashFunc), nil
+}
+
+func generateHOTP(
+	key []byte,
+	counter uint64,
+	digits int,
+	hashFunc func() hash.Hash,
+) string {
+	h := hmac.New(hashFunc, key)
+	_ = binary.Write(h, binary.BigEndian, counter)
+	sum := h.Sum(nil)
+
+	offset := sum[len(sum)-1] & 0x0f
+	binaryCode := binary.BigEndian.Uint32(sum[offset:offset+4]) & 0x7fffffff
+
 	mod := uint32(1)
-	for i := 0; i < digits; i++ {
+	for range digits {
 		mod *= 10
 	}
-	otp := binaryCode % mod
 
-	// Format with leading zeros (e.g., 123 -> "000123")
+	otp := binaryCode % mod
 	format := fmt.Sprintf("%%0%dd", digits)
+
 	return fmt.Sprintf(format, otp)
 }

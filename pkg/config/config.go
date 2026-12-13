@@ -3,19 +3,19 @@ package config
 import (
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
-	"sync"
+	"time"
 
 	"github.com/adrg/xdg"
 )
 
 const (
-	AppName        = "fob"
-	VaultFilename  = "vault.enc"
-	ConfigFilename = "config.yaml"
-	KeyFilename    = "master.key"
+	privateDirMode  = 0o700
+	AppName         = "fob"
+	DefaultAutoLock = 5 * time.Minute
+	VaultFilename   = "vault.enc"
+	ConfigFilename  = "config.yaml"
 )
 
 var (
@@ -27,30 +27,25 @@ var (
 // AppPaths holds the resolved file locations for the application.
 type AppPaths struct {
 	Vault  string
-	Key    string
 	Config string
 }
 
 type NewOpts struct {
-	Issuer    string
-	Account   string
-	Type      OTPType
-	Secret    string
-	Digits    int       `mapstructure:"digits"`
-	Period    int       `mapstructure:"period"`
-	Counter   int       `mapstructure:"counter"` // for HOTP
-	Algorithm Algorithm `mapstructure:"algorithm"`
-	Force     bool
+	Issuer                string
+	Account               string
+	Type                  OTPType `mapstructure:"type"`
+	Secret                string
+	Algorithm             Algorithm `mapstructure:"algorithm"`
+	Digits                int       `mapstructure:"digits"`
+	Period                int       `mapstructure:"period"`
+	Force                 bool
+	ImportedFromClipboard bool
 }
 
 // NeedsInteraction returns true if the minimum required data is missing,
 // signaling that the CLI should enter interactive mode.
 func (o *NewOpts) NeedsInteraction() bool {
-	if o.Issuer == "" || o.Secret == "" {
-		return true
-	}
-
-	return false
+	return o.Issuer == "" || o.Secret == ""
 }
 
 func (o *NewOpts) Label() string {
@@ -64,21 +59,20 @@ func (o *NewOpts) Label() string {
 type (
 	Config struct {
 		// Paths are resolved at runtime
-		Paths *AppPaths
-		New   *NewOpts `mapstructure:"defaults"`
+		Paths     *AppPaths     `mapstructure:"-"`
+		AutoLock  time.Duration `mapstructure:"-"`
+		VaultName string        `mapstructure:"-"`
+		Icons     bool          `mapstructure:"icons"`
+		New       *NewOpts      `mapstructure:"defaults"`
 	}
 
 	// Option is a function that modifies Config.
 	Option func(*Config) error
 )
 
-var (
-	cfg  *Config
-	once sync.Once
-)
+var cfg *Config
 
-// Get returns the app paths. It panics on the first run if configuration
-// fails.
+// Get returns the active configuration. It panics if Init has not been called.
 func Get() *Config {
 	if cfg == nil {
 		panic("config is not initialized")
@@ -93,12 +87,7 @@ func loadPaths() (*AppPaths, error) {
 		return nil, errResolvePath.Wrap(err)
 	}
 
-	keyPath, err := xdg.DataFile(filepath.Join(AppName, KeyFilename))
-	if err != nil {
-		return nil, errResolvePath.Wrap(err)
-	}
-
-	if err = ensureSecureDir(filepath.Dir(vaultPath)); err != nil {
+	if err := ensureSecureDir(filepath.Dir(vaultPath)); err != nil {
 		return nil, err
 	}
 
@@ -109,7 +98,6 @@ func loadPaths() (*AppPaths, error) {
 
 	return &AppPaths{
 		Vault:  vaultPath,
-		Key:    keyPath,
 		Config: configPath,
 	}, nil
 }
@@ -124,13 +112,15 @@ func ensureSecureDir(path string) error {
 				"current": fmt.Sprintf("%#o", mode),
 			})
 		}
+
 		return nil
 	}
 
 	if os.IsNotExist(err) {
-		if mkdirErr := os.MkdirAll(path, 0o700); mkdirErr != nil {
+		if mkdirErr := os.MkdirAll(path, privateDirMode); mkdirErr != nil {
 			return errCreateConfigDir.WithCtx(path).Wrap(mkdirErr)
 		}
+
 		return nil
 	}
 
@@ -138,26 +128,25 @@ func ensureSecureDir(path string) error {
 }
 
 // Init creates a new Config with default values and applies options.
-func Init(opts ...Option) *Config {
-	once.Do(func() {
-		cfg = &Config{}
+func Init(opts ...Option) (*Config, error) {
+	c := &Config{
+		New: &NewOpts{}, VaultName: DefaultVault, AutoLock: DefaultAutoLock,
+	}
 
-		paths, err := loadPaths()
-		if err != nil {
-			log.Fatal(err) // FIXME: improve error handling
+	paths, err := loadPaths()
+	if err != nil {
+		return nil, err
+	}
+
+	c.Paths = paths
+
+	for _, opt := range opts {
+		if err := opt(c); err != nil {
+			return nil, err
 		}
+	}
 
-		cfg.Paths = paths
+	cfg = c
 
-		for _, opt := range opts {
-			if err := opt(cfg); err != nil {
-				log.Fatal(err) // FIXME: error handling
-			}
-		}
-	})
-
-	// if err := cfg.Validate(); err != nil {
-	// 	return nil, fmt.Errorf("config validation error: %w", err)
-	// }
-	return cfg
+	return c, nil
 }

@@ -8,18 +8,19 @@ import (
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/localize"
+	"github.com/ayoisaiah/fob/pkg/config"
 	"github.com/urfave/cli/v3"
 )
 
-var VersionString = "unset"
+var VersionString = "dev"
 
-func Get(reader io.Reader, writer io.Writer) (*cli.Command, error) {
-	app := CreateCLIApp(reader, writer)
+func Get(reader io.Reader, writer, errWriter io.Writer) (*cli.Command, error) {
+	app := CreateCLIApp(reader, writer, errWriter)
 
 	return app, nil
 }
 
-func CreateCLIApp(r io.Reader, w io.Writer) *cli.Command {
+func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 	// Override the default version printer
 	oldVersionPrinter := cli.VersionPrinter
 	cli.VersionPrinter = func(cmd *cli.Command) {
@@ -30,9 +31,10 @@ func CreateCLIApp(r io.Reader, w io.Writer) *cli.Command {
 			v = "nightly"
 		}
 
-		fmt.Fprint(
-			w,
-			"https://github.com/ayoisaiah/fob/releases/"+v,
+		fmt.Fprintf(
+			cmd.Writer,
+			"https://github.com/ayoisaiah/fob/releases/%s\n",
+			v,
 		)
 	}
 
@@ -49,20 +51,38 @@ func CreateCLIApp(r io.Reader, w io.Writer) *cli.Command {
 		EnableShellCompletion: true,
 		Commands: []*cli.Command{
 			&newCmd,
+			&importCmd,
+			&listCmd,
+			&vaultsCmd,
+			&rmCmd,
 		},
-		Action:                    defaultAction,
-		Flags:                     []cli.Flag{},
+		Action: defaultAction,
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "vault", Value: config.DefaultVault, Usage: "Select a vault by name"},
+			flagCopy,
+			flagRaw,
+		},
 		UseShortOptionHandling:    true,
 		DisableSliceFlagSeparator: true,
 		OnUsageError: func(_ context.Context, _ *cli.Command, err error, _ bool) error {
 			return err
 		},
-		Writer: w,
-		Reader: r,
+		Writer:    w,
+		ErrWriter: errW,
+		Reader:    r,
 	}
 
-	// Override the default help template
-	// app.CustomRootCommandHelpTemplate = helpText(app)
-
 	return app
+}
+
+func commandConfig(cmd *cli.Command, opts ...config.Option) (*config.Config, error) {
+	base := []config.Option{config.WithVault(cmd.String("vault")), config.WithViperConfig()}
+	return config.Init(append(base, opts...)...)
+}
+
+func enrollmentCommand(name string) string {
+	if name == config.DefaultVault {
+		return "fob new"
+	}
+	return "fob --vault " + name + " new"
 }

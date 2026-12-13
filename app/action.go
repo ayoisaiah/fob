@@ -4,49 +4,136 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/pkg/config"
 	"github.com/ayoisaiah/fob/report"
 	"github.com/urfave/cli/v3"
+	"golang.design/x/clipboard"
 )
 
-var errServiceNotFound = &apperr.Error{Message: "service not found in vault"}
+var (
+	errServiceNotFound = &apperr.Error{Message: "no matching authenticator found for '%s'"}
+	errNoVault         = &apperr.Error{Message: "vault does not exist yet. Run '%s' to add an authenticator"}
+	errFlagNeedsQuery  = &apperr.Error{Message: "specify an account when using --raw or --copy"}
+	errAmbiguousMatch  = &apperr.Error{Message: "ambiguous match for '%s': %s (specify issuer:account)"}
+	errClipboardWrite  = &apperr.Error{Message: "clipboard unavailable"}
+)
 
-// defaultAction is the default command (e.g. `fob github`)
-func defaultAction(ctx context.Context, cmd *cli.Command) error {
-	config.Init(config.WithViperConfig(), config.WithCLIConfig(cmd))
-
-	serviceName := strings.TrimSpace(cmd.Args().First())
-	if serviceName == "" {
-		tuiAction(ctx, cmd)
-		return nil
+var (
+	flagCopy = &cli.BoolFlag{
+		Name:    "copy",
+		Aliases: []string{"c"},
+		Usage:   "Copy the generated code to the clipboard",
 	}
 
-	key, err := vault.GetMasterKey()
+	flagRaw = &cli.BoolFlag{
+		Name:    "raw",
+		Aliases: []string{"r"},
+		Usage:   "Print only the raw code for scripting",
+	}
+)
+
+var writeClipboard = func(text string) error {
+	if err := clipboard.Init(); err != nil {
+		return errClipboardWrite.Wrap(err)
+	}
+
+	if clipboard.Write(clipboard.FmtText, []byte(text)) == nil {
+		return errClipboardWrite
+	}
+
+	return nil
+}
+
+// defaultAction is the default command (e.g. `fob` for TUI or `fob github`).
+func defaultAction(ctx context.Context, cmd *cli.Command) error {
+	cfg, err := commandConfig(cmd)
 	if err != nil {
 		return err
 	}
 
-	v, err := vault.Load(config.Get().Paths.Vault, key)
+	raw := cmd.Bool("raw")
+	copyCode := cmd.Bool("copy")
+	serviceName := strings.TrimSpace(cmd.Args().First())
+
+	if serviceName == "" {
+		if raw || copyCode {
+			return errFlagNeedsQuery
+		}
+
+		return tuiAction(ctx, cmd)
+	}
+
+	if !vault.Exists(cfg.Paths.Vault) {
+		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
+	}
+
+	pass, err := vault.GetMasterPassword(false)
+	if err != nil {
+		return err
+	}
+
+	v, err := vault.Load(cfg.Paths.Vault, pass)
 	if err != nil {
 		return err
 	}
 
 	items := v.Find(serviceName)
+	if len(items) == 0 {
+		return errServiceNotFound.Fmt(serviceName)
+	}
+
+	if (raw || copyCode) && len(items) > 1 {
+		labels := make([]string, len(items))
+		for i, item := range items {
+			labels[i] = item.Label()
+		}
+
+		return errAmbiguousMatch.Fmt(serviceName, strings.Join(labels, ", "))
+	}
+
+	now := time.Now()
+	matches := make([]report.MatchOutput, 0, len(items))
 
 	for _, item := range items {
-		code, err := otp.GenerateTOTP(item.Secret, item.Period, item.Digits)
+		code, err := otp.GenerateTOTPAt(
+			item.Secret,
+			item.Period,
+			item.Digits,
+			item.Algorithm.HashFunc(),
+			now,
+		)
 		if err != nil {
 			return err
 		}
 
-		report.PrintMatches(item.Label(), fmt.Sprint(code))
+		matches = append(matches, report.MatchOutput{
+			Label:     item.Label(),
+			Code:      code,
+			Remaining: otp.RemainingSeconds(item.Period, now),
+		})
 	}
 
-	// clipboard.Write(clipboard.FmtText, []byte(code))
+	if copyCode {
+		if err := writeClipboard(matches[0].Code); err != nil {
+			return err
+		}
+
+		if !raw {
+			report.PrintCopied(cmd.Writer, matches[0].Label)
+			return nil
+		}
+	}
+
+	if raw {
+		fmt.Fprintln(cmd.Writer, matches[0].Code)
+		return nil
+	}
+
+	report.PrintMatches(cmd.Writer, matches)
 
 	return nil
 }
