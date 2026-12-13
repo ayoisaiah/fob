@@ -11,11 +11,12 @@ import (
 )
 
 const (
-	privateDirMode  = 0o700
-	AppName         = "fob"
-	DefaultAutoLock = 5 * time.Minute
-	VaultFilename   = "vault.enc"
-	ConfigFilename  = "config.yaml"
+	privateDirMode        = 0o700
+	AppName               = "fob"
+	DefaultAutoLock       = 5 * time.Minute
+	DefaultClipboardClear = 60 * time.Second
+	VaultFilename         = "vault.enc"
+	ConfigFilename        = "config.yaml"
 )
 
 var (
@@ -60,11 +61,12 @@ func (o *NewOpts) Label() string {
 
 type (
 	Config struct {
-		Paths     *AppPaths     `mapstructure:"-"`
-		New       *NewOpts      `mapstructure:"defaults"`
-		VaultName string        `mapstructure:"-"`
-		AutoLock  time.Duration `mapstructure:"-"`
-		Icons     bool          `mapstructure:"icons"`
+		Paths          *AppPaths     `mapstructure:"-"`
+		New            *NewOpts      `mapstructure:"defaults"`
+		VaultName      string        `mapstructure:"-"`
+		AutoLock       time.Duration `mapstructure:"-"`
+		ClipboardClear time.Duration `mapstructure:"-"`
+		Icons          bool          `mapstructure:"icons"`
 	}
 
 	// Option is a function that modifies Config.
@@ -132,6 +134,7 @@ func ensureSecureDir(path string) error {
 func Init(opts ...Option) (*Config, error) {
 	c := &Config{
 		New: &NewOpts{}, VaultName: DefaultVault, AutoLock: DefaultAutoLock,
+		ClipboardClear: DefaultClipboardClear,
 	}
 
 	paths, err := loadPaths()

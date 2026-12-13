@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"path/filepath"
@@ -54,18 +55,7 @@ func VaultNames() ([]string, error) {
 			continue
 		}
 
-		if entry.Name() == VaultFilename {
-			names = append(names, DefaultVault)
-			continue
-		}
-
-		stem, ok := strings.CutSuffix(entry.Name(), ".enc")
-		if !ok {
-			continue
-		}
-
-		name, ok := strings.CutPrefix(stem, vaultPrefix)
-		if ok && name != DefaultVault && validVaultName.MatchString(name) {
+		if name, ok := vaultName(entry.Name()); ok {
 			names = append(names, name)
 		}
 	}
@@ -73,4 +63,57 @@ func VaultNames() ([]string, error) {
 	slices.Sort(names)
 
 	return names, nil
+}
+
+func vaultName(filename string) (string, bool) {
+	if filename == VaultFilename {
+		return DefaultVault, true
+	}
+
+	stem, ok := strings.CutSuffix(filename, ".enc")
+	if !ok {
+		return "", false
+	}
+
+	name, ok := strings.CutPrefix(stem, vaultPrefix)
+
+	return name, ok && name != DefaultVault && validVaultName.MatchString(name)
+}
+
+// IsVaultPath recognizes the active vault and reserved paths in its directory.
+func (c *Config) IsVaultPath(path string) (bool, error) {
+	// The active vault may itself be a symlink to a file outside the directory.
+	output, err := os.Stat(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+
+	if err == nil {
+		active, err := os.Stat(c.Paths.Vault)
+		if err != nil {
+			return false, err
+		}
+
+		if os.SameFile(output, active) {
+			return true, nil
+		}
+	}
+
+	dir, file := filepath.Split(path)
+	if _, ok := vaultName(strings.ToLower(file)); !ok {
+		return false, nil
+	}
+
+	// Compare directories by identity so aliases cannot bypass the check.
+	dest, err := os.Stat(cmp.Or(dir, "."))
+	if err != nil {
+		return false, err
+	}
+
+	vaultDir, err := os.Stat(filepath.Dir(c.Paths.Vault))
+	if err != nil {
+		return false, err
+	}
+
+	return os.SameFile(dest, vaultDir), nil
 }

@@ -157,6 +157,10 @@ func TestViperConfig(t *testing.T) {
 		t.Fatal("unexpected default timeout")
 	}
 
+	if c.ClipboardClear != 60*time.Second {
+		t.Fatal("unexpected default clipboard clear delay")
+	}
+
 	if !c.Icons {
 		t.Fatal("icons should default to enabled")
 	}
@@ -183,6 +187,23 @@ func TestViperConfig(t *testing.T) {
 		if err := WithViperConfig()(c); (err != nil) != tc.invalid ||
 			!tc.invalid && c.AutoLock != tc.duration {
 			t.Errorf("unexpected timeout result for %s", tc.value)
+		}
+	}
+
+	for _, tc := range []struct {
+		value    string
+		duration time.Duration
+		invalid  bool
+	}{
+		{"45s", 45 * time.Second, false}, {"0", 0, false}, {"-1s", 0, true}, {"invalid", 0, true},
+	} {
+		if err := os.WriteFile(cfgPath, []byte("clipboard_clear: "+tc.value+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := WithViperConfig()(c); (err != nil) != tc.invalid ||
+			!tc.invalid && c.ClipboardClear != tc.duration {
+			t.Errorf("unexpected clipboard_clear result for %s", tc.value)
 		}
 	}
 

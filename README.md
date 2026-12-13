@@ -67,7 +67,7 @@ When stdin carries a backup or secret, fob prompts for the password on the contr
 
 The preview checks the file for invalid TOTP entries and duplicates. The actual import also checks your vault. A conflicting label or secret stops the entire batch without overwriting accounts unless `--skip-duplicates` is passed. The summary counts skipped duplicates and non-TOTP entries. URI entries without explicit settings use SHA-1, six digits and a 30-second period.
 
-When the output file exists, fob asks before replacing it, even with `--yes`. Use `--force` to skip both confirmations. Google Authenticator exports require six or eight digits and a 30-second period. Import all parts of a Google migration together.
+When the output file exists, fob asks before replacing it, even with `--yes`. Use `--force` to skip both confirmations. The default and named vault paths are reserved and cannot be used as export destinations, even with `--force`. Google Authenticator exports require six or eight digits and a 30-second period. Import all parts of a Google migration together.
 
 Treat a plaintext export like the original secret keys. Keep it private (`fob export --output` writes files with `0600` permissions) and remove it once you have verified your codes and secured a backup.
 
@@ -123,10 +123,11 @@ While searching, letter keys type into the search box. The TUI clears a copied c
 
 The TUI locks after five minutes without keyboard input. The header shows the remaining time in minutes, then seconds during the final minute. Press `l` outside search to lock immediately. Type the active vault’s password and press Enter to unlock, or press Esc to quit. Unlocking always prompts, even if you launched fob with `FOB_PASS`.
 
-Set the top-level `auto_lock` duration in `config.yaml` to change the timeout. Use `auto_lock: 0` to disable the countdown and automatic locking. Manual locking still works.
+Set the top-level `auto_lock` and `clipboard_clear` durations in `config.yaml` to change the lock timeout or clipboard auto-clear delay (default `1m0s`). Use `0` to disable either timer. Manual locking still works.
 
 ```yaml
 auto_lock: 5m
+clipboard_clear: 60s
 ```
 
 Locking releases the decrypted account list and clears the vault’s derived key. A pending clipboard clear still runs on its original schedule while fob is open. The lock protects the running TUI only. If you export `FOB_PASS`, another invocation can still use it to open the vault.

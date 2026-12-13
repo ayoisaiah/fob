@@ -46,20 +46,37 @@ func WithViperConfig() Option {
 			return errReadConfig.Wrap(err)
 		}
 
-		timeout, err := time.ParseDuration(v.GetString("auto_lock"))
-		if err != nil || timeout < 0 {
-			return errors.New("auto_lock must be a duration such as 5m or 0 to disable")
+		autoLock, err := parseDuration(v, "auto_lock", "5m")
+		if err != nil {
+			return err
 		}
 
-		c.AutoLock = timeout
+		c.AutoLock = autoLock
+
+		clipboardClear, err := parseDuration(v, "clipboard_clear", "60s")
+		if err != nil {
+			return err
+		}
+
+		c.ClipboardClear = clipboardClear
 
 		return validateDefaults(c.New)
 	}
 }
 
+func parseDuration(v *viper.Viper, key, example string) (time.Duration, error) {
+	d, err := time.ParseDuration(v.GetString(key))
+	if err != nil || d < 0 {
+		return 0, fmt.Errorf("%s must be a duration such as %s or 0 to disable", key, example)
+	}
+
+	return d, nil
+}
+
 func setupViper(v *viper.Viper) {
 	v.SetDefault("icons", true)
 	v.SetDefault("auto_lock", DefaultAutoLock.String())
+	v.SetDefault("clipboard_clear", DefaultClipboardClear.String())
 	v.SetDefault(keyDigits, defaultDigits)
 	v.SetDefault(keyPeriod, defaultPeriod)
 	v.SetDefault(keyAlgorithm, AlgoSHA1)
