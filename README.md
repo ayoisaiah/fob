@@ -25,6 +25,10 @@ Download a prebuilt archive for Linux, macOS, or Windows (`amd64` / `arm64`) fro
 go install github.com/ayoisaiah/fob/cmd/fob@latest
 ```
 
+Linux releases also include Debian (`.deb`), RPM (`.rpm`), Alpine (`.apk`), and Arch Linux (`.pkg.tar.zst`) packages for both architectures.
+
+For unreleased changes, download the [nightly build](https://github.com/ayoisaiah/fob/releases/tag/nightly). It updates on code pushes to `master` and may contain bugs.
+
 ## Quickstart
 
 ### Enroll an account

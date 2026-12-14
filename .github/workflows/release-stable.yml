@@ -41,16 +41,20 @@ jobs:
       - name: Run Go Vulnerability Check
         run: just vulncheck
 
-      - name: Build release archives
+      - name: Build release assets
         run: just release
 
       - uses: actions/upload-artifact@v4
         with:
-          name: release-archives
+          name: release-assets
           if-no-files-found: error
           path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/*.apk
+            dist/*.pkg.tar.zst
             dist/checksums.txt
 
   release_stable:
@@ -62,20 +66,23 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: release-archives
+          name: release-assets
           path: dist
 
-      - name: Publish release archives
+      - name: Publish release assets
+        working-directory: dist
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           shopt -s nullglob
-          archives=(dist/*.tar.gz dist/*.zip)
-          test "${#archives[@]}" -eq 6
-          test -s dist/checksums.txt
+          assets=(*.tar.gz *.zip *.deb *.rpm *.apk *.pkg.tar.zst)
+          test "${#assets[@]}" -eq 14
+          test "$(wc -l < checksums.txt)" -eq 14
+          sha256sum --strict --check checksums.txt
+
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "${archives[@]}" dist/checksums.txt --clobber
+            gh release upload "$TAG_NAME" "${assets[@]}" checksums.txt --clobber
           else
-            gh release create "$TAG_NAME" "${archives[@]}" dist/checksums.txt --verify-tag --generate-notes
+            gh release create "$TAG_NAME" "${assets[@]}" checksums.txt --verify-tag --generate-notes
           fi

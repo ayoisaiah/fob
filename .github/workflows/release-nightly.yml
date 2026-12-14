@@ -1,0 +1,85 @@
+name: Release nightly
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '.github/**'
+
+# Let an in-flight publish finish before replacing the same tag.
+concurrency: release-nightly
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools.sum
+
+      - name: Install Just
+        uses: taiki-e/install-action@just
+
+      - name: Build nightly assets
+        run: just release-snapshot
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-assets
+          if-no-files-found: error
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/*.apk
+            dist/*.pkg.tar.zst
+            dist/checksums.txt
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nightly-assets
+          path: dist
+
+      - name: Publish nightly prerelease
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          assets=(*.tar.gz *.zip *.deb *.rpm *.apk *.pkg.tar.zst)
+          test "${#assets[@]}" -eq 14
+          test "$(wc -l < checksums.txt)" -eq 14
+          sha256sum --strict --check checksums.txt
+
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release delete nightly --cleanup-tag --yes
+          fi
+          gh release create nightly "${assets[@]}" checksums.txt \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Development build (master)" \
+            --notes "Built from $GITHUB_SHA on master. This build may contain experimental features and bugs."

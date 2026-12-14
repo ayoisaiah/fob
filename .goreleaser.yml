@@ -27,6 +27,14 @@ archives:
       - LICENCE
       - README.md
 
+nfpms:
+  - vendor: ayoisaiah
+    homepage: https://github.com/ayoisaiah/fob
+    maintainer: Ayooluwa Isaiah <ayo@freshman.tech>
+    description: TOTP authenticator for the terminal
+    license: MIT
+    formats: [deb, rpm, apk, archlinux]
+
 checksum:
   name_template: checksums.txt
 
