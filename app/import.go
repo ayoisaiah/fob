@@ -15,7 +15,7 @@ import (
 
 var importCmd = cli.Command{
 	Name:      "import",
-	Usage:     "Import TOTP accounts from a plaintext backup (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
+	Usage:     "Import TOTP accounts from a backup (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
 	ArgsUsage: "FILE | -",
 	Flags: []cli.Flag{
 		&cli.StringFlag{
@@ -62,7 +62,11 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	entries, skipped, err := config.ParseBackupWithFormat(data, format)
+	entries, skipped, err := config.ParseBackupWithOptions(data, format, config.BackupParseOpts{
+		Password: func() (string, error) {
+			return vault.GetBackupPassword(false)
+		},
+	})
 	if err != nil {
 		return err
 	}

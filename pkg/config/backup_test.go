@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	testGitHubIssuer = "GitHub"
-	testBackupSecret = "JBSWY3DPEHPK3PXP"
+	testGitHubIssuer     = "GitHub"
+	testCloudflareIssuer = "Cloudflare"
+	testBackupSecret     = "JBSWY3DPEHPK3PXP"
 )
 
 func TestParseBackupFormat(t *testing.T) {
@@ -341,5 +342,155 @@ func TestIssuerOnlyRoundTrip(t *testing.T) {
 			got[1].Label() != "GitHub:GitHub" {
 			t.Fatalf("%s failed to preserve labels: %v", format, err)
 		}
+	}
+}
+
+func TestEncryptedAegisBackup(t *testing.T) {
+	t.Parallel()
+
+	entries := []config.NewOpts{
+		{
+			Issuer:    testGitHubIssuer,
+			Account:   "user@example.com",
+			Secret:    testBackupSecret,
+			Algorithm: config.AlgoSHA256,
+			Digits:    8,
+			Period:    30,
+			Pinned:    true,
+		},
+		{
+			Issuer:  testCloudflareIssuer,
+			Account: "ops",
+			Secret:  "MZXW6YTB",
+			Digits:  6,
+			Period:  60,
+		},
+	}
+
+	const password = "correct-horse-battery-staple"
+
+	data, err := config.FormatEncryptedAegisBackup(entries, password)
+	if err != nil {
+		t.Fatalf("FormatEncryptedAegisBackup failed: %v", err)
+	}
+
+	if strings.Contains(string(data), testBackupSecret) {
+		t.Fatal("encrypted Aegis backup leaked plaintext secret")
+	}
+
+	for _, format := range []config.BackupFormat{config.FormatAuto, config.FormatAegis} {
+		got, skipped, err := config.ParseBackupWithOptions(data, format, config.BackupParseOpts{
+			Password: func() (string, error) { return password, nil },
+		})
+		if err != nil {
+			t.Fatalf("ParseBackupWithOptions(%s) failed: %v", format, err)
+		}
+
+		if skipped != 0 || len(got) != len(entries) {
+			t.Fatalf(
+				"ParseBackupWithOptions(%s) got %d entries (skipped %d), want %d",
+				format,
+				len(got),
+				skipped,
+				len(entries),
+			)
+		}
+
+		if got[0].Secret != testBackupSecret || !got[0].Pinned ||
+			got[0].Algorithm != config.AlgoSHA256 ||
+			got[0].Digits != 8 {
+			t.Fatalf("entry 0 mismatch: %+v", got[0])
+		}
+
+		if got[1].Issuer != testCloudflareIssuer || got[1].Account != "ops" || got[1].Period != 60 {
+			t.Fatalf("entry 1 mismatch: %+v", got[1])
+		}
+	}
+
+	t.Run("wrong password", func(t *testing.T) {
+		t.Parallel()
+
+		if _, _, err := config.ParseBackupWithOptions(data, config.FormatAegis, config.BackupParseOpts{
+			Password: func() (string, error) { return "wrong-password", nil },
+		}); err == nil {
+			t.Fatal("expected error for wrong password")
+		}
+	})
+
+	t.Run("empty password", func(t *testing.T) {
+		t.Parallel()
+
+		if _, err := config.FormatEncryptedAegisBackup(entries, ""); err == nil {
+			t.Fatal("expected error for empty export password")
+		}
+
+		if _, _, err := config.ParseBackupWithOptions(data, config.FormatAegis, config.BackupParseOpts{
+			Password: func() (string, error) { return "", nil },
+		}); err == nil {
+			t.Fatal("expected error for empty import password")
+		}
+	})
+
+	t.Run("no password slot", func(t *testing.T) {
+		t.Parallel()
+
+		biometricOnly := `{"version":1,"header":{"slots":[{"type":2,"uuid":"abc","key":"00","key_params":{"nonce":"00","tag":"00"}}],"params":{"nonce":"00","tag":"00"}},"db":"AAAA"}`
+		if _, _, err := config.ParseBackupWithOptions([]byte(biometricOnly), config.FormatAegis, config.BackupParseOpts{
+			Password: func() (string, error) { return password, nil },
+		}); err == nil {
+			t.Fatal("expected error for backup without password slot")
+		}
+	})
+}
+
+func TestAegisScryptBudget(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name                      string
+		n, r, p, count, saltBytes int
+		allowed                   bool
+	}{
+		{"single large allocation", 1 << 20, 64, 1, 1, 32, false},
+		{"aggregate memory", 32768, 8, 1, 5, 32, false},
+		{"aggregate work", 32768, 8, 5, 2, 32, false},
+		{"many cheap slots", 2, 1, 1, 17, 32, false},
+		{"oversized salt", 32768, 8, 1, 1, 33, false},
+		{"memory limit", 32768, 8, 1, 4, 32, true},
+		{"work limit", 32768, 8, 4, 2, 32, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			slot := fmt.Sprintf(
+				`{"type":1,"key_params":{},"key":"00","salt":%q,"n":%d,"r":%d,"p":%d}`,
+				strings.Repeat("00", tc.saltBytes),
+				tc.n,
+				tc.r,
+				tc.p,
+			)
+			slots := strings.Repeat(slot+",", tc.count-1) + slot
+			data := fmt.Appendf(
+				nil,
+				`{"version":1,"header":{"slots":[%s],"params":{}},"db":"AAAA"}`,
+				slots,
+			)
+
+			prompted := false
+			opts := config.BackupParseOpts{Password: func() (string, error) {
+				prompted = true
+				return "", nil // Stop before key derivation, even if validation regresses.
+			}}
+
+			_, _, err := config.ParseBackupWithOptions(data, config.FormatAegis, opts)
+			if prompted != tc.allowed {
+				t.Fatalf("password prompt = %v, want %v (error: %v)", prompted, tc.allowed, err)
+			}
+
+			if !tc.allowed &&
+				(err == nil || !strings.Contains(err.Error(), "scrypt resource limit")) {
+				t.Fatalf("expected scrypt resource limit error, got %v", err)
+			}
+		})
 	}
 }

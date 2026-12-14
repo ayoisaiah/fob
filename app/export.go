@@ -16,7 +16,7 @@ import (
 
 var exportCmd = cli.Command{
 	Name:  "export",
-	Usage: "Export TOTP accounts to a plaintext backup format",
+	Usage: "Export TOTP accounts to a backup format",
 	Flags: []cli.Flag{
 		&cli.StringFlag{
 			Name:     "format",
@@ -35,6 +35,11 @@ var exportCmd = cli.Command{
 			Usage:   "Skip plaintext confirmation (still prompt before overwriting)",
 		},
 		&cli.BoolFlag{
+			Name:    "encrypt",
+			Aliases: []string{"e"},
+			Usage:   "Encrypt the exported backup (supported for aegis)",
+		},
+		&cli.BoolFlag{
 			Name:  flagForceName,
 			Usage: "Export and overwrite existing files without confirmation",
 		},
@@ -46,6 +51,11 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 	format, err := config.ParseBackupFormat(cmd.String("format"), false)
 	if err != nil {
 		return err
+	}
+
+	encrypt := cmd.Bool("encrypt")
+	if encrypt && format != config.FormatAegis {
+		return fmt.Errorf("--encrypt is only supported for %s format", config.FormatAegis)
 	}
 
 	cfg, err := commandConfig(cmd)
@@ -101,7 +111,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		}
 	}
 
-	data, err := config.FormatBackup(entries, format)
+	data, err := serializeExport(entries, format, encrypt)
 	if err != nil {
 		return err
 	}
@@ -118,42 +128,9 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		overwrite = err == nil
 	}
 
-	if !force && (overwrite || !cmd.Bool("yes")) {
-		title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", len(entries), format)
-		if overwrite {
-			title = fmt.Sprintf(
-				"Overwrite %q with %d unencrypted TOTP secrets (%s)?",
-				outPath,
-				len(entries),
-				format,
-			)
-			if !isTerminal(os.Stdin) {
-				return fmt.Errorf(
-					"refusing to overwrite %q without confirmation (use --force)",
-					outPath,
-				)
-			}
-		}
-
-		if !isTerminal(os.Stdin) {
-			return errors.New(
-				"refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)",
-			)
-		}
-
-		confirmed := false
-		form := huh.NewForm(
-			huh.NewGroup(
-				huh.NewConfirm().
-					Title(title).
-					Description("Anyone with this output can generate your 2FA codes.").
-					Affirmative("Export").
-					Negative("Cancel").
-					Value(&confirmed),
-			),
-		).WithOutput(cmd.ErrWriter)
-
-		if err := form.Run(); err != nil {
+	if !force && (overwrite || (!encrypt && !cmd.Bool("yes"))) {
+		confirmed, err := confirmExport(cmd, outPath, len(entries), format, overwrite, encrypt)
+		if err != nil {
 			return err
 		}
 
@@ -201,4 +178,75 @@ func writeExport(path string, data []byte, overwrite bool) error {
 
 	// A file created after the prompt must not be overwritten.
 	return os.Link(tmp.Name(), path)
+}
+
+func serializeExport(
+	entries []config.NewOpts,
+	format config.BackupFormat,
+	encrypt bool,
+) ([]byte, error) {
+	if !encrypt {
+		return config.FormatBackup(entries, format)
+	}
+
+	backupPass, err := vault.GetBackupPassword(true)
+	if err != nil {
+		return nil, err
+	}
+
+	return config.FormatEncryptedAegisBackup(entries, backupPass)
+}
+
+func confirmExport(
+	cmd *cli.Command,
+	outPath string,
+	count int,
+	format config.BackupFormat,
+	overwrite, encrypt bool,
+) (bool, error) {
+	title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", count, format)
+	desc := "Anyone with this output can generate your 2FA codes."
+
+	if overwrite {
+		if !isTerminal(os.Stdin) {
+			return false, fmt.Errorf(
+				"refusing to overwrite %q without confirmation (use --force)",
+				outPath,
+			)
+		}
+
+		if encrypt {
+			title = fmt.Sprintf(
+				"Overwrite %q with %d encrypted TOTP secrets (%s)?",
+				outPath,
+				count,
+				format,
+			)
+			desc = ""
+		} else {
+			title = fmt.Sprintf("Overwrite %q with %d unencrypted TOTP secrets (%s)?", outPath, count, format)
+		}
+	} else if !isTerminal(os.Stdin) {
+		return false, errors.New(
+			"refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)",
+		)
+	}
+
+	confirmed := false
+	form := huh.NewForm(
+		huh.NewGroup(
+			huh.NewConfirm().
+				Title(title).
+				Description(desc).
+				Affirmative("Export").
+				Negative("Cancel").
+				Value(&confirmed),
+		),
+	).WithOutput(cmd.ErrWriter)
+
+	if err := form.Run(); err != nil {
+		return false, err
+	}
+
+	return confirmed, nil
 }

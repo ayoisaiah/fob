@@ -222,8 +222,10 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatal("expected conflict")
 	}
 
+	const wantAccounts = "Example:work\ngithub:personal\n"
+
 	out, _, err = runFob("", "ls")
-	if err != nil || out != "Example:work\ngithub:personal\n" {
+	if err != nil || out != wantAccounts {
 		t.Fatalf("partial import: %s %v", out, err)
 	}
 
@@ -341,7 +343,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 		}
 
 		out, _, err = runFob("", "--vault", vaultName, "ls")
-		if err != nil || out != "Example:work\ngithub:personal\n" {
+		if err != nil || out != wantAccounts {
 			t.Fatalf("restored vault %s ls mismatch: %q %v", vaultName, out, err)
 		}
 	}
@@ -355,6 +357,55 @@ func TestCLI_EndToEnd(t *testing.T) {
 	out, errOut, err = runFob(exported, "import", "--skip-duplicates", "-")
 	if err != nil || !strings.Contains(out, "Imported 0 TOTP accounts, skipped 2 duplicates") {
 		t.Fatalf("import --skip-duplicates failed: %v out=%q err=%q", err, out, errOut)
+	}
+
+	// 12b. Encrypted Aegis export and import
+	if _, _, err := runFob("", "export", "--format", "fob", "--encrypt"); err == nil {
+		t.Fatal("expected --encrypt to fail for non-aegis format")
+	}
+
+	t.Setenv("FOB_BACKUP_PASS", "aegis-backup-pass")
+
+	encExportFile := filepath.Join(exportDir, "export-aegis-enc.json")
+
+	out, errOut, err = runFob(
+		"",
+		"export",
+		"--format",
+		"aegis",
+		"--encrypt",
+		"--output",
+		encExportFile,
+	)
+	if err != nil || !strings.Contains(out, "Exported 2 TOTP accounts") {
+		t.Fatalf("encrypted aegis export failed: %v out=%q err=%q", err, out, errOut)
+	}
+
+	assertPrivateExport(t, encExportFile)
+
+	encBytes, err := os.ReadFile(encExportFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if bytes.Contains(encBytes, []byte("JBSWY3DPEHPK3PXP")) {
+		t.Fatal("encrypted aegis export leaked plaintext secret")
+	}
+
+	out, errOut, err = runFob("", "--vault", "restore-aegis-enc", "import", encExportFile)
+	if err != nil || !strings.Contains(out, "Imported 2 TOTP accounts") {
+		t.Fatalf("encrypted aegis import failed: %v out=%q err=%q", err, out, errOut)
+	}
+
+	out, _, err = runFob("", "--vault", "restore-aegis-enc", "ls")
+	if err != nil || out != wantAccounts {
+		t.Fatalf("restored encrypted aegis vault ls mismatch: %q %v", out, err)
+	}
+
+	t.Setenv("FOB_BACKUP_PASS", "wrong-pass")
+
+	if _, _, err := runFob("", "import", "--dry-run", encExportFile); err == nil {
+		t.Fatal("expected encrypted aegis import to fail with wrong password")
 	}
 
 	// 13. Rename account without re-enrollment

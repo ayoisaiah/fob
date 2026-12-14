@@ -35,6 +35,16 @@ func FormatBackup(entries []NewOpts, format BackupFormat) ([]byte, error) {
 	}
 }
 
+// FormatEncryptedAegisBackup serializes entries into an encrypted Aegis JSON backup.
+func FormatEncryptedAegisBackup(entries []NewOpts, password string) ([]byte, error) {
+	dbJSON, err := json.Marshal(buildAegisDB(entries))
+	if err != nil {
+		return nil, err
+	}
+
+	return encryptAegisBackup(dbJSON, password)
+}
+
 // FormatOTPUri builds a standard otpauth://totp/ URI for a single entry.
 func FormatOTPUri(entry *NewOpts) string {
 	label := entry.Issuer + ":" + entry.Account
@@ -119,27 +129,11 @@ func formatStratumBackup(entries []NewOpts) ([]byte, error) {
 	return marshalIndentedJSON(out)
 }
 
-func formatAegisBackup(entries []NewOpts) ([]byte, error) {
-	type aegisInfo struct {
-		Secret string `json:"secret"`
-		Algo   string `json:"algo"`
-		Digits int    `json:"digits"`
-		Period int    `json:"period"`
-	}
-
-	type aegisEntry struct {
-		Type     string    `json:"type"`
-		UUID     string    `json:"uuid"`
-		Name     string    `json:"name"`
-		Issuer   string    `json:"issuer"`
-		Favorite bool      `json:"favorite"`
-		Info     aegisInfo `json:"info"`
-	}
-
-	aegisEntries := make([]aegisEntry, len(entries))
+func buildAegisDB(entries []NewOpts) aegisExportDB {
+	aegisEntries := make([]aegisExportEntry, len(entries))
 	for i := range entries {
 		e := &entries[i]
-		aegisEntries[i] = aegisEntry{
+		aegisEntries[i] = aegisExportEntry{
 			Type:     string(TypeTOTP),
 			UUID:     newUUIDv4(),
 			Name:     e.Account,
@@ -154,21 +148,24 @@ func formatAegisBackup(entries []NewOpts) ([]byte, error) {
 		}
 	}
 
+	return aegisExportDB{
+		Version: 2,
+		Entries: aegisEntries,
+	}
+}
+
+func formatAegisBackup(entries []NewOpts) ([]byte, error) {
 	out := struct {
-		Version int `json:"version"`
-		Header  struct {
+		Header struct {
 			Slots  any `json:"slots"`
 			Params any `json:"params"`
 		} `json:"header"`
-		DB struct {
-			Version int          `json:"version"`
-			Entries []aegisEntry `json:"entries"`
-		} `json:"db"`
+		DB      aegisExportDB `json:"db"`
+		Version int           `json:"version"`
 	}{
 		Version: 1,
+		DB:      buildAegisDB(entries),
 	}
-	out.DB.Version = 2
-	out.DB.Entries = aegisEntries
 
 	return marshalIndentedJSON(out)
 }
@@ -179,10 +176,10 @@ func format2FASBackup(entries []NewOpts) ([]byte, error) {
 		Label     string `json:"label"`
 		Account   string `json:"account,omitempty"`
 		Issuer    string `json:"issuer"`
-		Digits    int    `json:"digits"`
-		Period    int    `json:"period"`
 		Algorithm string `json:"algorithm"`
 		TokenType string `json:"tokenType"`
+		Digits    int    `json:"digits"`
+		Period    int    `json:"period"`
 	}
 
 	type twoFASService struct {
@@ -213,9 +210,9 @@ func format2FASBackup(entries []NewOpts) ([]byte, error) {
 
 	//nolint:tagliatelle // 2FAS uses camelCase keys.
 	out := struct {
+		AppOrigin     string          `json:"appOrigin"`
 		Services      []twoFASService `json:"services"`
 		SchemaVersion int             `json:"schemaVersion"`
-		AppOrigin     string          `json:"appOrigin"`
 	}{
 		Services:      services,
 		SchemaVersion: twoFASSchemaVersion,
@@ -232,10 +229,10 @@ func formatBitwardenBackup(entries []NewOpts) ([]byte, error) {
 	}
 
 	type bwItem struct {
-		ID    string  `json:"id"`
-		Type  int     `json:"type"`
-		Name  string  `json:"name"`
 		Login bwLogin `json:"login"`
+		ID    string  `json:"id"`
+		Name  string  `json:"name"`
+		Type  int     `json:"type"`
 	}
 
 	items := make([]bwItem, len(entries))
@@ -253,8 +250,8 @@ func formatBitwardenBackup(entries []NewOpts) ([]byte, error) {
 	}
 
 	out := struct {
-		Encrypted bool     `json:"encrypted"`
 		Items     []bwItem `json:"items"`
+		Encrypted bool     `json:"encrypted"`
 	}{
 		Encrypted: false,
 		Items:     items,
@@ -265,6 +262,7 @@ func formatBitwardenBackup(entries []NewOpts) ([]byte, error) {
 
 func formatFobBackup(entries []NewOpts) ([]byte, error) {
 	type fobItem struct {
+		CreatedAt time.Time `json:"created_at,omitzero"`
 		Issuer    string    `json:"issuer"`
 		Account   string    `json:"account,omitempty"`
 		Secret    string    `json:"secret"`
@@ -273,7 +271,6 @@ func formatFobBackup(entries []NewOpts) ([]byte, error) {
 		Digits    int       `json:"digits"`
 		Period    int       `json:"period"`
 		Pinned    bool      `json:"pinned,omitempty"`
-		CreatedAt time.Time `json:"created_at,omitzero"`
 	}
 
 	items := make([]fobItem, len(entries))
@@ -293,9 +290,9 @@ func formatFobBackup(entries []NewOpts) ([]byte, error) {
 	}
 
 	out := struct {
-		Version    int       `json:"version"`
 		ExportedAt time.Time `json:"exported_at"`
 		Items      []fobItem `json:"items"`
+		Version    int       `json:"version"`
 	}{
 		Version:    1,
 		ExportedAt: time.Now().UTC(),

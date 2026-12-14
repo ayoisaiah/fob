@@ -13,6 +13,12 @@ import (
 
 const stratumTOTP = 2
 
+// BackupParseOpts configures optional behavior when parsing backups.
+type BackupParseOpts struct {
+	// Password is called on demand if the backup is encrypted.
+	Password func() (string, error)
+}
+
 // ParseBackup accepts plaintext backups in any supported format using auto-detection.
 // Never include the input or decoder errors in diagnostics.
 func ParseBackup(data []byte) ([]NewOpts, int, error) {
@@ -22,6 +28,17 @@ func ParseBackup(data []byte) ([]NewOpts, int, error) {
 // ParseBackupWithFormat parses a plaintext backup in the specified format (or auto-detects when FormatAuto).
 // Never include the input or decoder errors in diagnostics.
 func ParseBackupWithFormat(data []byte, format BackupFormat) ([]NewOpts, int, error) {
+	return ParseBackupWithOptions(data, format, BackupParseOpts{})
+}
+
+// ParseBackupWithOptions parses a backup in the specified format (or auto-detects when FormatAuto),
+// invoking opts.Password if decryption is required.
+// Never include the input or decoder errors in diagnostics.
+func ParseBackupWithOptions(
+	data []byte,
+	format BackupFormat,
+	opts BackupParseOpts,
+) ([]NewOpts, int, error) {
 	data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
 	if len(data) == 0 {
 		return nil, 0, errors.New("no TOTP accounts found in plaintext backup")
@@ -46,7 +63,7 @@ func ParseBackupWithFormat(data []byte, format BackupFormat) ([]NewOpts, int, er
 	case FormatStratum:
 		entries, skipped, err = parseStratumBackup(data)
 	case FormatAegis:
-		entries, skipped, err = parseAegisBackup(data)
+		entries, skipped, err = parseAegisBackup(data, opts.Password)
 	case Format2FAS:
 		entries, skipped, err = parse2FASBackup(data)
 	case FormatBitwarden:
@@ -239,40 +256,71 @@ func parseStratumBackup(data []byte) ([]NewOpts, int, error) {
 	return entries, skipped, nil
 }
 
-func parseAegisBackup(data []byte) ([]NewOpts, int, error) {
+func parseAegisBackup(data []byte, passwordFn func() (string, error)) ([]NewOpts, int, error) {
+	type aegisDB struct {
+		Version int `json:"version"`
+		Entries []struct {
+			Type     string `json:"type"`
+			Name     string `json:"name"`
+			Issuer   string `json:"issuer"`
+			Favorite bool   `json:"favorite"`
+			Info     struct {
+				Secret string `json:"secret"`
+				Algo   string `json:"algo"`
+				Digits *int   `json:"digits"`
+				Period *int   `json:"period"`
+			} `json:"info"`
+		} `json:"entries"`
+	}
+
 	var backup struct {
 		Version int `json:"version"`
 		Header  *struct {
-			Slots json.RawMessage `json:"slots"`
+			Slots  json.RawMessage `json:"slots"`
+			Params *aegisGCMParams `json:"params"`
 		} `json:"header"`
-		DB *struct {
-			Version int `json:"version"`
-			Entries []struct {
-				Type     string `json:"type"`
-				Name     string `json:"name"`
-				Issuer   string `json:"issuer"`
-				Favorite bool   `json:"favorite"`
-				Info     struct {
-					Secret string `json:"secret"`
-					Algo   string `json:"algo"`
-					Digits *int   `json:"digits"`
-					Period *int   `json:"period"`
-				} `json:"info"`
-			} `json:"entries"`
-		} `json:"db"`
+		DB json.RawMessage `json:"db"`
 	}
 	if json.Unmarshal(data, &backup) != nil {
 		return nil, 0, errors.New("invalid Aegis JSON backup")
 	}
 
+	dbBytes := bytes.TrimSpace(backup.DB)
+	encrypted := false
+
+	var (
+		slots        []aegisSlot
+		headerParams *aegisGCMParams
+	)
+
 	if backup.Header != nil {
-		slots := bytes.TrimSpace(backup.Header.Slots)
-		if len(slots) > 0 && !bytes.Equal(slots, []byte("null")) {
-			return nil, 0, errors.New("encrypted Aegis backups are not supported")
+		headerParams = backup.Header.Params
+
+		rawSlots := bytes.TrimSpace(backup.Header.Slots)
+		if len(rawSlots) > 0 && !bytes.Equal(rawSlots, []byte("null")) {
+			if json.Unmarshal(rawSlots, &slots) != nil {
+				return nil, 0, errors.New("invalid Aegis JSON backup")
+			}
+
+			encrypted = len(slots) > 0
 		}
 	}
 
-	if backup.DB == nil || backup.DB.Entries == nil {
+	if !encrypted && bytes.HasPrefix(dbBytes, []byte(`"`)) {
+		encrypted = true
+	}
+
+	if encrypted {
+		decrypted, err := decryptAegisBackup(slots, headerParams, dbBytes, passwordFn)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		dbBytes = decrypted
+	}
+
+	var db aegisDB
+	if len(dbBytes) == 0 || json.Unmarshal(dbBytes, &db) != nil || db.Entries == nil {
 		return nil, 0, errors.New("invalid Aegis JSON backup")
 	}
 
@@ -280,7 +328,7 @@ func parseAegisBackup(data []byte) ([]NewOpts, int, error) {
 
 	skipped := 0
 
-	for i, e := range backup.DB.Entries {
+	for i, e := range db.Entries {
 		if !strings.EqualFold(e.Type, "totp") {
 			skipped++
 			continue
