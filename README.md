@@ -1,3 +1,5 @@
+**Read this in other languages:** [Deutsch](i18n/README.de.md) | [Español](i18n/README.es.md) | [Français](i18n/README.fr.md) | [Português](i18n/README.pt.md) | [Русский](i18n/README.ru.md) | [繁體中文](i18n/README.zh.md) | [Tiếng Việt](i18n/README.vi.md)
+
 <p align="center">
    <img src="docs/fob.png" width="276" height="108" alt="fob">
 </p>
