@@ -81,5 +81,5 @@ func (m *tuiModel) icon(issuer string, style *lipgloss.Style) string {
 		icon = issuerIcon{glyph: "\uf084", color: lipgloss.Color("#78787b")}
 	}
 
-	return style.Foreground(icon.color).Render(icon.glyph + " ")
+	return style.Foreground(icon.color).Render(icon.glyph + "  ")
 }

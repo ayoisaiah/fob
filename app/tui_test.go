@@ -176,7 +176,7 @@ func TestUnicodeLabel(t *testing.T) {
 			{Issuer: strings.Repeat("日", 20), Secret: testTUISecret, Period: 30, Digits: 6},
 		},
 	)
-	if view := m.View().Content; !strings.Contains(view, strings.Repeat("日", 8)) ||
+	if view := m.View().Content; !strings.Contains(view, strings.Repeat("日", 7)) ||
 		strings.Contains(view, "�") {
 		t.Fatal("invalid issuer truncation")
 	}
@@ -476,7 +476,7 @@ func TestIssuerIcons(t *testing.T) {
 	)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 
-	for name, want := range map[string]string{"GITHUB": "\uf09b ", "GitHub.com": "\uf09b ", "GitHub.example": "\uf084 ", "": ""} {
+	for name, want := range map[string]string{"GITHUB": "\uf09b  ", "GitHub.com": "\uf09b  ", "GitHub.example": "\uf084  ", "": ""} {
 		if ansi.Strip(m.icon(name, &body)) != want {
 			t.Errorf("wrong icon for %q", name)
 		}
