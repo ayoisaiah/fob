@@ -356,4 +356,94 @@ func TestCLI_EndToEnd(t *testing.T) {
 	if err != nil || !strings.Contains(out, "Imported 0 TOTP accounts, skipped 2 duplicates") {
 		t.Fatalf("import --skip-duplicates failed: %v out=%q err=%q", err, out, errOut)
 	}
+
+	// 13. Rename account without re-enrollment
+	beforeExport, errOut, err := runFob("", "export", "--format", "otpauth", "--yes")
+	if err != nil {
+		t.Fatalf("export before rename failed: %v %s", err, errOut)
+	}
+
+	out, errOut, err = runFob("", "mv", "github:personal", "gitlab:oss")
+	if err != nil || !strings.Contains(out, "github:personal") ||
+		!strings.Contains(out, "gitlab:oss") {
+		t.Fatalf("mv failed: %v out=%q err=%q", err, out, errOut)
+	}
+
+	afterExport, errOut, err := runFob("", "export", "--format", "otpauth", "--yes")
+	if err != nil {
+		t.Fatalf("export after rename failed: %v %s", err, errOut)
+	}
+
+	wantExport := strings.Replace(
+		strings.Replace(beforeExport, "github:personal", "gitlab:oss", 1),
+		"issuer=github",
+		"issuer=gitlab",
+		1,
+	)
+	if afterExport != wantExport {
+		t.Fatalf("rename altered account parameters:\ngot:\n%s\nwant:\n%s", afterExport, wantExport)
+	}
+
+	codeAfter, _, err := runFob("", "gitlab:oss", "--raw")
+	if err != nil || len(strings.TrimSpace(codeAfter)) != 6 {
+		t.Fatalf("raw code after rename failed: err=%v code=%q", err, codeAfter)
+	}
+
+	// Reject renaming onto an existing account
+	_, errOut, err = runFob("", "rename", "gitlab:oss", "Example:work")
+	if err == nil || !strings.Contains(errOut, "already exists") {
+		t.Fatalf("expected duplicate error on rename, err=%v errOut=%q", err, errOut)
+	}
+
+	// 14. Change vault password
+	runFobWithEnv := func(pass, newPass string, args ...string) (stdout, stderr string, err error) {
+		cmd := exec.Command(binPath, args...)
+
+		env := append(
+			os.Environ(),
+			"XDG_DATA_HOME="+dataHome,
+			"XDG_CONFIG_HOME="+configHome,
+			"FOB_PASS="+pass,
+		)
+		if newPass != "" {
+			env = append(env, "FOB_NEW_PASS="+newPass)
+		}
+
+		cmd.Env = env
+
+		var outBuf, errBuf bytes.Buffer
+
+		cmd.Stdout = &outBuf
+		cmd.Stderr = &errBuf
+		err = cmd.Run()
+
+		return outBuf.String(), errBuf.String(), err
+	}
+
+	// Reject positional arguments to passwd
+	_, errOut, err = runFobWithEnv(
+		"test-master-password",
+		"rotated-master-password",
+		"passwd",
+		"work",
+	)
+	if err == nil || !strings.Contains(errOut, "--vault") {
+		t.Fatalf("expected passwd to reject positional args, err=%v errOut=%q", err, errOut)
+	}
+
+	out, errOut, err = runFobWithEnv("test-master-password", "rotated-master-password", "passwd")
+	if err != nil || !strings.Contains(out, "password for vault default") {
+		t.Fatalf("passwd failed: %v out=%q err=%q", err, out, errOut)
+	}
+
+	// Old password must fail
+	if _, _, err := runFobWithEnv("test-master-password", "", "ls"); err == nil {
+		t.Fatal("expected old password to fail after passwd")
+	}
+
+	// New password must succeed and preserve renamed accounts
+	out, errOut, err = runFobWithEnv("rotated-master-password", "", "ls")
+	if err != nil || out != "Example:work\ngitlab:oss\n" {
+		t.Fatalf("ls with new password failed: %v out=%q err=%q", err, out, errOut)
+	}
 }

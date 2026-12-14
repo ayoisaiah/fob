@@ -30,6 +30,10 @@ func applyNewOpts(cmd *cli.Command, c *Config) error {
 		}
 	}
 
+	if err := ValidateLabelLength(c.New.Issuer, c.New.Account); err != nil {
+		return err
+	}
+
 	if cmd.Args().Len() > 1 {
 		c.New.Secret = cmd.Args().Get(1)
 	} else if c.New.Secret == "" {

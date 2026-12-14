@@ -101,6 +101,10 @@ func isDuplicateError(err error) bool {
 }
 
 func (v *Vault) stage(newCfg *config.NewOpts) error {
+	if err := config.ValidateLabelLength(newCfg.Issuer, newCfg.Account); err != nil {
+		return err
+	}
+
 	if err := otp.ValidateParams(newCfg.Secret, newCfg.Period, newCfg.Digits); err != nil {
 		return err
 	}
@@ -157,6 +161,136 @@ func (v *Vault) Remove(key string) error {
 	delete(v.Items, key)
 
 	return v.Save()
+}
+
+// Rename updates an item's issuer and account without modifying its secret or TOTP parameters.
+func (v *Vault) Rename(oldKey, newIssuer, newAccount string) (Item, error) {
+	oldItem, ok := v.Items[oldKey]
+	if !ok {
+		return Item{}, fmt.Errorf("%w: %s", ErrItemNotFound, oldKey)
+	}
+
+	updated := oldItem
+	updated.Issuer = strings.TrimSpace(newIssuer)
+	updated.Account = strings.TrimSpace(newAccount)
+
+	if updated.Issuer == oldItem.Issuer && updated.Account == oldItem.Account {
+		return oldItem, nil
+	}
+
+	return v.UpdateItem(oldKey, &updated)
+}
+
+// UpdateItem updates an existing item's editable fields, validates parameters,
+// checks for duplicate labels or secrets, and saves atomically.
+func (v *Vault) UpdateItem(oldKey string, updated *Item) (Item, error) {
+	oldItem, ok := v.Items[oldKey]
+	if !ok {
+		return Item{}, fmt.Errorf("%w: %s", ErrItemNotFound, oldKey)
+	}
+
+	next := *updated
+	next.Issuer = strings.TrimSpace(next.Issuer)
+	next.Account = strings.TrimSpace(next.Account)
+
+	if next.Issuer == "" {
+		return Item{}, errors.New("issuer cannot be empty")
+	}
+
+	if err := config.ValidateLabelLength(next.Issuer, next.Account); err != nil {
+		return Item{}, err
+	}
+
+	if next.Algorithm == "" {
+		next.Algorithm = config.AlgoSHA1
+	}
+
+	if err := otp.ValidateParams(next.Secret, next.Period, next.Digits); err != nil {
+		return Item{}, err
+	}
+
+	next.Secret = otp.NormalizeSecret(next.Secret)
+	next.Type = config.TypeTOTP
+	next.CreatedAt = oldItem.CreatedAt
+
+	newKey := next.Label()
+	if newKey != oldKey {
+		if _, exists := v.Items[newKey]; exists {
+			return Item{}, duplicateError{
+				err: fmt.Errorf("authenticator '%s' already exists", newKey),
+			}
+		}
+	}
+
+	for existingKey := range v.Items {
+		if existingKey == oldKey {
+			continue
+		}
+
+		if next.Secret == otp.NormalizeSecret(v.Items[existingKey].Secret) {
+			existingItem := v.Items[existingKey]
+			return Item{}, duplicateError{err: errDuplicateSecret.Fmt(existingItem.Label())}
+		}
+	}
+
+	if newKey != oldKey {
+		delete(v.Items, oldKey)
+	}
+
+	v.Items[newKey] = next
+
+	if err := v.Save(); err != nil {
+		if newKey != oldKey {
+			delete(v.Items, newKey)
+		}
+
+		v.Items[oldKey] = oldItem
+
+		return Item{}, err
+	}
+
+	return next, nil
+}
+
+// ChangePassword re-encrypts the vault with a new master password and fresh random salt.
+func (v *Vault) ChangePassword(newPassword string) error {
+	if len(v.salt) == 0 || len(v.masterKey) == 0 {
+		return errors.New("vault encryption key is not initialized")
+	}
+
+	if newPassword == "" {
+		return errors.New("password cannot be empty")
+	}
+
+	newSalt, err := generateSalt()
+	if err != nil {
+		return err
+	}
+
+	newParams := defaultArgon2Params()
+	newKey := deriveArgon2idKey(newPassword, newSalt, newParams)
+
+	oldSalt := v.salt
+	oldKey := v.masterKey
+	oldParams := v.kdfParams
+
+	v.salt = newSalt
+	v.masterKey = newKey
+	v.kdfParams = newParams
+
+	if err := v.Save(); err != nil {
+		v.salt = oldSalt
+		v.masterKey = oldKey
+		v.kdfParams = oldParams
+
+		clear(newKey)
+
+		return err
+	}
+
+	clear(oldKey)
+
+	return nil
 }
 
 // Get retrieves a single item by its unique key (Issuer or Issuer:Account).

@@ -537,6 +537,8 @@ func (m *tuiModel) View() tea.View {
 		content = ""
 	case m.locked:
 		content = m.lockView()
+	case m.editing:
+		content = m.editView()
 	default:
 		footer := m.bottom()
 		height := m.listHeight(footer)

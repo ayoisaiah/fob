@@ -28,6 +28,7 @@ const (
 	testGitIssuer   = "Git"
 	testGitZLabel   = "Git:z"
 	testGitHubName  = "GitHub"
+	testGitHubWork  = "github:work"
 )
 
 func TestTUIModel_Behavior(t *testing.T) {
@@ -79,7 +80,7 @@ func TestTUIModel_Behavior(t *testing.T) {
 		_, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 
-	if len(m.rows) != 2 || m.rows[m.cursor].item.Label() != "github:work" {
+	if len(m.rows) != 2 || m.rows[m.cursor].item.Label() != testGitHubWork {
 		t.Fatal("wrong search result")
 	}
 	// Copy selected code with Enter (mock clipboard)
@@ -564,5 +565,172 @@ func TestHeaderTimerPlacement(t *testing.T) {
 				t.Fatalf("wrong timer visibility at %dx%d", width, height)
 			}
 		}
+	}
+}
+
+func TestTUIEditLabelLimits(t *testing.T) {
+	item := vault.Item{
+		Issuer: strings.Repeat("x", 33), Account: strings.Repeat("y", 65),
+		Secret: testTUISecret, Digits: 6, Period: 1234567, Algorithm: config.AlgoSHA1,
+	}
+	m := newTUIModel([]vault.Item{item})
+	m.startEdit()
+	m.submitEdit()
+
+	if !m.editing || !strings.Contains(m.edit.err, "issuer") {
+		t.Fatal("expected overlong issuer to block save")
+	}
+
+	m.edit.issuer.SetValue(testGitHubName)
+	m.submitEdit()
+
+	if !m.editing || !strings.Contains(m.edit.err, "account") {
+		t.Fatal("expected overlong account to block save")
+	}
+
+	m.edit.account.SetValue(testWorkAccount)
+	m.submitEdit()
+
+	if m.editing || m.accounts[0].Period != item.Period {
+		t.Fatal("expected corrected labels to save with unchanged period")
+	}
+}
+
+func TestTUIEditView(t *testing.T) {
+	items := []vault.Item{
+		{
+			Issuer:    "github",
+			Account:   testWorkAccount,
+			Secret:    testTUISecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+			Pinned:    true,
+		},
+		{
+			Issuer:    "aws",
+			Account:   "root",
+			Secret:    "JBSWY3DPEHPK3PXP",
+			Digits:    6,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+		},
+	}
+
+	m := newTUIModel(items)
+
+	// Press 'e' to open the full edit view for the selected pinned item ("github:work").
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
+	if !m.editing || m.edit == nil || m.edit.target != testGitHubWork {
+		t.Fatalf("expected edit view for github:work, got editing=%v edit=%+v", m.editing, m.edit)
+	}
+
+	view := ansi.Strip(m.View().Content)
+	for _, want := range []string{"Edit Account", "Issuer", "Account", "Secret", "Algorithm", "Digits", "Period (s)", "ctrl+r show"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("expected %q in edit view, got:\n%s", want, view)
+		}
+	}
+
+	// Secret should be masked by default, and ctrl+r should reveal it.
+	if strings.Contains(view, testTUISecret) {
+		t.Fatal("expected secret to be masked by default in edit view")
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+
+	revealed := ansi.Strip(m.View().Content)
+	if !strings.Contains(revealed, testTUISecret) || !strings.Contains(revealed, "ctrl+r hide") {
+		t.Fatalf("expected secret revealed after ctrl+r, got:\n%s", revealed)
+	}
+
+	// Pressing esc cancels without modifying accounts.
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.editing || m.edit != nil {
+		t.Fatal("expected esc to exit edit view")
+	}
+
+	// Re-open edit view and update every field.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
+	m.edit.issuer.SetValue("gitlab")
+	m.edit.account.SetValue("personal")
+	m.edit.secret.SetValue("GEZDGNBVGY3TQOJQ")
+
+	// Tab to Algorithm (issuer -> account -> secret -> algorithm) and cycle to SHA256.
+	for range 3 {
+		_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+
+	// Tab to Digits and cycle to 7, then 8.
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+
+	// Tab to Period and set to 60.
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	m.edit.period.SetValue("60")
+
+	// Focusing a sensitive OTP setting should display the warning.
+	warnView := ansi.Strip(m.View().Content)
+	if !strings.Contains(warnView, "changing these may break codes") {
+		t.Fatalf(
+			"expected OTP settings warning when sensitive field focused/modified, got:\n%s",
+			warnView,
+		)
+	}
+
+	// Try colliding with existing account "aws:root" first to verify error handling.
+	m.edit.issuer.SetValue("aws")
+	m.edit.account.SetValue("root")
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	// First enter asks for confirmation on sensitive OTP changes; second enter hits duplicate check.
+	if !m.editing || !m.edit.confirmSensitive {
+		t.Fatalf(
+			"expected confirmation prompt for modified OTP settings, got editing=%v confirm=%v",
+			m.editing,
+			m.edit.confirmSensitive,
+		)
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	if !m.editing || !strings.Contains(m.edit.err, "already exists") {
+		t.Fatalf(
+			"expected duplicate error in edit view, got editing=%v err=%q",
+			m.editing,
+			m.edit.err,
+		)
+	}
+
+	// Fix label and save (requires confirmation since OTP settings were modified).
+	m.edit.issuer.SetValue("gitlab")
+	m.edit.account.SetValue("personal")
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	if !m.editing || !m.edit.confirmSensitive {
+		t.Fatal("expected confirmation prompt before saving modified OTP settings")
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	if m.editing || m.edit != nil {
+		t.Fatal("expected edit view to close after confirmation")
+	}
+
+	if !m.pinned["gitlab:personal"] || m.pinned[testGitHubWork] {
+		t.Fatalf("expected pin to follow edited account, pinned=%v", m.pinned)
+	}
+
+	if !m.showTTL {
+		t.Fatal("expected showTTL to become true after changing period to 60s")
+	}
+
+	sel := m.rows[m.cursor].item
+	if sel == nil || sel.Label() != "gitlab:personal" || sel.Secret != "GEZDGNBVGY3TQOJQ" ||
+		sel.Algorithm != config.AlgoSHA256 || sel.Digits != 8 || sel.Period != 60 {
+		t.Fatalf("expected all edited fields to be saved, got %+v", sel)
 	}
 }

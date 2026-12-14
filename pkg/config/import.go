@@ -72,6 +72,10 @@ func ParseBackupWithFormat(data []byte, format BackupFormat) ([]NewOpts, int, er
 	for i := range entries {
 		normalizeImportedEntry(&entries[i])
 
+		if err := ValidateLabelLength(entries[i].Issuer, entries[i].Account); err != nil {
+			return nil, 0, fmt.Errorf("TOTP entry %d: %w", i+1, err)
+		}
+
 		if entries[i].Issuer == "" ||
 			strings.IndexFunc(entries[i].Label(), unicode.IsControl) >= 0 {
 			return nil, 0, fmt.Errorf("TOTP entry %d: invalid label", i+1)

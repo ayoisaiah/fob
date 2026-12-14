@@ -56,25 +56,9 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	var target vault.Item
-	if exact, ok := v.Get(query); ok {
-		target = exact
-	} else {
-		matches := v.Find(query)
-		if len(matches) == 0 {
-			return errServiceNotFound.Fmt(query)
-		}
-
-		if len(matches) > 1 {
-			labels := make([]string, len(matches))
-			for i := range matches {
-				labels[i] = matches[i].Label()
-			}
-
-			return errAmbiguousMatch.Fmt(query, strings.Join(labels, ", "))
-		}
-
-		target = matches[0]
+	target, err := resolveTargetItem(v, query)
+	if err != nil {
+		return err
 	}
 
 	if !cmd.Bool("force") {
@@ -112,4 +96,26 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 	report.PrintRemoved(cmd.Writer, target.Label())
 
 	return nil
+}
+
+func resolveTargetItem(v *vault.Vault, query string) (vault.Item, error) {
+	if exact, ok := v.Get(query); ok {
+		return exact, nil
+	}
+
+	matches := v.Find(query)
+	if len(matches) == 0 {
+		return vault.Item{}, errServiceNotFound.Fmt(query)
+	}
+
+	if len(matches) > 1 {
+		labels := make([]string, len(matches))
+		for i := range matches {
+			labels[i] = matches[i].Label()
+		}
+
+		return vault.Item{}, errAmbiguousMatch.Fmt(query, strings.Join(labels, ", "))
+	}
+
+	return matches[0], nil
 }

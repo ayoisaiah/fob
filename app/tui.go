@@ -19,6 +19,8 @@ import (
 
 const (
 	keyCtrlC           = "ctrl+c"
+	keyEsc             = "esc"
+	keyEnter           = "enter"
 	defaultTermWidth   = 80
 	defaultTermHeight  = 24
 	searchInputPadding = 24
@@ -30,14 +32,15 @@ type (
 )
 
 type tuiModel struct {
-	help           help.Model
+	toastUntil     time.Time
 	now            time.Time
 	lastActivity   time.Time
-	toastUntil     time.Time
+	pinned         map[string]bool
 	readClip       func() string
 	nowFunc        func() time.Time
-	pinned         map[string]bool
+	edit           *editState
 	unlocked       *vault.Vault
+	help           help.Model
 	vaultName      string
 	toast          string
 	unlockError    string
@@ -55,24 +58,31 @@ type tuiModel struct {
 	sharedPeriod   int
 	locked         bool
 	searching      bool
+	editing        bool
 	showTTL        bool
 	icons          bool
+}
+
+func newPanelInput(placeholder string) textinput.Model {
+	in := textinput.New()
+	in.Prompt = ""
+	in.SetWidth(defaultTermWidth - searchInputPadding)
+	in.Placeholder = placeholder
+	styles := in.Styles()
+	styles.Cursor.Blink = false
+	styles.Focused.Placeholder = dim.Background(panel)
+	styles.Blurred.Placeholder = dim.Background(panel)
+	styles.Focused.Text = body.Background(panel)
+	styles.Blurred.Text = body.Background(panel)
+	in.SetStyles(styles)
+
+	return in
 }
 
 func newTUIModel(items []vault.Item) *tuiModel { return newTUIAt(items, time.Now) }
 
 func newTUIAt(items []vault.Item, now func() time.Time) *tuiModel {
-	q := textinput.New()
-	q.Prompt = ""
-	q.SetWidth(defaultTermWidth - searchInputPadding)
-	q.Placeholder = "search issuer or account"
-	qStyles := q.Styles()
-	qStyles.Cursor.Blink = false
-	qStyles.Focused.Placeholder = dim.Background(panel)
-	qStyles.Blurred.Placeholder = dim.Background(panel)
-	qStyles.Focused.Text = body.Background(panel)
-	qStyles.Blurred.Text = body.Background(panel)
-	q.SetStyles(qStyles)
+	q := newPanelInput("search issuer or account")
 	m := &tuiModel{
 		vaultName: config.DefaultVault, accounts: items, icons: true, query: q,
 		width: defaultTermWidth, height: defaultTermHeight, now: now(), nowFunc: now,
@@ -90,34 +100,42 @@ func newTUIAt(items []vault.Item, now func() time.Time) *tuiModel {
 	m.lastActivity = m.now
 	m.autoLock = config.DefaultAutoLock
 	m.clipboardClear = config.DefaultClipboardClear
+
+	for i := range items {
+		if items[i].Pinned {
+			m.pinned[items[i].Label()] = true
+		}
+	}
+
+	m.recomputePeriods()
+	m.rebuild("")
+
+	return m
+}
+
+func (m *tuiModel) recomputePeriods() {
 	// Keep the countdown and column widths stable while filtering.
-	m.sharedPeriod = 30
-	if len(items) > 0 {
-		m.sharedPeriod = items[0].Period
+	m.sharedPeriod = defaultTOTPPeriod
+	m.showTTL = false
+
+	if len(m.accounts) > 0 {
+		m.sharedPeriod = m.accounts[0].Period
 	}
 
 	hasStandard := false
 
-	for i := range items {
-		it := &items[i]
-		hasStandard = hasStandard || it.Period == 30
-
+	for i := range m.accounts {
+		it := &m.accounts[i]
+		hasStandard = hasStandard || it.Period == defaultTOTPPeriod
 		m.showTTL = m.showTTL || it.Period != m.sharedPeriod
-		if it.Pinned {
-			m.pinned[it.Label()] = true
-		}
 	}
 
 	if m.showTTL {
 		m.sharedPeriod = 0
 		if hasStandard {
-			m.sharedPeriod = 30
+			m.sharedPeriod = defaultTOTPPeriod
 		}
 	}
-
-	m.rebuild("")
-
-	return m
 }
 
 func tuiAction(_ context.Context, _ *cli.Command) error {
@@ -292,6 +310,11 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 
+		if m.editing {
+			cmd := m.editPaste(msg)
+			return m, cmd
+		}
+
 		if m.searching {
 			cmd := m.input(msg)
 			return m, cmd
@@ -310,14 +333,16 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case msg.String() == keyCtrlC:
 		return tea.Quit
+	case m.editing:
+		return m.editKey(msg)
 	case msg.String() == "up":
 		m.move(-1)
 	case msg.String() == "down":
 		m.move(1)
-	case msg.String() == "enter":
+	case msg.String() == keyEnter:
 		return m.copySelected(false)
 	case m.searching:
-		if msg.String() == "esc" {
+		if msg.String() == keyEsc {
 			if m.query.Value() != "" {
 				m.query.Reset()
 				m.rebuild("")
@@ -351,7 +376,9 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 		m.togglePin()
 	case key.Matches(msg, keys.help):
 		m.help.ShowAll = !m.help.ShowAll
-	case key.Matches(msg, keys.add, keys.edit):
+	case key.Matches(msg, keys.edit):
+		return m.startEdit()
+	case key.Matches(msg, keys.add):
 		m.notify("coming soon")
 	}
 

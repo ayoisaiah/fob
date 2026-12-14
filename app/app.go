@@ -58,7 +58,9 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 			&exportCmd,
 			&listCmd,
 			&vaultsCmd,
+			&mvCmd,
 			&rmCmd,
+			&passwdCmd,
 		},
 		Action: defaultAction,
 		Flags: []cli.Flag{

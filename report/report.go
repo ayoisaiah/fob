@@ -83,6 +83,18 @@ func PrintRemoved(w io.Writer, label string) {
 	fmt.Fprintf(reportWriter(w), "%s %s\n", check, label)
 }
 
+// PrintRenamed displays a rename confirmation.
+func PrintRenamed(w io.Writer, oldLabel, newLabel string) {
+	check := styleSuccess.Render("✓ Renamed")
+	fmt.Fprintf(reportWriter(w), "%s %s → %s\n", check, oldLabel, newLabel)
+}
+
+// PrintPasswordChanged displays a vault password change confirmation.
+func PrintPasswordChanged(w io.Writer, vaultName string) {
+	check := styleSuccess.Render("✓ Updated")
+	fmt.Fprintf(reportWriter(w), "%s password for vault %s\n", check, vaultName)
+}
+
 // PrintMatches renders a table of matching items with their codes and remaining time.
 func PrintMatches(w io.Writer, matches []MatchOutput) {
 	nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("252"))

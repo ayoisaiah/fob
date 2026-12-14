@@ -73,12 +73,31 @@ func GetMasterPassword(creating bool) (string, error) {
 		return envPass, nil
 	}
 
-	var password string
-
 	title := "🔒 Enter vault password"
 	if creating {
 		title = "🔒 Create vault password"
 	}
+
+	return promptPassword(title, "🔒 Confirm vault password", "FOB_PASS", creating)
+}
+
+// GetNewMasterPassword retrieves a new vault password from FOB_NEW_PASS or an
+// interactive confirmation prompt.
+func GetNewMasterPassword() (string, error) {
+	if envPass := os.Getenv("FOB_NEW_PASS"); envPass != "" {
+		return envPass, nil
+	}
+
+	return promptPassword(
+		"🔒 Enter new vault password",
+		"🔒 Confirm new vault password",
+		"FOB_NEW_PASS",
+		true,
+	)
+}
+
+func promptPassword(title, confirmTitle, envVar string, confirm bool) (string, error) {
+	var password string
 
 	fields := []huh.Field{
 		huh.NewInput().
@@ -95,12 +114,12 @@ func GetMasterPassword(creating bool) (string, error) {
 			}),
 	}
 
-	var confirm string
-	if creating {
+	var confirmPass string
+	if confirm {
 		fields = append(fields, huh.NewInput().
-			Title("🔒 Confirm vault password").
+			Title(confirmTitle).
 			Prompt("Confirm: ").
-			Value(&confirm).
+			Value(&confirmPass).
 			EchoMode(huh.EchoModePassword).
 			Validate(func(str string) error {
 				if str != password {
@@ -114,10 +133,10 @@ func GetMasterPassword(creating bool) (string, error) {
 
 	form := huh.NewForm(huh.NewGroup(fields...))
 	if err := form.Run(); err != nil {
-		var pathErr *os.PathError
-		if errors.As(err, &pathErr) && pathErr.Path == "/dev/tty" {
-			return "", errors.New(
-				"cannot prompt for a vault password without a controlling terminal. Run interactively or set FOB_PASS",
+		if pathErr, ok := errors.AsType[*os.PathError](err); ok && pathErr.Path == "/dev/tty" {
+			return "", fmt.Errorf(
+				"cannot prompt for a vault password without a controlling terminal. Run interactively or set %s",
+				envVar,
 			)
 		}
 

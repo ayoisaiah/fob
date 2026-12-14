@@ -6,11 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+	"unicode/utf8"
 
 	"github.com/adrg/xdg"
 )
 
 const (
+	maxIssuerLength       = 32
+	maxAccountLength      = 64
 	privateDirMode        = 0o700
 	AppName               = "fob"
 	DefaultAutoLock       = 5 * time.Minute
@@ -43,6 +46,19 @@ type NewOpts struct {
 	Pinned                bool
 	Force                 bool
 	ImportedFromClipboard bool
+}
+
+// ValidateLabelLength counts Unicode characters, not UTF-8 bytes.
+func ValidateLabelLength(issuer, account string) error {
+	if utf8.RuneCountInString(issuer) > maxIssuerLength {
+		return fmt.Errorf("issuer cannot exceed %d characters", maxIssuerLength)
+	}
+
+	if utf8.RuneCountInString(account) > maxAccountLength {
+		return fmt.Errorf("account cannot exceed %d characters", maxAccountLength)
+	}
+
+	return nil
 }
 
 // NeedsInteraction returns true if the minimum required data is missing,

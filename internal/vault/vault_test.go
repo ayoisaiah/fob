@@ -21,6 +21,7 @@ const (
 	testSecret2 = "GEZDGNBVGY3TQOJQ"
 	testSecret3 = "MZXW6YTB"
 	oldIssuer   = "old"
+	testGitLab  = "gitlab"
 )
 
 func TestVault_RoundTripAndSecurity(t *testing.T) {
@@ -266,7 +267,7 @@ func TestVault_Operations(t *testing.T) {
 
 	// Duplicate secret under different label
 	err = v.Add(&config.NewOpts{
-		Issuer:  "gitlab",
+		Issuer:  testGitLab,
 		Account: testAccount,
 		Secret:  "jbswy3dpehpk3pxp",
 		Digits:  6,
@@ -361,6 +362,47 @@ func TestRejectUnsupportedKDF(t *testing.T) {
 	}
 }
 
+func TestLabelLimits(t *testing.T) {
+	t.Parallel()
+
+	issuer, account := strings.Repeat("界", 32), strings.Repeat("é", 64)
+	entry := config.NewOpts{
+		Issuer:  issuer,
+		Account: account,
+		Secret:  testSecret,
+		Period:  30,
+		Digits:  6,
+	}
+
+	v := Vault{Items: make(map[string]Item)}
+	if err := v.StageImport([]config.NewOpts{entry}); err != nil {
+		t.Fatalf("at limits: %v", err)
+	}
+
+	for _, tc := range []struct{ field, issuer, account string }{
+		{"issuer", issuer + "x", account},
+		{"account", issuer, account + "x"},
+	} {
+		invalid := entry
+		invalid.Issuer, invalid.Account = tc.issuer, tc.account
+
+		invalid.Force = true
+		if err := v.Add(&invalid); err == nil || !strings.Contains(err.Error(), tc.field) {
+			t.Fatalf("add with long %s: %v", tc.field, err)
+		}
+
+		if err := v.StageImport([]config.NewOpts{invalid}); err == nil ||
+			!strings.Contains(err.Error(), tc.field) {
+			t.Fatalf("import with long %s: %v", tc.field, err)
+		}
+
+		if _, err := v.Rename(entry.Label(), tc.issuer, tc.account); err == nil ||
+			!strings.Contains(err.Error(), tc.field) {
+			t.Fatalf("rename with long %s: %v", tc.field, err)
+		}
+	}
+}
+
 func TestStageImportAtomic(t *testing.T) {
 	t.Parallel()
 
@@ -423,5 +465,286 @@ func TestStageImportSkipDuplicates(t *testing.T) {
 	item, ok := v.Items["fresh"]
 	if !ok || !item.Pinned || !item.CreatedAt.Equal(created) {
 		t.Fatalf("expected pinned and createdAt preserved, got %+v", item)
+	}
+}
+
+func TestVault_Rename(t *testing.T) {
+	t.Parallel()
+
+	vaultPath := filepath.Join(t.TempDir(), "vault.enc")
+
+	v, err := Load(vaultPath, "secret-pass")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := v.Add(&config.NewOpts{
+		Issuer:    testIssuer,
+		Account:   testAccount,
+		Secret:    testSecret,
+		Digits:    8,
+		Period:    60,
+		Algorithm: config.AlgoSHA256,
+		Pinned:    true,
+		CreatedAt: created,
+	}); err != nil {
+		t.Fatalf("Add primary: %v", err)
+	}
+
+	if err := v.Add(&config.NewOpts{
+		Issuer:    "other",
+		Account:   "user",
+		Secret:    testSecret2,
+		Digits:    6,
+		Period:    30,
+		Algorithm: config.AlgoSHA1,
+	}); err != nil {
+		t.Fatalf("Add secondary: %v", err)
+	}
+
+	// Rename issuer and account
+	renamed, err := v.Rename("github:work", testGitLab, "personal")
+	if err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+
+	if renamed.Label() != "gitlab:personal" || renamed.Secret != testSecret ||
+		renamed.Digits != 8 || renamed.Period != 60 ||
+		renamed.Algorithm != config.AlgoSHA256 || !renamed.Pinned ||
+		!renamed.CreatedAt.Equal(created) {
+		t.Fatalf("renamed item did not preserve fields: %+v", renamed)
+	}
+
+	if _, ok := v.Get("github:work"); ok {
+		t.Fatal("old key still present after rename")
+	}
+
+	// Rename to issuer-only
+	renamed, err = v.Rename("gitlab:personal", testGitLab, "")
+	if err != nil {
+		t.Fatalf("Rename to issuer-only: %v", err)
+	}
+
+	if renamed.Label() != testGitLab {
+		t.Fatalf("expected label 'gitlab', got %q", renamed.Label())
+	}
+
+	// No-op rename to same label
+	same, err := v.Rename(testGitLab, testGitLab, "")
+	if err != nil || same.Label() != testGitLab {
+		t.Fatalf("same-label rename failed: %v %+v", err, same)
+	}
+
+	// Reject duplicate target
+	if _, err := v.Rename(testGitLab, "other", "user"); err == nil {
+		t.Fatal("expected error renaming onto existing account")
+	}
+
+	// Reject empty issuer
+	if _, err := v.Rename(testGitLab, "   ", "user"); err == nil {
+		t.Fatal("expected error for empty issuer")
+	}
+
+	// Reject missing item
+	if _, err := v.Rename("missing", "new", ""); !errors.Is(err, ErrItemNotFound) {
+		t.Fatalf("expected ErrItemNotFound, got %v", err)
+	}
+
+	// Verify persistence on reload
+	reloaded, err := OpenExisting(vaultPath, "secret-pass")
+	if err != nil {
+		t.Fatalf("OpenExisting: %v", err)
+	}
+
+	if _, ok := reloaded.Get(testGitLab); !ok {
+		t.Fatal("renamed item not persisted on disk")
+	}
+}
+
+func TestVault_UpdateItem(t *testing.T) {
+	t.Parallel()
+
+	vaultPath := filepath.Join(t.TempDir(), "vault.enc")
+
+	v, err := Load(vaultPath, "secret-pass")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	created := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	if err := v.Add(&config.NewOpts{
+		Issuer:    testIssuer,
+		Account:   testAccount,
+		Secret:    testSecret,
+		Digits:    6,
+		Period:    30,
+		Algorithm: config.AlgoSHA1,
+		Pinned:    true,
+		CreatedAt: created,
+	}); err != nil {
+		t.Fatalf("Add primary: %v", err)
+	}
+
+	if err := v.Add(&config.NewOpts{
+		Issuer:    "other",
+		Account:   "user",
+		Secret:    testSecret2,
+		Digits:    6,
+		Period:    30,
+		Algorithm: config.AlgoSHA1,
+	}); err != nil {
+		t.Fatalf("Add secondary: %v", err)
+	}
+
+	updated, err := v.UpdateItem("github:work", &Item{
+		Issuer:    testGitLab,
+		Account:   testAccount,
+		Secret:    "mzxw 6ytb",
+		Digits:    8,
+		Period:    60,
+		Algorithm: config.AlgoSHA512,
+		Pinned:    true,
+	})
+	if err != nil {
+		t.Fatalf("UpdateItem: %v", err)
+	}
+
+	if updated.Label() != "gitlab:work" || updated.Secret != testSecret3 ||
+		updated.Digits != 8 || updated.Period != 60 ||
+		updated.Algorithm != config.AlgoSHA512 || !updated.CreatedAt.Equal(created) {
+		t.Fatalf("unexpected updated item: %+v", updated)
+	}
+
+	// Duplicate secret from another item must be rejected.
+	if _, err := v.UpdateItem("gitlab:work", &Item{
+		Issuer:    testGitLab,
+		Account:   testAccount,
+		Secret:    testSecret2,
+		Digits:    6,
+		Period:    30,
+		Algorithm: config.AlgoSHA1,
+	}); err == nil {
+		t.Fatal("expected error when updating secret to match another account")
+	}
+
+	// Invalid digits must be rejected.
+	if _, err := v.UpdateItem("gitlab:work", &Item{
+		Issuer:    testGitLab,
+		Account:   testAccount,
+		Secret:    testSecret3,
+		Digits:    9,
+		Period:    30,
+		Algorithm: config.AlgoSHA1,
+	}); err == nil {
+		t.Fatal("expected error for invalid digits")
+	}
+}
+
+func TestVault_ChangePassword(t *testing.T) {
+	t.Parallel()
+
+	vaultPath := filepath.Join(t.TempDir(), "vault.enc")
+
+	v, err := Load(vaultPath, "old-password")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	if err := v.Add(&config.NewOpts{
+		Issuer:    testIssuer,
+		Account:   testAccount,
+		Secret:    testSecret,
+		Digits:    6,
+		Period:    30,
+		Algorithm: config.AlgoSHA1,
+		Pinned:    true,
+	}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+
+	beforeRaw, err := os.ReadFile(vaultPath)
+	if err != nil {
+		t.Fatalf("ReadFile before: %v", err)
+	}
+
+	if err := v.ChangePassword(""); err == nil {
+		t.Fatal("expected error for empty password")
+	}
+
+	if err := v.ChangePassword("new-password"); err != nil {
+		t.Fatalf("ChangePassword: %v", err)
+	}
+
+	afterRaw, err := os.ReadFile(vaultPath)
+	if err != nil {
+		t.Fatalf("ReadFile after: %v", err)
+	}
+
+	if bytes.Equal(
+		beforeRaw[:headerBaseSize+defaultSaltLen],
+		afterRaw[:headerBaseSize+defaultSaltLen],
+	) {
+		t.Fatal("expected a new random salt after password change")
+	}
+
+	if _, err := OpenExisting(vaultPath, "old-password"); !errors.Is(err, ErrUnlockFailed) {
+		t.Fatalf("expected ErrUnlockFailed with old password, got %v", err)
+	}
+
+	reopened, err := OpenExisting(vaultPath, "new-password")
+	if err != nil {
+		t.Fatalf("OpenExisting with new password: %v", err)
+	}
+
+	item, ok := reopened.Get("github:work")
+	if !ok || item.Secret != testSecret || !item.Pinned {
+		t.Fatalf("account data lost after password change: ok=%v item=%+v", ok, item)
+	}
+
+	// Verify rollback if vault changed on disk concurrently
+	other, err := OpenExisting(vaultPath, "new-password")
+	if err != nil {
+		t.Fatalf("OpenExisting concurrent: %v", err)
+	}
+
+	if err := other.Remove("github:work"); err != nil {
+		t.Fatalf("concurrent Remove: %v", err)
+	}
+
+	if err := reopened.ChangePassword("third-password"); !errors.Is(err, ErrVaultChanged) {
+		t.Fatalf("expected ErrVaultChanged, got %v", err)
+	}
+
+	// Reject password changes on a locked vault without wiping accounts on disk.
+	locked, err := OpenExisting(vaultPath, "new-password")
+	if err != nil {
+		t.Fatalf("OpenExisting for lock test: %v", err)
+	}
+
+	if err := locked.Add(&config.NewOpts{
+		Issuer:    testIssuer,
+		Account:   testAccount,
+		Secret:    testSecret,
+		Digits:    6,
+		Period:    30,
+		Algorithm: config.AlgoSHA1,
+	}); err != nil {
+		t.Fatalf("Add before Lock: %v", err)
+	}
+
+	locked.Lock()
+
+	if err := locked.ChangePassword("fourth-password"); err == nil {
+		t.Fatal("expected error calling ChangePassword on locked vault")
+	}
+
+	stillIntact, err := OpenExisting(vaultPath, "new-password")
+	if err != nil {
+		t.Fatalf("OpenExisting after locked ChangePassword: %v", err)
+	}
+
+	if _, ok := stillIntact.Get("github:work"); !ok {
+		t.Fatal("locked ChangePassword erased vault accounts on disk")
 	}
 }

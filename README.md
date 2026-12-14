@@ -28,6 +28,8 @@ If the clipboard is empty or unavailable, `fob` falls back to masked prompts. Yo
 fob new github:work < secret.txt
 ```
 
+In `issuer:account`, the issuer can contain up to 32 characters and the optional account up to 64. These limits also apply to imports, renames, and edits.
+
 Flags: `--digits` (`6`–`8`), `--period` (seconds, default `30`), `--algo` (`SHA1`, `SHA256`, `SHA512`), `--force`.
 
 ### Generate codes

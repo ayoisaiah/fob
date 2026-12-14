@@ -68,9 +68,9 @@ func passwordWidth(width int) int {
 
 func (m *tuiModel) lockedKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
-	case keyCtrlC, "esc":
+	case keyCtrlC, keyEsc:
 		return tea.Quit
-	case "enter":
+	case keyEnter:
 		if m.password.Value() == "" {
 			return nil
 		}

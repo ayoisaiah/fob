@@ -21,20 +21,17 @@ func WithInteractiveConfig() Option {
 }
 
 func newInteractiveForm(c *Config) error {
-	const maxIssuerLength, maxAccountLength = 64, 128
-
 	var basicFields []huh.Field
 
 	if c.New.Issuer == "" {
 		basicFields = append(basicFields, huh.NewInput().
 			Title("Issuer (e.g: google)").
-			CharLimit(maxIssuerLength).
 			Validate(func(s string) error {
 				if s == "" {
 					return errInputRequired.Fmt("Issuer")
 				}
 
-				return nil
+				return ValidateLabelLength(s, "")
 			}).
 			Value(&c.New.Issuer),
 		)
@@ -43,7 +40,7 @@ func newInteractiveForm(c *Config) error {
 	if c.New.Account == "" {
 		basicFields = append(basicFields, huh.NewInput().
 			Title("Account (e.g: john@example.com)").
-			CharLimit(maxAccountLength).
+			Validate(func(s string) error { return ValidateLabelLength("", s) }).
 			Value(&c.New.Account),
 		)
 	}
