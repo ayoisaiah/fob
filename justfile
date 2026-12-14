@@ -3,8 +3,8 @@ set dotenv-load
 APP := "fob"
 REPO_OWNER := env_var_or_default("REPO_OWNER", "ayoisaiah")
 REPO_BINARY_NAME := env_var_or_default("REPO_BINARY_NAME", "fob")
-toolprefix := "go tool -modfile=" + justfile_directory() + "/tools.mod"
-toolsmod := "-modfile=" + justfile_directory() + "/tools.mod"
+toolsmod := "-modfile=" + replace(justfile_directory(), "\\", "/") + "/tools.mod"
+toolprefix := "go tool " + toolsmod
 version := `git describe --tags --always --dirty 2>/dev/null || echo "dev"`
 
 # Run all tests
