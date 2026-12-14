@@ -2,13 +2,14 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/nicksnyder/go-i18n/v2/i18n"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
@@ -27,10 +28,16 @@ func (m *tuiModel) lockStatus() string {
 
 	left := max(0, m.autoLock-idle)
 	if left >= time.Minute {
-		return fmt.Sprintf("🔓 locks in %dm", (left+time.Minute-1)/time.Minute)
+		return localize.TWithOpts(&i18n.LocalizeConfig{
+			MessageID:    "tui.lock.status_min",
+			TemplateData: map[string]any{"Minutes": int((left + time.Minute - 1) / time.Minute)},
+		})
 	}
 
-	return fmt.Sprintf("🔓 locks in %ds", max(1, (left+time.Second-1)/time.Second))
+	return localize.TWithOpts(&i18n.LocalizeConfig{
+		MessageID:    "tui.lock.status_sec",
+		TemplateData: map[string]any{"Seconds": int(max(1, (left+time.Second-1)/time.Second))},
+	})
 }
 
 func (m *tuiModel) lock() {
@@ -41,7 +48,7 @@ func (m *tuiModel) lock() {
 	clear(m.accounts)
 
 	password := textinput.New()
-	password.Prompt = "Password  "
+	password.Prompt = localize.T("tui.lock.password_prompt")
 	password.EchoMode = textinput.EchoPassword
 	password.EchoCharacter = '•'
 	styles := password.Styles()
@@ -79,9 +86,9 @@ func (m *tuiModel) lockedKey(k tea.KeyPressMsg) tea.Cmd {
 		m.password.Reset()
 
 		if err != nil {
-			m.unlockError = "Unable to open vault"
+			m.unlockError = localize.T("tui.lock.open_error")
 			if errors.Is(err, vault.ErrUnlockFailed) {
-				m.unlockError = "Incorrect password or damaged vault"
+				m.unlockError = localize.T("tui.lock.auth_error")
 			}
 
 			return nil
@@ -113,9 +120,12 @@ func (m *tuiModel) lockedKey(k tea.KeyPressMsg) tea.Cmd {
 
 func (m *tuiModel) lockView() string {
 	prompt := primary.Render(
-		"🔒 Vault "+m.vaultName,
+		localize.TWithOpts(&i18n.LocalizeConfig{
+			MessageID:    "tui.lock.title",
+			TemplateData: map[string]string{"Vault": m.vaultName},
+		}),
 	) + "\n\n" + m.password.View() + "\n\n" + dim.Render(
-		"⏎ unlock · esc quit",
+		localize.T("tui.lock.hint"),
 	)
 	if m.unlockError != "" {
 		prompt += "\n" + body.Foreground(red).Render(m.unlockError)

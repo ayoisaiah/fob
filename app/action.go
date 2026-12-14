@@ -10,6 +10,7 @@ import (
 	"golang.design/x/clipboard"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/report"
@@ -31,13 +32,13 @@ var (
 	flagCopy = &cli.BoolFlag{
 		Name:    "copy",
 		Aliases: []string{"c"},
-		Usage:   "Copy the generated code to the clipboard",
+		Usage:   localize.T("flag.copy.usage"),
 	}
 
 	flagRaw = &cli.BoolFlag{
 		Name:    "raw",
 		Aliases: []string{"r"},
-		Usage:   "Print only the raw code for scripting",
+		Usage:   localize.T("flag.raw.usage"),
 	}
 )
 

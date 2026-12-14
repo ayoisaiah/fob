@@ -1,0 +1,160 @@
+[app]
+  usage = """
+  fob 是一款安全的終端機 TOTP 驗證器，用於產生 2FA 驗證碼。
+  它會在本機加密密鑰，並提供適合腳本使用的 CLI 與互動式 TUI。"""
+
+[help]
+  [help.usage]
+    heading = "用法"
+    text = """
+fob [OPTIONS] [QUERY]
+  fob <COMMAND> [OPTIONS]"""
+
+  [help.commands]
+    heading = "指令"
+
+  [help.options]
+    heading = "選項"
+
+  [help.env]
+    heading = "環境變數"
+    pass = "用於非互動式解鎖的保險庫主密碼。"
+    new_pass = "以非互動方式執行 passwd 時的新保險庫主密碼。"
+    backup_pass = "用於加密 Aegis 匯入或匯出的備份密碼。"
+
+  [help.color]
+    text = "設定為任何值以停用彩色輸出。"
+
+  [help.learn_more]
+    heading = "了解更多"
+    text = """
+執行 'fob <command> --help' 查看指令的詳細說明。
+  文件位於 https://github.com/ayoisaiah/fob"""
+
+[new]
+  usage = """
+  從剪貼簿的 QR/URI、標準輸入或互動式提示新增 TOTP 驗證器至保險庫。"""
+
+[cmd]
+  [cmd.import]
+    usage = "從備份匯入 TOTP 帳號 (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+
+  [cmd.export]
+    usage = "將 TOTP 帳號匯出為備份格式"
+
+  [cmd.ls]
+    usage = "列出已儲存的驗證器而不顯示驗證碼"
+
+  [cmd.vaults]
+    usage = "列出本機保險庫名稱而不解鎖"
+
+  [cmd.mv]
+    usage = "重新命名驗證器而無需重新綁定"
+
+  [cmd.rm]
+    usage = "從保險庫移除驗證器"
+
+  [cmd.passwd]
+    usage = "變更保險庫的主密碼"
+
+[flag]
+  [flag.vault]
+    usage = "依名稱選擇保險庫"
+
+  [flag.copy]
+    usage = "將產生的驗證碼複製到剪貼簿"
+
+  [flag.raw]
+    usage = "僅輸出純驗證碼以供腳本使用"
+
+[tui]
+  [tui.help]
+    move = "移動"
+    search = "搜尋"
+    copy = "複製"
+    next = "複製下一個"
+    pin = "釘選"
+    pin_unpin = "釘選/取消釘選"
+    add = "新增"
+    edit = "編輯"
+    lock = "鎖定"
+    help = "說明"
+    quit = "離開"
+    clear_leave = "清除 / 離開"
+
+  [tui.toast]
+    copied = "✓ 已複製 {{.Issuer}}"
+    copied_clear = "✓ 已複製 {{.Issuer}} · 剪貼簿將於 {{.Delay}} 後清除"
+    generate_error = "無法產生驗證碼"
+    clipboard_unavailable = "無法使用剪貼簿"
+    pin_error = "無法儲存釘選狀態"
+    clipboard_clear_error = "無法清除剪貼簿"
+    coming_soon = "即將推出"
+
+  [tui.status]
+    seconds_left = "剩餘 {{.Seconds}} 秒"
+    no_match = "沒有符合 {{.Query}} 的帳號。按 esc 清除搜尋，按 a 新增。"
+    no_authenticators = "保險庫中尚無驗證器。請執行 '{{.Cmd}}' 新增。"
+
+  [tui.edit]
+    title = "編輯帳號"
+    issuer_placeholder = "必填"
+    account_placeholder = "選填"
+    secret_placeholder = "Base32 密鑰"
+    issuer_empty = "發行者不可為空"
+    period_invalid = "週期必須為正整數"
+    duplicate_label = "驗證器 '{{.Label}}' 已存在"
+    duplicate_secret = "已有使用此密鑰的驗證器：{{.Label}}"
+    show = "顯示"
+    hide = "隱藏"
+    otp_settings = "OTP 設定"
+    otp_warning = "⚠ OTP 設定 · 修改這些項目可能會導致驗證碼失效"
+    issuer = "發行者"
+    account = "帳號"
+    secret = "密鑰"
+    algorithm = "演算法"
+    digits = "位數"
+    period = "週期 (秒)"
+    select = "選擇"
+    save = "儲存"
+    cancel = "取消"
+    confirm_sensitive = "⚠ 已修改 OTP 設定 — 再按一次 ⏎ 確認"
+
+  [tui.header]
+    accounts = "{{.Total}} 個帳號 · {{.Pinned}} 個已釘選"
+    vault = "保險庫 "
+    timer_30s = "30 秒帳號  "
+
+  [tui.columns]
+    issuer = "發行者"
+    account = "帳號"
+    code = "驗證碼"
+    next = "下一個"
+    ttl = "剩餘"
+
+  [tui.group]
+    pinned = "已釘選"
+    matches = "符合項目"
+    all = "全部"
+
+  [tui.search]
+    placeholder = "搜尋發行者或帳號"
+
+  [tui.detail]
+    next = "下一個 {{.Code}}"
+    type = "類型"
+    period = "週期"
+    digits = "位數"
+    algorithm = "演算法"
+    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
+    pin = "釘選"
+    unpin = "取消釘選"
+
+  [tui.lock]
+    status_min = "🔓 {{.Minutes}} 分鐘後鎖定"
+    status_sec = "🔓 {{.Seconds}} 秒後鎖定"
+    password_prompt = "密碼  "
+    title = "🔒 保險庫 {{.Vault}}"
+    hint = "⏎ 解鎖 · esc 離開"
+    open_error = "無法開啟保險庫"
+    auth_error = "密碼錯誤或保險庫已損毀"

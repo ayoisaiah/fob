@@ -10,6 +10,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/report"
 )
@@ -19,7 +20,7 @@ var errRemoveUsage = errors.New("specify an authenticator to remove (e.g. 'fob r
 var rmCmd = cli.Command{
 	Name:      "rm",
 	Aliases:   []string{"remove", "delete"},
-	Usage:     "Remove an authenticator from the vault",
+	Usage:     localize.T("cmd.rm.usage"),
 	ArgsUsage: "<issuer>[:<account>]",
 	Flags: []cli.Flag{
 		&cli.BoolFlag{

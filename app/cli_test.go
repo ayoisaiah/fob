@@ -2,13 +2,37 @@ package app_test
 
 import (
 	"bytes"
+	"errors"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/ayoisaiah/fob/app"
 )
+
+func TestMain(m *testing.M) {
+	// Commands and key bindings capture translations during package initialization.
+	if os.Getenv("LC_ALL") == "en_US.UTF-8" {
+		os.Exit(m.Run())
+	}
+
+	cmd := exec.Command(os.Args[0], os.Args[1:]...)
+
+	cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
+
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			os.Exit(exit.ExitCode())
+		}
+
+		log.Fatal(err)
+	}
+}
 
 func TestCLI_EndToEnd(t *testing.T) {
 	if testing.Short() {
@@ -239,9 +263,20 @@ func TestCLI_EndToEnd(t *testing.T) {
 	}
 
 	// 10. Export refuses non-interactive plaintext without --yes
-	_, errOut, err = runFob("", "export", "--format", "fob")
+	_, errOut, err = runFob("", "export")
 	if err == nil || !strings.Contains(errOut, "--yes") {
 		t.Fatalf("expected non-interactive export refusal, got err=%v stderr=%q", err, errOut)
+	}
+
+	defaultExport, errOut, err := runFob("", "export", "--yes")
+	if err != nil || !strings.Contains(defaultExport, `"version": 1`) ||
+		!strings.Contains(defaultExport, `"items"`) {
+		t.Fatalf(
+			"default export format mismatch: err=%v out=%q errOut=%q",
+			err,
+			defaultExport,
+			errOut,
+		)
 	}
 
 	vaultDir := filepath.Join(dataHome, "fob")
@@ -496,5 +531,31 @@ func TestCLI_EndToEnd(t *testing.T) {
 	out, errOut, err = runFobWithEnv("rotated-master-password", "", "ls")
 	if err != nil || out != "Example:work\ngitlab:oss\n" {
 		t.Fatalf("ls with new password failed: %v out=%q err=%q", err, out, errOut)
+	}
+}
+
+func TestCLIHelp(t *testing.T) {
+	t.Parallel()
+
+	var outBuf, errBuf bytes.Buffer
+
+	cliApp := app.CreateCLIApp(strings.NewReader(""), &outBuf, &errBuf)
+	if err := cliApp.Run(t.Context(), []string{"fob", "--help"}); err != nil {
+		t.Fatalf("help failed: %v", err)
+	}
+
+	out := outBuf.String()
+	for _, want := range []string{
+		"USAGE",
+		"COMMANDS",
+		"OPTIONS",
+		"ENVIRONMENT VARIABLES",
+		"FOB_PASS",
+		"FOB_BACKUP_PASS",
+		"LEARN MORE",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help output missing %q:\n%s", want, out)
+		}
 	}
 }

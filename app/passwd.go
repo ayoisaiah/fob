@@ -6,6 +6,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/report"
 )
@@ -13,7 +14,7 @@ import (
 var passwdCmd = cli.Command{
 	Name:    "passwd",
 	Aliases: []string{"password", "change-password"},
-	Usage:   "Change the master password for a vault",
+	Usage:   localize.T("cmd.passwd.usage"),
 	Action:  passwdAction,
 }
 

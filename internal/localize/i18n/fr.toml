@@ -1,0 +1,160 @@
+[app]
+  usage = """
+  fob est un authentificateur TOTP sécurisé en terminal pour générer des codes 2FA.
+  Il chiffre les secrets localement et propose une CLI adaptée aux scripts ainsi qu'une TUI interactive."""
+
+[help]
+  [help.usage]
+    heading = "UTILISATION"
+    text = """
+fob [OPTIONS] [QUERY]
+  fob <COMMAND> [OPTIONS]"""
+
+  [help.commands]
+    heading = "COMMANDES"
+
+  [help.options]
+    heading = "OPTIONS"
+
+  [help.env]
+    heading = "VARIABLES D'ENVIRONNEMENT"
+    pass = "Mot de passe principal du coffre pour le déverrouillage non interactif."
+    new_pass = "Nouveau mot de passe principal lors de l'exécution non interactive de passwd."
+    backup_pass = "Mot de passe de sauvegarde pour l'import ou l'export Aegis chiffré."
+
+  [help.color]
+    text = "Définir sur n'importe quelle valeur pour désactiver les couleurs."
+
+  [help.learn_more]
+    heading = "EN SAVOIR PLUS"
+    text = """
+Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
+  Documentation sur https://github.com/ayoisaiah/fob"""
+
+[new]
+  usage = """
+  Ajouter un authentificateur TOTP au coffre depuis un QR/URI du presse-papiers, stdin ou une invite."""
+
+[cmd]
+  [cmd.import]
+    usage = "Importer des comptes TOTP depuis une sauvegarde (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+
+  [cmd.export]
+    usage = "Exporter des comptes TOTP vers un format de sauvegarde"
+
+  [cmd.ls]
+    usage = "Lister les authentificateurs enregistrés sans révéler les codes"
+
+  [cmd.vaults]
+    usage = "Lister les noms des coffres locaux sans les déverrouiller"
+
+  [cmd.mv]
+    usage = "Renommer un authentificateur sans réinscription"
+
+  [cmd.rm]
+    usage = "Supprimer un authentificateur du coffre"
+
+  [cmd.passwd]
+    usage = "Changer le mot de passe principal d'un coffre"
+
+[flag]
+  [flag.vault]
+    usage = "Sélectionner un coffre par son nom"
+
+  [flag.copy]
+    usage = "Copier le code généré dans le presse-papiers"
+
+  [flag.raw]
+    usage = "Afficher uniquement le code brut pour les scripts"
+
+[tui]
+  [tui.help]
+    move = "déplacer"
+    search = "chercher"
+    copy = "copier"
+    next = "copier suivant"
+    pin = "épingler"
+    pin_unpin = "épingler/détacher"
+    add = "ajouter"
+    edit = "modifier"
+    lock = "verrouiller"
+    help = "aide"
+    quit = "quitter"
+    clear_leave = "effacer / quitter"
+
+  [tui.toast]
+    copied = "✓ {{.Issuer}} copié"
+    copied_clear = "✓ {{.Issuer}} copié · presse-papiers effacé dans {{.Delay}}"
+    generate_error = "Impossible de générer le code"
+    clipboard_unavailable = "presse-papiers indisponible"
+    pin_error = "Impossible d'enregistrer l'épinglage"
+    clipboard_clear_error = "Impossible d'effacer le presse-papiers"
+    coming_soon = "bientôt disponible"
+
+  [tui.status]
+    seconds_left = "{{.Seconds}}s restantes"
+    no_match = "Aucun compte ne correspond à {{.Query}}. esc efface la recherche, a en ajoute un."
+    no_authenticators = "Aucun authentificateur dans le coffre. Exécutez '{{.Cmd}}' pour en ajouter un."
+
+  [tui.edit]
+    title = "Modifier le compte"
+    issuer_placeholder = "requis"
+    account_placeholder = "optionnel"
+    secret_placeholder = "Secret Base32"
+    issuer_empty = "l'émetteur ne peut pas être vide"
+    period_invalid = "la période doit être un entier positif"
+    duplicate_label = "l'authentificateur '{{.Label}}' existe déjà"
+    duplicate_secret = "un authentificateur avec cette clé secrète existe déjà : {{.Label}}"
+    show = "afficher"
+    hide = "masquer"
+    otp_settings = "Paramètres OTP"
+    otp_warning = "⚠ Paramètres OTP · modifier ceci peut casser les codes"
+    issuer = "Émetteur"
+    account = "Compte"
+    secret = "Secret"
+    algorithm = "Algorithme"
+    digits = "Chiffres"
+    period = "Période (s)"
+    select = "choisir"
+    save = "enregistrer"
+    cancel = "annuler"
+    confirm_sensitive = "⚠ Paramètres OTP modifiés — appuyez encore sur ⏎ pour confirmer"
+
+  [tui.header]
+    accounts = "{{.Total}} comptes · {{.Pinned}} épinglés"
+    vault = "Coffre "
+    timer_30s = "comptes 30s  "
+
+  [tui.columns]
+    issuer = "ÉMETTEUR"
+    account = "COMPTE"
+    code = "CODE"
+    next = "SUIVANT"
+    ttl = "TTL"
+
+  [tui.group]
+    pinned = "ÉPINGLÉS"
+    matches = "RÉSULTATS"
+    all = "TOUS"
+
+  [tui.search]
+    placeholder = "rechercher émetteur ou compte"
+
+  [tui.detail]
+    next = "suivant {{.Code}}"
+    type = "Type"
+    period = "Période"
+    digits = "Chiffres"
+    algorithm = "Algorithme"
+    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
+    pin = "épingler"
+    unpin = "détacher"
+
+  [tui.lock]
+    status_min = "🔓 verrouillage dans {{.Minutes}}m"
+    status_sec = "🔓 verrouillage dans {{.Seconds}}s"
+    password_prompt = "Mot de passe  "
+    title = "🔒 Coffre {{.Vault}}"
+    hint = "⏎ déverrouiller · esc quitter"
+    open_error = "Impossible d'ouvrir le coffre"
+    auth_error = "Mot de passe incorrect ou coffre endommagé"

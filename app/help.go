@@ -1,9 +1,14 @@
 package app
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/ayoisaiah/fob/internal/localize"
 )
 
 type keyMap struct{ move, search, copy, next, pin, add, edit, lock, help, quit key.Binding }
@@ -17,13 +22,16 @@ func binding(label, desc string, names ...string) key.Binding {
 }
 
 var keys = keyMap{
-	move:   binding("↑↓ jk", "move", "up", "down", "j", "k"),
-	search: binding("/", "search"), copy: binding("⏎", "copy", "enter", "c"),
-	next: binding("n", "copy next"), pin: binding("p", "pin"), add: binding("a", "add"),
-	lock: binding(
-		"l",
-		"lock",
-	), edit: binding("e", "edit"), help: binding("?", "help"), quit: binding("q", "quit", "q", "ctrl+c"),
+	move:   binding("↑↓ jk", localize.T("tui.help.move"), "up", "down", "j", "k"),
+	search: binding("/", localize.T("tui.help.search")),
+	copy:   binding("⏎", localize.T("tui.help.copy"), "enter", "c"),
+	next:   binding("n", localize.T("tui.help.next")),
+	pin:    binding("p", localize.T("tui.help.pin")),
+	add:    binding("a", localize.T("tui.help.add")),
+	lock:   binding("l", localize.T("tui.help.lock")),
+	edit:   binding("e", localize.T("tui.help.edit")),
+	help:   binding("?", localize.T("tui.help.help")),
+	quit:   binding("q", localize.T("tui.help.quit"), "q", "ctrl+c"),
 }
 
 func (k *keyMap) ShortHelp() []key.Binding {
@@ -32,10 +40,10 @@ func (k *keyMap) ShortHelp() []key.Binding {
 
 func (k *keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{k.move, k.search, binding("esc", "clear / leave")},
-		{k.copy, k.next, binding("p", "pin/unpin")},
+		{k.move, k.search, binding("esc", localize.T("tui.help.clear_leave"))},
+		{k.copy, k.next, binding("p", localize.T("tui.help.pin_unpin"))},
 		{k.add, k.edit, k.lock},
-		{k.help, k.quit, binding("ctrl+c", "quit")},
+		{k.help, k.quit, binding("ctrl+c", localize.T("tui.help.quit"))},
 	}
 }
 
@@ -62,10 +70,40 @@ func (m *tuiModel) footer() string {
 	b := keys.ShortHelp()
 	split := len(b) - 2
 
-	left, right := m.help.ShortHelpView(b[:split]), m.help.ShortHelpView(b[split:])
-	if lipgloss.Width(left)+lipgloss.Width(right)+1 > m.width {
-		return left + "\n" + spread("", right, m.width)
+	right := m.help.ShortHelpView(b[split:])
+	if lipgloss.Width(right) > m.width {
+		split, right = len(b), ""
 	}
 
-	return spread(left, right, m.width)
+	sep := m.help.Styles.ShortSeparator.Render(m.help.ShortSeparator)
+
+	var (
+		lines []string
+		line  string
+	)
+
+	for i := range split {
+		item := m.help.ShortHelpView(b[i : i+1])
+		if line != "" && lipgloss.Width(line+sep+item) > m.width {
+			lines = append(lines, line)
+			line = ""
+		}
+
+		if line != "" {
+			line += sep
+		}
+
+		line += ansi.Wrap(item, m.width, "")
+	}
+
+	if right != "" {
+		if lipgloss.Width(line)+lipgloss.Width(right)+1 > m.width {
+			lines = append(lines, line)
+			line = ""
+		}
+
+		line = spread(line, right, m.width)
+	}
+
+	return strings.Join(append(lines, line), "\n")
 }

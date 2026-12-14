@@ -1,8 +1,160 @@
-[new]
-  usage = """
-  Add a TOTP authenticator to your vault from clipboard QR/URI, stdin, or interactive prompt."""
-
 [app]
   usage = """
   fob is a secure, terminal-based TOTP authenticator for generating 2FA codes.
   It encrypts secrets locally and offers both a pipe-friendly CLI and an interactive TUI."""
+
+[help]
+  [help.usage]
+    heading = "USAGE"
+    text = """
+fob [OPTIONS] [QUERY]
+  fob <COMMAND> [OPTIONS]"""
+
+  [help.commands]
+    heading = "COMMANDS"
+
+  [help.options]
+    heading = "OPTIONS"
+
+  [help.env]
+    heading = "ENVIRONMENT VARIABLES"
+    pass = "Vault master password for non-interactive unlock."
+    new_pass = "New vault master password when running passwd non-interactively."
+    backup_pass = "Backup password for encrypted Aegis import or export."
+
+  [help.color]
+    text = "Set to any value to disable coloured output."
+
+  [help.learn_more]
+    heading = "LEARN MORE"
+    text = """
+Run 'fob <command> --help' for more information on a command.
+  Read the docs at https://github.com/ayoisaiah/fob"""
+
+[new]
+  usage = """
+  Add a TOTP authenticator to your vault from clipboard QR/URI, stdin, or interactive prompt."""
+
+[cmd]
+  [cmd.import]
+    usage = "Import TOTP accounts from a backup (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+
+  [cmd.export]
+    usage = "Export TOTP accounts to a backup format"
+
+  [cmd.ls]
+    usage = "List stored authenticators without revealing codes"
+
+  [cmd.vaults]
+    usage = "List local vault names without unlocking them"
+
+  [cmd.mv]
+    usage = "Rename an authenticator without re-enrolling"
+
+  [cmd.rm]
+    usage = "Remove an authenticator from the vault"
+
+  [cmd.passwd]
+    usage = "Change the master password for a vault"
+
+[flag]
+  [flag.vault]
+    usage = "Select a vault by name"
+
+  [flag.copy]
+    usage = "Copy the generated code to the clipboard"
+
+  [flag.raw]
+    usage = "Print only the raw code for scripting"
+
+[tui]
+  [tui.help]
+    move = "move"
+    search = "search"
+    copy = "copy"
+    next = "copy next"
+    pin = "pin"
+    pin_unpin = "pin/unpin"
+    add = "add"
+    edit = "edit"
+    lock = "lock"
+    help = "help"
+    quit = "quit"
+    clear_leave = "clear / leave"
+
+  [tui.toast]
+    copied = "✓ Copied {{.Issuer}}"
+    copied_clear = "✓ Copied {{.Issuer}} · clipboard clears in {{.Delay}}"
+    generate_error = "Unable to generate code"
+    clipboard_unavailable = "clipboard unavailable"
+    pin_error = "Could not save pin"
+    clipboard_clear_error = "Could not clear clipboard"
+    coming_soon = "coming soon"
+
+  [tui.status]
+    seconds_left = "{{.Seconds}}s left"
+    no_match = "No accounts match {{.Query}}. esc clears the search, a adds one."
+    no_authenticators = "No authenticators in vault yet. Run '{{.Cmd}}' to add one."
+
+  [tui.edit]
+    title = "Edit Account"
+    issuer_placeholder = "required"
+    account_placeholder = "optional"
+    secret_placeholder = "Base32 secret"
+    issuer_empty = "issuer cannot be empty"
+    period_invalid = "period must be a positive integer"
+    duplicate_label = "authenticator '{{.Label}}' already exists"
+    duplicate_secret = "an authenticator with this secret key already exists: {{.Label}}"
+    show = "show"
+    hide = "hide"
+    otp_settings = "OTP Settings"
+    otp_warning = "⚠ OTP Settings · changing these may break codes"
+    issuer = "Issuer"
+    account = "Account"
+    secret = "Secret"
+    algorithm = "Algorithm"
+    digits = "Digits"
+    period = "Period (s)"
+    select = "select"
+    save = "save"
+    cancel = "cancel"
+    confirm_sensitive = "⚠ OTP settings modified — press ⏎ again to confirm"
+
+  [tui.header]
+    accounts = "{{.Total}} accounts · {{.Pinned}} pinned"
+    vault = "Vault "
+    timer_30s = "30s accounts  "
+
+  [tui.columns]
+    issuer = "ISSUER"
+    account = "ACCOUNT"
+    code = "CODE"
+    next = "NEXT"
+    ttl = "TTL"
+
+  [tui.group]
+    pinned = "PINNED"
+    matches = "MATCHES"
+    all = "ALL"
+
+  [tui.search]
+    placeholder = "search issuer or account"
+
+  [tui.detail]
+    next = "next {{.Code}}"
+    type = "Type"
+    period = "Period"
+    digits = "Digits"
+    algorithm = "Algorithm"
+    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
+    pin = "pin"
+    unpin = "unpin"
+
+  [tui.lock]
+    status_min = "🔓 locks in {{.Minutes}}m"
+    status_sec = "🔓 locks in {{.Seconds}}s"
+    password_prompt = "Password  "
+    title = "🔒 Vault {{.Vault}}"
+    hint = "⏎ unlock · esc quit"
+    open_error = "Unable to open vault"
+    auth_error = "Incorrect password or damaged vault"

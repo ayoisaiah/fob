@@ -303,6 +303,27 @@ func TestClipboard(t *testing.T) {
 	}
 }
 
+func TestFooterWrapsShortcuts(t *testing.T) {
+	for _, width := range []int{80, 40, 20} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			m := newTUIModel(nil)
+			m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+
+			view := ansi.Strip(m.View().Content)
+			if lipgloss.Width(m.footer()) > width || lipgloss.Height(view) != m.height {
+				t.Fatalf("footer does not fit at %d columns: %q", width, ansi.Strip(m.footer()))
+			}
+
+			for _, b := range keys.ShortHelp() {
+				shortcut := b.Help().Key + " " + b.Help().Desc
+				if !strings.Contains(view, shortcut) {
+					t.Errorf("missing shortcut %q", shortcut)
+				}
+			}
+		})
+	}
+}
+
 func TestMainView(t *testing.T) {
 	items := []vault.Item{
 		{

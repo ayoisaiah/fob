@@ -1,0 +1,160 @@
+[app]
+  usage = """
+  fob — безопасный терминальный TOTP-аутентификатор для генерации 2FA-кодов.
+  Он локально шифрует секреты и предлагает как удобный для скриптов CLI, так и интерактивный TUI."""
+
+[help]
+  [help.usage]
+    heading = "ИСПОЛЬЗОВАНИЕ"
+    text = """
+fob [OPTIONS] [QUERY]
+  fob <COMMAND> [OPTIONS]"""
+
+  [help.commands]
+    heading = "КОМАНДЫ"
+
+  [help.options]
+    heading = "ПАРАМЕТРЫ"
+
+  [help.env]
+    heading = "ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ"
+    pass = "Мастер-пароль хранилища для неинтерактивной разблокировки."
+    new_pass = "Новый мастер-пароль при неинтерактивном запуске passwd."
+    backup_pass = "Пароль резервной копии для шифрованного импорта или экспорта Aegis."
+
+  [help.color]
+    text = "Установите любое значение, чтобы отключить цветной вывод."
+
+  [help.learn_more]
+    heading = "ПОДРОБНЕЕ"
+    text = """
+Выполните 'fob <command> --help' для справки по конкретной команде.
+  Документация: https://github.com/ayoisaiah/fob"""
+
+[new]
+  usage = """
+  Добавить TOTP-аккаунт из QR/URI в буфере обмена, stdin или интерактивного ввода."""
+
+[cmd]
+  [cmd.import]
+    usage = "Импортировать TOTP-аккаунты из резервной копии (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+
+  [cmd.export]
+    usage = "Экспортировать TOTP-аккаунты в формат резервной копии"
+
+  [cmd.ls]
+    usage = "Показать сохранённые аккаунты без раскрытия кодов"
+
+  [cmd.vaults]
+    usage = "Показать имена локальных хранилищ без разблокировки"
+
+  [cmd.mv]
+    usage = "Переименовать аккаунт без повторной привязки"
+
+  [cmd.rm]
+    usage = "Удалить аккаунт из хранилища"
+
+  [cmd.passwd]
+    usage = "Изменить мастер-пароль хранилища"
+
+[flag]
+  [flag.vault]
+    usage = "Выбрать хранилище по имени"
+
+  [flag.copy]
+    usage = "Скопировать сгенерированный код в буфер обмена"
+
+  [flag.raw]
+    usage = "Вывести только голый код для скриптов"
+
+[tui]
+  [tui.help]
+    move = "перемещение"
+    search = "поиск"
+    copy = "копировать"
+    next = "след. код"
+    pin = "закрепить"
+    pin_unpin = "закрепить/открепить"
+    add = "добавить"
+    edit = "изменить"
+    lock = "заблокировать"
+    help = "справка"
+    quit = "выход"
+    clear_leave = "очистить / выйти"
+
+  [tui.toast]
+    copied = "✓ Скопировано: {{.Issuer}}"
+    copied_clear = "✓ Скопировано: {{.Issuer}} · буфер очистится через {{.Delay}}"
+    generate_error = "Не удалось сгенерировать код"
+    clipboard_unavailable = "буфер обмена недоступен"
+    pin_error = "Не удалось сохранить закрепление"
+    clipboard_clear_error = "Не удалось очистить буфер обмена"
+    coming_soon = "скоро"
+
+  [tui.status]
+    seconds_left = "осталось {{.Seconds}}с"
+    no_match = "Нет аккаунтов по запросу {{.Query}}. esc — очистить, a — добавить."
+    no_authenticators = "В хранилище пока нет аккаунтов. Выполните '{{.Cmd}}', чтобы добавить."
+
+  [tui.edit]
+    title = "Редактировать аккаунт"
+    issuer_placeholder = "обязательно"
+    account_placeholder = "необязательно"
+    secret_placeholder = "Секрет Base32"
+    issuer_empty = "сервис не может быть пустым"
+    period_invalid = "период должен быть положительным целым числом"
+    duplicate_label = "аккаунт '{{.Label}}' уже существует"
+    duplicate_secret = "аккаунт с таким секретным ключом уже существует: {{.Label}}"
+    show = "показать"
+    hide = "скрыть"
+    otp_settings = "Настройки OTP"
+    otp_warning = "⚠ Настройки OTP · изменение может сломать коды"
+    issuer = "Сервис"
+    account = "Аккаунт"
+    secret = "Секрет"
+    algorithm = "Алгоритм"
+    digits = "Цифры"
+    period = "Период (с)"
+    select = "выбрать"
+    save = "сохранить"
+    cancel = "отмена"
+    confirm_sensitive = "⚠ Настройки OTP изменены — нажмите ⏎ ещё раз для подтверждения"
+
+  [tui.header]
+    accounts = "{{.Total}} акк. · {{.Pinned}} закр."
+    vault = "Хранилище "
+    timer_30s = "акк. 30с  "
+
+  [tui.columns]
+    issuer = "СЕРВИС"
+    account = "АККАУНТ"
+    code = "КОД"
+    next = "СЛЕД."
+    ttl = "TTL"
+
+  [tui.group]
+    pinned = "ЗАКРЕПЛЁННЫЕ"
+    matches = "СОВПАДЕНИЯ"
+    all = "ВСЕ"
+
+  [tui.search]
+    placeholder = "поиск сервиса или аккаунта"
+
+  [tui.detail]
+    next = "след. {{.Code}}"
+    type = "Тип"
+    period = "Период"
+    digits = "Цифры"
+    algorithm = "Алгоритм"
+    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
+    pin = "закрепить"
+    unpin = "открепить"
+
+  [tui.lock]
+    status_min = "🔓 блок. через {{.Minutes}}м"
+    status_sec = "🔓 блок. через {{.Seconds}}с"
+    password_prompt = "Пароль  "
+    title = "🔒 Хранилище {{.Vault}}"
+    hint = "⏎ разблок. · esc выход"
+    open_error = "Не удалось открыть хранилище"
+    auth_error = "Неверный пароль или повреждённое хранилище"

@@ -20,6 +20,8 @@ var VersionString = "dev"
 func Get(reader io.Reader, writer, errWriter io.Writer) (*cli.Command, error) {
 	app := CreateCLIApp(reader, writer, errWriter)
 
+	app.CustomRootCommandHelpTemplate = cliHelpText(app)
+
 	return app, nil
 }
 
@@ -67,7 +69,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 			&cli.StringFlag{
 				Name:  "vault",
 				Value: config.DefaultVault,
-				Usage: "Select a vault by name",
+				Usage: localize.T("flag.vault.usage"),
 			},
 			flagCopy,
 			flagRaw,
@@ -81,6 +83,8 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 		ErrWriter: errW,
 		Reader:    r,
 	}
+
+	app.CustomRootCommandHelpTemplate = cliHelpText(app)
 
 	return app
 }

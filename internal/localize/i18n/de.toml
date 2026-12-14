@@ -1,0 +1,160 @@
+[app]
+  usage = """
+  fob ist ein sicherer, terminalbasierter TOTP-Authenticator zum Erzeugen von 2FA-Codes.
+  Er verschlüsselt Geheimnisse lokal und bietet sowohl eine skriptfreundliche CLI als auch eine interaktive TUI."""
+
+[help]
+  [help.usage]
+    heading = "VERWENDUNG"
+    text = """
+fob [OPTIONS] [QUERY]
+  fob <COMMAND> [OPTIONS]"""
+
+  [help.commands]
+    heading = "BEFEHLE"
+
+  [help.options]
+    heading = "OPTIONEN"
+
+  [help.env]
+    heading = "UMGEBUNGSVARIABLEN"
+    pass = "Master-Passwort des Tresors für nicht-interaktives Entsperren."
+    new_pass = "Neues Master-Passwort beim nicht-interaktiven Ausführen von passwd."
+    backup_pass = "Backup-Passwort für den verschlüsselten Aegis-Import oder -Export."
+
+  [help.color]
+    text = "Auf einen beliebigen Wert setzen, um farbige Ausgabe zu deaktivieren."
+
+  [help.learn_more]
+    heading = "WEITERE INFORMATIONEN"
+    text = """
+Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl aus.
+  Dokumentation unter https://github.com/ayoisaiah/fob"""
+
+[new]
+  usage = """
+  Einen TOTP-Authenticator aus der Zwischenablage (QR/URI), stdin oder per Eingabeaufforderung hinzufügen."""
+
+[cmd]
+  [cmd.import]
+    usage = "TOTP-Konten aus einem Backup importieren (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+
+  [cmd.export]
+    usage = "TOTP-Konten in ein Backup-Format exportieren"
+
+  [cmd.ls]
+    usage = "Gespeicherte Authenticators auflisten, ohne Codes anzuzeigen"
+
+  [cmd.vaults]
+    usage = "Lokale Tresornamen auflisten, ohne sie zu entsperren"
+
+  [cmd.mv]
+    usage = "Einen Authenticator ohne erneute Registrierung umbenennen"
+
+  [cmd.rm]
+    usage = "Einen Authenticator aus dem Tresor entfernen"
+
+  [cmd.passwd]
+    usage = "Master-Passwort für einen Tresor ändern"
+
+[flag]
+  [flag.vault]
+    usage = "Tresor nach Namen auswählen"
+
+  [flag.copy]
+    usage = "Erzeugten Code in die Zwischenablage kopieren"
+
+  [flag.raw]
+    usage = "Nur den reinen Code für Skripte ausgeben"
+
+[tui]
+  [tui.help]
+    move = "bewegen"
+    search = "suchen"
+    copy = "kopieren"
+    next = "nächsten kopieren"
+    pin = "anheften"
+    pin_unpin = "anheften/lösen"
+    add = "hinzufügen"
+    edit = "bearbeiten"
+    lock = "sperren"
+    help = "hilfe"
+    quit = "beenden"
+    clear_leave = "leeren / verlassen"
+
+  [tui.toast]
+    copied = "✓ {{.Issuer}} kopiert"
+    copied_clear = "✓ {{.Issuer}} kopiert · Zwischenablage wird in {{.Delay}} geleert"
+    generate_error = "Code konnte nicht erzeugt werden"
+    clipboard_unavailable = "Zwischenablage nicht verfügbar"
+    pin_error = "Anheften konnte nicht gespeichert werden"
+    clipboard_clear_error = "Zwischenablage konnte nicht geleert werden"
+    coming_soon = "bald verfügbar"
+
+  [tui.status]
+    seconds_left = "noch {{.Seconds}}s"
+    no_match = "Keine Konten für {{.Query}}. esc leert die Suche, a fügt eines hinzu."
+    no_authenticators = "Noch keine Authenticators im Tresor. Führen Sie '{{.Cmd}}' aus, um einen hinzuzufügen."
+
+  [tui.edit]
+    title = "Konto bearbeiten"
+    issuer_placeholder = "erforderlich"
+    account_placeholder = "optional"
+    secret_placeholder = "Base32-Secret"
+    issuer_empty = "Anbieter darf nicht leer sein"
+    period_invalid = "Intervall muss eine positive Ganzzahl sein"
+    duplicate_label = "Authenticator '{{.Label}}' existiert bereits"
+    duplicate_secret = "Ein Authenticator mit diesem geheimen Schlüssel existiert bereits: {{.Label}}"
+    show = "anzeigen"
+    hide = "verbergen"
+    otp_settings = "OTP-Einstellungen"
+    otp_warning = "⚠ OTP-Einstellungen · Änderungen können Codes ungültig machen"
+    issuer = "Anbieter"
+    account = "Konto"
+    secret = "Secret"
+    algorithm = "Algorithmus"
+    digits = "Ziffern"
+    period = "Intervall (s)"
+    select = "auswählen"
+    save = "speichern"
+    cancel = "abbrechen"
+    confirm_sensitive = "⚠ OTP-Einstellungen geändert — zur Bestätigung erneut ⏎ drücken"
+
+  [tui.header]
+    accounts = "{{.Total}} Konten · {{.Pinned}} angeheftet"
+    vault = "Tresor "
+    timer_30s = "30s-Konten  "
+
+  [tui.columns]
+    issuer = "ANBIETER"
+    account = "KONTO"
+    code = "CODE"
+    next = "NÄCHSTER"
+    ttl = "TTL"
+
+  [tui.group]
+    pinned = "ANGEHEFTET"
+    matches = "TREFFER"
+    all = "ALLE"
+
+  [tui.search]
+    placeholder = "Anbieter oder Konto suchen"
+
+  [tui.detail]
+    next = "nächster {{.Code}}"
+    type = "Typ"
+    period = "Intervall"
+    digits = "Ziffern"
+    algorithm = "Algorithmus"
+    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
+    pin = "anheften"
+    unpin = "lösen"
+
+  [tui.lock]
+    status_min = "🔓 sperrt in {{.Minutes}}m"
+    status_sec = "🔓 sperrt in {{.Seconds}}s"
+    password_prompt = "Passwort  "
+    title = "🔒 Tresor {{.Vault}}"
+    hint = "⏎ entsperren · esc beenden"
+    open_error = "Tresor konnte nicht geöffnet werden"
+    auth_error = "Falsches Passwort oder beschädigter Tresor"

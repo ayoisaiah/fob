@@ -79,3 +79,8 @@ func T(id string) string {
 func TWithOpts(lc *i18n.LocalizeConfig) string {
 	return localizer.MustLocalize(lc)
 }
+
+// NewLocalizer returns a localizer for the given language tag.
+func NewLocalizer(lang string) *i18n.Localizer {
+	return i18n.NewLocalizer(bundle, lang)
+}

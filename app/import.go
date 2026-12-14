@@ -9,13 +9,14 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 var importCmd = cli.Command{
 	Name:      "import",
-	Usage:     "Import TOTP accounts from a backup (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
+	Usage:     localize.T("cmd.import.usage"),
 	ArgsUsage: "FILE | -",
 	Flags: []cli.Flag{
 		&cli.StringFlag{

@@ -1,0 +1,160 @@
+[app]
+  usage = """
+  fob es un autenticador TOTP seguro en terminal para generar códigos 2FA.
+  Cifra los secretos localmente y ofrece tanto una CLI apta para scripts como una TUI interactiva."""
+
+[help]
+  [help.usage]
+    heading = "USO"
+    text = """
+fob [OPTIONS] [QUERY]
+  fob <COMMAND> [OPTIONS]"""
+
+  [help.commands]
+    heading = "COMANDOS"
+
+  [help.options]
+    heading = "OPCIONES"
+
+  [help.env]
+    heading = "VARIABLES DE ENTORNO"
+    pass = "Contraseña maestra del almacén para desbloqueo no interactivo."
+    new_pass = "Nueva contraseña maestra al ejecutar passwd de forma no interactiva."
+    backup_pass = "Contraseña de respaldo para importar o exportar copias cifradas de Aegis."
+
+  [help.color]
+    text = "Establezca cualquier valor para desactivar la salida en color."
+
+  [help.learn_more]
+    heading = "MÁS INFORMACIÓN"
+    text = """
+Ejecute 'fob <command> --help' para más información sobre un comando.
+  Lea la documentación en https://github.com/ayoisaiah/fob"""
+
+[new]
+  usage = """
+  Añade un autenticador TOTP a tu almacén desde QR/URI en portapapeles, stdin o aviso interactivo."""
+
+[cmd]
+  [cmd.import]
+    usage = "Importar cuentas TOTP desde una copia de seguridad (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+
+  [cmd.export]
+    usage = "Exportar cuentas TOTP a un formato de copia de seguridad"
+
+  [cmd.ls]
+    usage = "Listar autenticadores guardados sin revelar los códigos"
+
+  [cmd.vaults]
+    usage = "Listar nombres de almacenes locales sin desbloquearlos"
+
+  [cmd.mv]
+    usage = "Renombrar un autenticador sin volver a registrarlo"
+
+  [cmd.rm]
+    usage = "Eliminar un autenticador del almacén"
+
+  [cmd.passwd]
+    usage = "Cambiar la contraseña maestra de un almacén"
+
+[flag]
+  [flag.vault]
+    usage = "Seleccionar un almacén por nombre"
+
+  [flag.copy]
+    usage = "Copiar el código generado al portapapeles"
+
+  [flag.raw]
+    usage = "Imprimir solo el código sin formato para scripts"
+
+[tui]
+  [tui.help]
+    move = "mover"
+    search = "buscar"
+    copy = "copiar"
+    next = "copiar siguiente"
+    pin = "fijar"
+    pin_unpin = "fijar/desfijar"
+    add = "añadir"
+    edit = "editar"
+    lock = "bloquear"
+    help = "ayuda"
+    quit = "salir"
+    clear_leave = "limpiar / salir"
+
+  [tui.toast]
+    copied = "✓ {{.Issuer}} copiado"
+    copied_clear = "✓ {{.Issuer}} copiado · el portapapeles se limpia en {{.Delay}}"
+    generate_error = "No se pudo generar el código"
+    clipboard_unavailable = "portapapeles no disponible"
+    pin_error = "No se pudo guardar el fijado"
+    clipboard_clear_error = "No se pudo limpiar el portapapeles"
+    coming_soon = "próximamente"
+
+  [tui.status]
+    seconds_left = "quedan {{.Seconds}}s"
+    no_match = "Ninguna cuenta coincide con {{.Query}}. esc limpia la búsqueda, a añade una."
+    no_authenticators = "Aún no hay autenticadores en el almacén. Ejecuta '{{.Cmd}}' para añadir uno."
+
+  [tui.edit]
+    title = "Editar cuenta"
+    issuer_placeholder = "obligatorio"
+    account_placeholder = "opcional"
+    secret_placeholder = "Secreto Base32"
+    issuer_empty = "el emisor no puede estar vacío"
+    period_invalid = "el periodo debe ser un entero positivo"
+    duplicate_label = "el autenticador '{{.Label}}' ya existe"
+    duplicate_secret = "ya existe un autenticador con esta clave secreta: {{.Label}}"
+    show = "mostrar"
+    hide = "ocultar"
+    otp_settings = "Ajustes OTP"
+    otp_warning = "⚠ Ajustes OTP · cambiar esto puede dañar los códigos"
+    issuer = "Emisor"
+    account = "Cuenta"
+    secret = "Secreto"
+    algorithm = "Algoritmo"
+    digits = "Dígitos"
+    period = "Periodo (s)"
+    select = "elegir"
+    save = "guardar"
+    cancel = "cancelar"
+    confirm_sensitive = "⚠ Ajustes OTP modificados — pulsa ⏎ de nuevo para confirmar"
+
+  [tui.header]
+    accounts = "{{.Total}} cuentas · {{.Pinned}} fijadas"
+    vault = "Almacén "
+    timer_30s = "cuentas 30s  "
+
+  [tui.columns]
+    issuer = "EMISOR"
+    account = "CUENTA"
+    code = "CÓDIGO"
+    next = "SIGUIENTE"
+    ttl = "TTL"
+
+  [tui.group]
+    pinned = "FIJADAS"
+    matches = "COINCIDENCIAS"
+    all = "TODAS"
+
+  [tui.search]
+    placeholder = "buscar emisor o cuenta"
+
+  [tui.detail]
+    next = "siguiente {{.Code}}"
+    type = "Tipo"
+    period = "Periodo"
+    digits = "Dígitos"
+    algorithm = "Algoritmo"
+    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
+    pin = "fijar"
+    unpin = "desfijar"
+
+  [tui.lock]
+    status_min = "🔓 bloquea en {{.Minutes}}m"
+    status_sec = "🔓 bloquea en {{.Seconds}}s"
+    password_prompt = "Contraseña  "
+    title = "🔒 Almacén {{.Vault}}"
+    hint = "⏎ desbloquear · esc salir"
+    open_error = "No se pudo abrir el almacén"
+    auth_error = "Contraseña incorrecta o almacén dañado"

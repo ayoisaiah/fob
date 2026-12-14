@@ -1,0 +1,160 @@
+[app]
+  usage = """
+  fob é um autenticador TOTP seguro para terminal que gera códigos 2FA.
+  Ele criptografa os segredos localmente e oferece uma CLI amigável para scripts e uma TUI interativa."""
+
+[help]
+  [help.usage]
+    heading = "USO"
+    text = """
+fob [OPTIONS] [QUERY]
+  fob <COMMAND> [OPTIONS]"""
+
+  [help.commands]
+    heading = "COMANDOS"
+
+  [help.options]
+    heading = "OPÇÕES"
+
+  [help.env]
+    heading = "VARIÁVEIS DE AMBIENTE"
+    pass = "Senha mestra do cofre para desbloqueio não interativo."
+    new_pass = "Nova senha mestra do cofre ao executar passwd de forma não interativa."
+    backup_pass = "Senha de backup para importação ou exportação criptografada do Aegis."
+
+  [help.color]
+    text = "Defina qualquer valor para desativar a saída colorida."
+
+  [help.learn_more]
+    heading = "SAIBA MAIS"
+    text = """
+Execute 'fob <command> --help' para mais informações sobre um comando.
+  Leia a documentação em https://github.com/ayoisaiah/fob"""
+
+[new]
+  usage = """
+  Adicione um autenticador TOTP ao seu cofre via QR/URI da área de transferência, stdin ou prompt."""
+
+[cmd]
+  [cmd.import]
+    usage = "Importar contas TOTP de um backup (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+
+  [cmd.export]
+    usage = "Exportar contas TOTP para um formato de backup"
+
+  [cmd.ls]
+    usage = "Listar autenticadores armazenados sem revelar códigos"
+
+  [cmd.vaults]
+    usage = "Listar nomes dos cofres locais sem desbloqueá-los"
+
+  [cmd.mv]
+    usage = "Renomear um autenticador sem recadastro"
+
+  [cmd.rm]
+    usage = "Remover um autenticador do cofre"
+
+  [cmd.passwd]
+    usage = "Alterar a senha mestra de um cofre"
+
+[flag]
+  [flag.vault]
+    usage = "Selecionar um cofre pelo nome"
+
+  [flag.copy]
+    usage = "Copiar o código gerado para a área de transferência"
+
+  [flag.raw]
+    usage = "Imprimir apenas o código puro para scripts"
+
+[tui]
+  [tui.help]
+    move = "mover"
+    search = "buscar"
+    copy = "copiar"
+    next = "copiar próximo"
+    pin = "fixar"
+    pin_unpin = "fixar/desafixar"
+    add = "adicionar"
+    edit = "editar"
+    lock = "bloquear"
+    help = "ajuda"
+    quit = "sair"
+    clear_leave = "limpar / sair"
+
+  [tui.toast]
+    copied = "✓ {{.Issuer}} copiado"
+    copied_clear = "✓ {{.Issuer}} copiado · área de transferência limpa em {{.Delay}}"
+    generate_error = "Não foi possível gerar o código"
+    clipboard_unavailable = "área de transferência indisponível"
+    pin_error = "Não foi possível salvar a fixação"
+    clipboard_clear_error = "Não foi possível limpar a área de transferência"
+    coming_soon = "em breve"
+
+  [tui.status]
+    seconds_left = "{{.Seconds}}s restantes"
+    no_match = "Nenhuma conta corresponde a {{.Query}}. esc limpa a busca, a adiciona uma."
+    no_authenticators = "Nenhum autenticador no cofre ainda. Execute '{{.Cmd}}' para adicionar um."
+
+  [tui.edit]
+    title = "Editar conta"
+    issuer_placeholder = "obrigatório"
+    account_placeholder = "opcional"
+    secret_placeholder = "Segredo Base32"
+    issuer_empty = "o emissor não pode estar vazio"
+    period_invalid = "o período deve ser um inteiro positivo"
+    duplicate_label = "o autenticador '{{.Label}}' já existe"
+    duplicate_secret = "já existe um autenticador com esta chave secreta: {{.Label}}"
+    show = "mostrar"
+    hide = "ocultar"
+    otp_settings = "Ajustes OTP"
+    otp_warning = "⚠ Ajustes OTP · alterar isso pode quebrar os códigos"
+    issuer = "Emissor"
+    account = "Conta"
+    secret = "Segredo"
+    algorithm = "Algoritmo"
+    digits = "Dígitos"
+    period = "Período (s)"
+    select = "selecionar"
+    save = "salvar"
+    cancel = "cancelar"
+    confirm_sensitive = "⚠ Ajustes OTP modificados — pressione ⏎ novamente para confirmar"
+
+  [tui.header]
+    accounts = "{{.Total}} contas · {{.Pinned}} fixadas"
+    vault = "Cofre "
+    timer_30s = "contas 30s  "
+
+  [tui.columns]
+    issuer = "EMISSOR"
+    account = "CONTA"
+    code = "CÓDIGO"
+    next = "PRÓXIMO"
+    ttl = "TTL"
+
+  [tui.group]
+    pinned = "FIXADAS"
+    matches = "RESULTADOS"
+    all = "TODAS"
+
+  [tui.search]
+    placeholder = "buscar emissor ou conta"
+
+  [tui.detail]
+    next = "próximo {{.Code}}"
+    type = "Tipo"
+    period = "Período"
+    digits = "Dígitos"
+    algorithm = "Algoritmo"
+    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
+    pin = "fixar"
+    unpin = "desafixar"
+
+  [tui.lock]
+    status_min = "🔓 bloqueia em {{.Minutes}}m"
+    status_sec = "🔓 bloqueia em {{.Seconds}}s"
+    password_prompt = "Senha  "
+    title = "🔒 Cofre {{.Vault}}"
+    hint = "⏎ desbloquear · esc sair"
+    open_error = "Não foi possível abrir o cofre"
+    auth_error = "Senha incorreta ou cofre danificado"

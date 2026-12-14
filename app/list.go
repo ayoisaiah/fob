@@ -6,6 +6,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
 	"github.com/ayoisaiah/fob/report"
@@ -14,7 +15,7 @@ import (
 var listCmd = cli.Command{
 	Name:    "ls",
 	Aliases: []string{"list"},
-	Usage:   "List stored authenticators without revealing codes",
+	Usage:   localize.T("cmd.ls.usage"),
 	Action:  listAction,
 }
 
@@ -62,7 +63,7 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 
 var vaultsCmd = cli.Command{
 	Name:  "vaults",
-	Usage: "List local vault names without unlocking them",
+	Usage: localize.T("cmd.vaults.usage"),
 	Action: func(_ context.Context, cmd *cli.Command) error {
 		names, err := config.VaultNames()
 		if err != nil {

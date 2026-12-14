@@ -1,0 +1,160 @@
+[app]
+  usage = """
+  fob هو تطبيق آمن للمصادقة الثنائية (TOTP) في الطرفية لتوليد رموز 2FA.
+  يقوم بتشفير الأسرار محليًا ويوفر واجهة سطر أوامر مناسبة للسكربتات وواجهة نصية تفاعلية."""
+
+[help]
+  [help.usage]
+    heading = "الاستخدام"
+    text = """
+fob [OPTIONS] [QUERY]
+  fob <COMMAND> [OPTIONS]"""
+
+  [help.commands]
+    heading = "الأوامر"
+
+  [help.options]
+    heading = "الخيارات"
+
+  [help.env]
+    heading = "متغيرات البيئة"
+    pass = "كلمة المرور الرئيسية للخزنة لفتحها بدون تفاعل."
+    new_pass = "كلمة المرور الرئيسية الجديدة للخزنة عند تشغيل passwd بدون تفاعل."
+    backup_pass = "كلمة مرور النسخ الاحتياطي لاستيراد أو تصدير Aegis المشفر."
+
+  [help.color]
+    text = "اضبطه على أي قيمة لتعطيل الإخراج الملون."
+
+  [help.learn_more]
+    heading = "اعرف المزيد"
+    text = """
+شغّل 'fob <command> --help' لمزيد من المعلومات حول أي أمر.
+  اقرأ التوثيق على https://github.com/ayoisaiah/fob"""
+
+[new]
+  usage = """
+  أضف حساب TOTP إلى خزنتك من رمز QR/رابط في الحافظة أو الإدخال القياسي أو موجه تفاعلي."""
+
+[cmd]
+  [cmd.import]
+    usage = "استيراد حسابات TOTP من نسخة احتياطية (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+
+  [cmd.export]
+    usage = "تصدير حسابات TOTP إلى تنسيق نسخ احتياطي"
+
+  [cmd.ls]
+    usage = "عرض الحسابات المحفوظة دون كشف الرموز"
+
+  [cmd.vaults]
+    usage = "عرض أسماء الخزنات المحلية دون فتحها"
+
+  [cmd.mv]
+    usage = "إعادة تسمية حساب دون إعادة التسجيل"
+
+  [cmd.rm]
+    usage = "إزالة حساب من الخزنة"
+
+  [cmd.passwd]
+    usage = "تغيير كلمة المرور الرئيسية للخزنة"
+
+[flag]
+  [flag.vault]
+    usage = "تحديد خزنة بالاسم"
+
+  [flag.copy]
+    usage = "نسخ الرمز المولّد إلى الحافظة"
+
+  [flag.raw]
+    usage = "طباعة الرمز الخام فقط للاستخدام في السكربتات"
+
+[tui]
+  [tui.help]
+    move = "تحريك"
+    search = "بحث"
+    copy = "نسخ"
+    next = "نسخ التالي"
+    pin = "تثبيت"
+    pin_unpin = "تثبيت/إلغاء"
+    add = "إضافة"
+    edit = "تعديل"
+    lock = "قفل"
+    help = "مساعدة"
+    quit = "خروج"
+    clear_leave = "مسح / مغادرة"
+
+  [tui.toast]
+    copied = "✓ تم نسخ {{.Issuer}}"
+    copied_clear = "✓ تم نسخ {{.Issuer}} · تُمسح الحافظة خلال {{.Delay}}"
+    generate_error = "تعذر توليد الرمز"
+    clipboard_unavailable = "الحافظة غير متاحة"
+    pin_error = "تعذر حفظ التثبيت"
+    clipboard_clear_error = "تعذر مسح الحافظة"
+    coming_soon = "قريبًا"
+
+  [tui.status]
+    seconds_left = "متبقي {{.Seconds}}ث"
+    no_match = "لا توجد حسابات تطابق {{.Query}}. esc لمسح البحث، a لإضافة حساب."
+    no_authenticators = "لا توجد حسابات في الخزنة بعد. شغّل '{{.Cmd}}' لإضافة حساب."
+
+  [tui.edit]
+    title = "تعديل الحساب"
+    issuer_placeholder = "مطلوب"
+    account_placeholder = "اختياري"
+    secret_placeholder = "سر Base32"
+    issuer_empty = "لا يمكن أن يكون المُصدر فارغًا"
+    period_invalid = "يجب أن تكون المدة عددًا صحيحًا موجبًا"
+    duplicate_label = "الحساب '{{.Label}}' موجود بالفعل"
+    duplicate_secret = "يوجد حساب بهذا المفتاح السري بالفعل: {{.Label}}"
+    show = "إظهار"
+    hide = "إخفاء"
+    otp_settings = "إعدادات OTP"
+    otp_warning = "⚠ إعدادات OTP · قد يؤدي تغييرها إلى كسر الرموز"
+    issuer = "المُصدر"
+    account = "الحساب"
+    secret = "السر"
+    algorithm = "الخوارزمية"
+    digits = "الأرقام"
+    period = "المدة (ث)"
+    select = "اختيار"
+    save = "حفظ"
+    cancel = "إلغاء"
+    confirm_sensitive = "⚠ تم تعديل إعدادات OTP — اضغط ⏎ مجددًا للتأكيد"
+
+  [tui.header]
+    accounts = "{{.Total}} حسابات · {{.Pinned}} مثبّت"
+    vault = "الخزنة "
+    timer_30s = "حسابات 30ث  "
+
+  [tui.columns]
+    issuer = "المُصدر"
+    account = "الحساب"
+    code = "الرمز"
+    next = "التالي"
+    ttl = "المتبقي"
+
+  [tui.group]
+    pinned = "مثبّت"
+    matches = "نتائج"
+    all = "الكل"
+
+  [tui.search]
+    placeholder = "ابحث عن المُصدر أو الحساب"
+
+  [tui.detail]
+    next = "التالي {{.Code}}"
+    type = "النوع"
+    period = "المدة"
+    digits = "الأرقام"
+    algorithm = "الخوارزمية"
+    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
+    pin = "تثبيت"
+    unpin = "إلغاء التثبيت"
+
+  [tui.lock]
+    status_min = "🔓 يُقفل خلال {{.Minutes}}د"
+    status_sec = "🔓 يُقفل خلال {{.Seconds}}ث"
+    password_prompt = "كلمة المرور  "
+    title = "🔒 الخزنة {{.Vault}}"
+    hint = "⏎ فتح · esc خروج"
+    open_error = "تعذر فتح الخزنة"
+    auth_error = "كلمة المرور غير صحيحة أو الخزنة تالفة"

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
@@ -93,7 +94,7 @@ func buildRows(accounts []vault.Item, query string, pinned map[string]bool) []ro
 			rows = append(rows, r)
 		}
 	}
-	addGroup("PINNED", pins)
+	addGroup(localize.T("tui.group.pinned"), pins)
 
 	if len(pins) > 0 && len(others) > 0 {
 		rows = append(rows, row{}) // Non-selectable divider between groups.
@@ -101,9 +102,9 @@ func buildRows(accounts []vault.Item, query string, pinned map[string]bool) []ro
 
 	name := ""
 	if query != "" {
-		name = "MATCHES"
+		name = localize.T("tui.group.matches")
 	} else if len(pins) > 0 {
-		name = "ALL"
+		name = localize.T("tui.group.all")
 	}
 
 	addGroup(name, others)

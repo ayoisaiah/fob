@@ -1,7 +1,7 @@
 package app
 
 import (
-	"fmt"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,7 +10,9 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/nicksnyder/go-i18n/v2/i18n"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
@@ -103,9 +105,9 @@ func (m *tuiModel) startEdit() tea.Cmd {
 		digitsIdx:  digitsIdx,
 	}
 	ed.period.CharLimit = editPeriodMaxLen
-	ed.issuer.Placeholder = "required"
-	ed.account.Placeholder = "optional"
-	ed.secret.Placeholder = "Base32 secret"
+	ed.issuer.Placeholder = localize.T("tui.edit.issuer_placeholder")
+	ed.account.Placeholder = localize.T("tui.edit.account_placeholder")
+	ed.secret.Placeholder = localize.T("tui.edit.secret_placeholder")
 	ed.period.Placeholder = "30"
 
 	m.editing = true
@@ -285,7 +287,7 @@ func (m *tuiModel) submitEdit() {
 	secret := ed.secret.Value()
 
 	if issuer == "" {
-		ed.err = "issuer cannot be empty"
+		ed.err = localize.T("tui.edit.issuer_empty")
 		ed.setFocus(editFieldIssuer)
 
 		return
@@ -298,7 +300,7 @@ func (m *tuiModel) submitEdit() {
 
 	period, err := strconv.Atoi(strings.TrimSpace(ed.period.Value()))
 	if err != nil {
-		ed.err = "period must be a positive integer"
+		ed.err = localize.T("tui.edit.period_invalid")
 		ed.setFocus(editFieldPeriod)
 
 		return
@@ -390,14 +392,17 @@ func (m *tuiModel) applyInMemoryEdit(oldLabel string, updated *vault.Item) error
 		}
 
 		if newLabel != oldLabel && other.Label() == newLabel {
-			return fmt.Errorf("authenticator '%s' already exists", newLabel)
+			return errors.New(localize.TWithOpts(&i18n.LocalizeConfig{
+				MessageID:    "tui.edit.duplicate_label",
+				TemplateData: map[string]string{"Label": newLabel},
+			}))
 		}
 
 		if updated.Secret == otp.NormalizeSecret(other.Secret) {
-			return fmt.Errorf(
-				"an authenticator with this secret key already exists: %s",
-				other.Label(),
-			)
+			return errors.New(localize.TWithOpts(&i18n.LocalizeConfig{
+				MessageID:    "tui.edit.duplicate_secret",
+				TemplateData: map[string]string{"Label": other.Label()},
+			}))
 		}
 	}
 
@@ -439,9 +444,9 @@ func (m *tuiModel) editView() string {
 		return body.Background(panel).Render(value)
 	}
 
-	toggleAction := "show"
+	toggleAction := localize.T("tui.edit.show")
 	if ed.showSecret {
-		toggleAction = "hide"
+		toggleAction = localize.T("tui.edit.hide")
 	}
 
 	shortcut := func(k, desc string) string {
@@ -449,37 +454,52 @@ func (m *tuiModel) editView() string {
 	}
 	sep := dim.Background(panel).Render(" · ")
 
-	otpHeader := dim.Background(panel).Render("OTP Settings")
+	otpHeader := dim.Background(panel).Render(localize.T("tui.edit.otp_settings"))
 	if ed.sensitiveFocused() || ed.sensitiveChanged() {
 		otpHeader = yellow.Background(panel).
-			Render("⚠ OTP Settings · changing these may break codes")
+			Render(localize.T("tui.edit.otp_warning"))
 	}
 
 	rows := []string{
-		primary.Background(panel).Render("Edit Account"),
+		primary.Background(panel).Render(localize.T("tui.edit.title")),
 		dim.Background(panel).Render(ed.target),
 		"",
-		labelStyle(editFieldIssuer).Render("Issuer") + ed.issuer.View(),
-		labelStyle(editFieldAccount).Render("Account") + ed.account.View(),
+		labelStyle(editFieldIssuer).Render(localize.T("tui.edit.issuer")) + ed.issuer.View(),
+		labelStyle(editFieldAccount).Render(localize.T("tui.edit.account")) + ed.account.View(),
 		"",
 		otpHeader,
-		labelStyle(editFieldSecret).Render("Secret") + ed.secret.View(),
-		labelStyle(editFieldAlgorithm).Render("Algorithm") +
+		labelStyle(editFieldSecret).Render(localize.T("tui.edit.secret")) + ed.secret.View(),
+		labelStyle(editFieldAlgorithm).Render(localize.T("tui.edit.algorithm")) +
 			renderSelector(editFieldAlgorithm, string(editAlgorithms[ed.algoIdx])),
-		labelStyle(editFieldDigits).Render("Digits") +
+		labelStyle(editFieldDigits).Render(localize.T("tui.edit.digits")) +
 			renderSelector(editFieldDigits, strconv.Itoa(editDigits[ed.digitsIdx])),
-		labelStyle(editFieldPeriod).Render("Period (s)") + ed.period.View(),
+		labelStyle(editFieldPeriod).Render(localize.T("tui.edit.period")) + ed.period.View(),
 		"",
-		shortcut("tab/↑↓", "move") + sep + shortcut("←/→", "select") + sep +
-			shortcut("ctrl+r", toggleAction),
-		shortcut("⏎", "save") + sep + shortcut("esc", "cancel"),
+		shortcut(
+			"tab/↑↓",
+			localize.T("tui.help.move"),
+		) + sep + shortcut(
+			"←/→",
+			localize.T("tui.edit.select"),
+		) + sep +
+			shortcut(
+				"ctrl+r",
+				toggleAction,
+			),
+		shortcut(
+			"⏎",
+			localize.T("tui.edit.save"),
+		) + sep + shortcut(
+			"esc",
+			localize.T("tui.edit.cancel"),
+		),
 	}
 
 	if ed.confirmSensitive {
 		rows = append(
 			rows,
 			"",
-			yellow.Background(panel).Render("⚠ OTP settings modified — press ⏎ again to confirm"),
+			yellow.Background(panel).Render(localize.T("tui.edit.confirm_sensitive")),
 		)
 	}
 

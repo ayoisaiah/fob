@@ -10,19 +10,20 @@ import (
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 var exportCmd = cli.Command{
 	Name:  "export",
-	Usage: "Export TOTP accounts to a backup format",
+	Usage: localize.T("cmd.export.usage"),
 	Flags: []cli.Flag{
 		&cli.StringFlag{
-			Name:     "format",
-			Aliases:  []string{"f"},
-			Required: true,
-			Usage:    "Export format (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
+			Name:    "format",
+			Aliases: []string{"f"},
+			Value:   string(config.FormatFob),
+			Usage:   "Export format (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
 		},
 		&cli.StringFlag{
 			Name:    "output",

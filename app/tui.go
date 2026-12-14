@@ -2,16 +2,17 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/urfave/cli/v3"
 	"golang.design/x/clipboard"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
@@ -82,7 +83,7 @@ func newPanelInput(placeholder string) textinput.Model {
 func newTUIModel(items []vault.Item) *tuiModel { return newTUIAt(items, time.Now) }
 
 func newTUIAt(items []vault.Item, now func() time.Time) *tuiModel {
-	q := newPanelInput("search issuer or account")
+	q := newPanelInput(localize.T("tui.search.placeholder"))
 	m := &tuiModel{
 		vaultName: config.DefaultVault, accounts: items, icons: true, query: q,
 		width: defaultTermWidth, height: defaultTermHeight, now: now(), nowFunc: now,
@@ -219,21 +220,31 @@ func (m *tuiModel) copySelected(next bool) tea.Cmd {
 
 	code, err := generateCode(it, m.now, next)
 	if err != nil {
-		m.notify("Unable to generate code")
+		m.notify(localize.T("tui.toast.generate_error"))
 		return nil
 	}
 
 	if writeClipboard(code) != nil {
-		m.notify("clipboard unavailable")
+		m.notify(localize.T("tui.toast.clipboard_unavailable"))
 		return nil
 	}
 
 	if m.clipboardClear <= 0 {
-		m.notify(fmt.Sprintf("✓ Copied %s", it.Issuer))
+		m.notify(localize.TWithOpts(&i18n.LocalizeConfig{
+			MessageID:    "tui.toast.copied",
+			TemplateData: map[string]string{"Issuer": it.Issuer},
+		}))
+
 		return nil
 	}
 
-	m.notify(fmt.Sprintf("✓ Copied %s · clipboard clears in %s", it.Issuer, m.clipboardClear))
+	m.notify(localize.TWithOpts(&i18n.LocalizeConfig{
+		MessageID: "tui.toast.copied_clear",
+		TemplateData: map[string]string{
+			"Issuer": it.Issuer,
+			"Delay":  m.clipboardClear.String(),
+		},
+	}))
 
 	return tea.Tick(m.clipboardClear, func(time.Time) tea.Msg { return clearClipMsg{code} })
 }
@@ -247,7 +258,7 @@ func (m *tuiModel) togglePin() {
 
 	pin := !m.pinned[label]
 	if m.unlocked != nil && m.unlocked.SetPinned(label, pin) != nil {
-		m.notify("Could not save pin")
+		m.notify(localize.T("tui.toast.pin_error"))
 		return
 	}
 
@@ -283,7 +294,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case clearClipMsg:
 		if msg.code != "" && m.readClip() == msg.code && writeClipboard("") != nil {
-			m.notify("Could not clear clipboard")
+			m.notify(localize.T("tui.toast.clipboard_clear_error"))
 		}
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -379,7 +390,7 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, keys.edit):
 		return m.startEdit()
 	case key.Matches(msg, keys.add):
-		m.notify("coming soon")
+		m.notify(localize.T("tui.toast.coming_soon"))
 	}
 
 	return nil

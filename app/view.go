@@ -9,7 +9,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/nicksnyder/go-i18n/v2/i18n"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
@@ -168,15 +170,27 @@ func (m *tuiModel) headerTimer(width int) string {
 
 func (m *tuiModel) header() string {
 	innerWidth := max(1, m.width-2*headerPadding)
-	counts := dim.Render(fmt.Sprintf("%d accounts · %d pinned", len(m.accounts), len(m.pinned)))
-	identity := dim.Render("Vault ") + primary.Render(m.vaultName) + dim.Render(" · "+VersionString)
+	counts := dim.Render(localize.TWithOpts(&i18n.LocalizeConfig{
+		MessageID: "tui.header.accounts",
+		TemplateData: map[string]any{
+			"Total":  len(m.accounts),
+			"Pinned": len(m.pinned),
+		},
+	}))
+	identity := dim.Render(
+		localize.T("tui.header.vault"),
+	) + primary.Render(
+		m.vaultName,
+	) + dim.Render(
+		" · "+VersionString,
+	)
 	status := dim.Render(m.lockStatus())
 
 	timer := ""
 	if m.width < wideLayoutMinWidth {
 		timer = m.headerTimer(compactTimerWidth)
 		if timer != "" && m.showTTL {
-			timer = dim.Render("30s accounts  ") + timer
+			timer = dim.Render(localize.T("tui.header.timer_30s")) + timer
 		}
 	}
 
@@ -285,7 +299,14 @@ func (m *tuiModel) columns(width, index int) string {
 		widths = widths[:5]
 	}
 
-	values := []string{"", "ISSUER", "ACCOUNT", "CODE", "NEXT", "TTL"}
+	values := []string{
+		"",
+		localize.T("tui.columns.issuer"),
+		localize.T("tui.columns.account"),
+		localize.T("tui.columns.code"),
+		localize.T("tui.columns.next"),
+		localize.T("tui.columns.ttl"),
+	}
 	styles := []lipgloss.Style{accent, dim, dim, dim, dim, dim}
 	match := yellow
 
@@ -364,15 +385,15 @@ func (m *tuiModel) list(width, height int) string {
 
 	lines := []string{m.columns(width, -1), divider}[:listHeaderHeight(height)]
 	if len(m.rows) == 0 {
-		message := fmt.Sprintf(
-			"No authenticators in vault yet. Run '%s' to add one.",
-			enrollmentCommand(m.vaultName),
-		)
+		message := localize.TWithOpts(&i18n.LocalizeConfig{
+			MessageID:    "tui.status.no_authenticators",
+			TemplateData: map[string]string{"Cmd": enrollmentCommand(m.vaultName)},
+		})
 		if m.searching {
-			message = fmt.Sprintf(
-				"No accounts match %q. esc clears the search, a adds one.",
-				m.query.Value(),
-			)
+			message = localize.TWithOpts(&i18n.LocalizeConfig{
+				MessageID:    "tui.status.no_match",
+				TemplateData: map[string]string{"Query": fmt.Sprintf("%q", m.query.Value())},
+			})
 		}
 
 		lines = append(lines, body.Width(width).Render(message))
@@ -395,7 +416,12 @@ func (m *tuiModel) list(width, height int) string {
 		}
 
 		if m.searching {
-			label = strings.Replace(label, "ALL ", "MATCHES ", 1)
+			label = strings.Replace(
+				label,
+				localize.T("tui.group.all")+" ",
+				localize.T("tui.group.matches")+" ",
+				1,
+			)
 		}
 
 		lines = append(lines, dim.Render("   "+label))
@@ -435,9 +461,9 @@ func (m *tuiModel) detail(height int) string {
 			return muted.Render(fmt.Sprintf("%-14s", label)) + text.Render(fmt.Sprint(value))
 		}
 
-		action := "p pin"
+		action := localize.T("tui.detail.pin")
 		if m.pinned[it.Label()] {
-			action = "p unpin"
+			action = localize.T("tui.detail.unpin")
 		}
 
 		name := title.Render(it.Issuer)
@@ -450,16 +476,31 @@ func (m *tuiModel) detail(height int) string {
 		digits := title.Foreground(timerColor).Width(inner).Align(lipgloss.Center).Render(code)
 		fillStyle := text.Foreground(timerColor)
 		bar := progress(left, it.Period, inner, &fillStyle, &muted)
-		next := muted.Render("next " + formatted(it, m.now, true))
-		remaining := text.Foreground(timerColor).Render(fmt.Sprintf("%ds left", left))
+		next := muted.Render(localize.TWithOpts(&i18n.LocalizeConfig{
+			MessageID:    "tui.detail.next",
+			TemplateData: map[string]string{"Code": formatted(it, m.now, true)},
+		}))
+		remaining := text.Foreground(timerColor).Render(localize.TWithOpts(&i18n.LocalizeConfig{
+			MessageID:    "tui.status.seconds_left",
+			TemplateData: map[string]any{"Seconds": left},
+		}))
 		metadata := strings.Join([]string{
 			field(
-				"Type",
+				localize.T("tui.detail.type"),
 				strings.ToUpper(string(it.Type)),
-			), field("Period", fmt.Sprintf("%ds", it.Period)),
-			field("Digits", it.Digits), field("Algorithm", it.Algorithm),
+			), field(localize.T("tui.detail.period"), fmt.Sprintf("%ds", it.Period)),
+			field(localize.T("tui.detail.digits"), it.Digits),
+			field(localize.T("tui.detail.algorithm"), it.Algorithm),
 		}, "\n")
-		actions := accent.Background(panel).Render("⏎ copy   n copy next   " + action)
+		shortcut := func(k, desc string) string {
+			return accent.Background(panel).Render(k) +
+				muted.Render(" ") +
+				text.Render(desc)
+		}
+		sep := muted.Render("   ")
+		actions := shortcut("⏎", localize.T("tui.help.copy")) + sep +
+			shortcut("n", localize.T("tui.help.next")) + sep +
+			shortcut("p", action)
 		name = ansi.Wrap(name, inner, "")
 		timing := bar + "\n" + spread(next, remaining, inner)
 		// Reserve room for all content before adding up to two blank lines per gap.

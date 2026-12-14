@@ -7,6 +7,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/report"
 )
@@ -21,7 +22,7 @@ var (
 var mvCmd = cli.Command{
 	Name:      "mv",
 	Aliases:   []string{"rename"},
-	Usage:     "Rename an authenticator without re-enrolling",
+	Usage:     localize.T("cmd.mv.usage"),
 	ArgsUsage: "<issuer>[:<account>] <new-issuer>[:<new-account>]",
 	Action:    mvAction,
 }
