@@ -19,6 +19,7 @@ require (
 	github.com/urfave/cli/v3 v3.15.1
 	golang.design/x/clipboard v0.11.0
 	golang.org/x/crypto v0.61.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
 )
@@ -65,6 +66,5 @@ require (
 	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/mobile v0.0.0-20250606033058-a2a15c67f36f // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1 // indirect
 )

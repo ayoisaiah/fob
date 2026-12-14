@@ -85,7 +85,7 @@ func Get() *Config {
 }
 
 func loadPaths() (*AppPaths, error) {
-	vaultPath, err := xdg.DataFile(filepath.Join(AppName, VaultFilename))
+	vaultPath, err := resolveVaultPath()
 	if err != nil {
 		return nil, errResolvePath.Wrap(err)
 	}
@@ -103,31 +103,6 @@ func loadPaths() (*AppPaths, error) {
 		Vault:  vaultPath,
 		Config: configPath,
 	}, nil
-}
-
-func ensureSecureDir(path string) error {
-	info, err := os.Stat(path)
-	if err == nil {
-		mode := info.Mode().Perm()
-		if mode&0o077 != 0 {
-			return errInsecurePermissions.WithCtx(map[string]any{
-				"path":    path,
-				"current": fmt.Sprintf("%#o", mode),
-			})
-		}
-
-		return nil
-	}
-
-	if os.IsNotExist(err) {
-		if mkdirErr := os.MkdirAll(path, privateDirMode); mkdirErr != nil {
-			return errCreateConfigDir.WithCtx(path).Wrap(mkdirErr)
-		}
-
-		return nil
-	}
-
-	return errCheckConfigDir.WithCtx(path).Wrap(err)
 }
 
 // Init creates a new Config with default values and applies options.

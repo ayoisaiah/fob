@@ -17,10 +17,6 @@ var (
 		Message: "failed to check config directory",
 	}
 
-	errInsecurePermissions = &apperr.Error{
-		Message: "insecure directory permissions (must be 0700)",
-	}
-
 	errWriteConfig = &apperr.Error{
 		Message: "writing default config failed",
 	}

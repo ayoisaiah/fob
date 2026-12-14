@@ -184,7 +184,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 }
 
 func writeExport(path string, data []byte, overwrite bool) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".fob-export-*")
+	tmp, err := createExportTemp(filepath.Dir(path))
 	if err != nil {
 		return err
 	}

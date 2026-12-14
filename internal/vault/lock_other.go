@@ -8,12 +8,20 @@ import (
 	"time"
 )
 
+const (
+	lockTimeout      = 5 * time.Second
+	lockMode         = 0o600
+	lockPollInterval = 25 * time.Millisecond
+)
+
 func acquireFileLock(lockPath string) (func(), error) {
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(lockTimeout)
+
 	for {
-		f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, lockMode)
 		if err == nil {
 			_ = f.Close()
+
 			return func() {
 				_ = os.Remove(lockPath)
 			}, nil
@@ -23,6 +31,6 @@ func acquireFileLock(lockPath string) (func(), error) {
 			return nil, fmt.Errorf("failed to lock vault: %w", err)
 		}
 
-		time.Sleep(25 * time.Millisecond)
+		time.Sleep(lockPollInterval)
 	}
 }

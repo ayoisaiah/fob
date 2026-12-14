@@ -61,6 +61,7 @@ build-win:
 
 lint:
 	@{{toolprefix}} golangci-lint run ./...
+	@LINT=$({{toolprefix}} -n golangci-lint); GOOS=windows "$LINT" run ./...
 
 fmt:
 	@{{toolprefix}} gofumpt -l -w .

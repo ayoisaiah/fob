@@ -1,7 +1,6 @@
 name: Release stable
 
 env:
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   TAG_NAME: ${{ inputs.tag_name || github.event.client_payload.tag_name }}
 
 on:
@@ -15,16 +14,11 @@ on:
     types: [release_stable]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-    strategy:
-      matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-15]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -32,6 +26,7 @@ jobs:
         with:
           ref: ${{ inputs.tag_name || github.event.client_payload.tag_name }}
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-go@v6
         with:
@@ -43,41 +38,44 @@ jobs:
       - name: Install Just
         uses: taiki-e/install-action@just
 
-      - name: Install X11 development headers
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev
-
       - name: Run Go Vulnerability Check
         run: just vulncheck
 
-      - name: Package native binary
-        run: |
-          just release
-          go version -m dist/*/fob | grep -F 'CGO_ENABLED=1'
+      - name: Build release archives
+        run: just release
+
       - uses: actions/upload-artifact@v4
         with:
-          name: archive-${{ matrix.runner }}
-          path: dist/*.tar.gz
+          name: release-archives
           if-no-files-found: error
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
 
   release_stable:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: archive-*
-          merge-multiple: true
-      - name: Publish all four native archives together
+          name: release-archives
+          path: dist
+
+      - name: Publish release archives
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          archives=(*.tar.gz)
-          test "${#archives[@]}" -eq 4
-          sha256sum *.tar.gz > checksums.txt
+          shopt -s nullglob
+          archives=(dist/*.tar.gz dist/*.zip)
+          test "${#archives[@]}" -eq 6
+          test -s dist/checksums.txt
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" *.tar.gz checksums.txt --clobber
+            gh release upload "$TAG_NAME" "${archives[@]}" dist/checksums.txt --clobber
           else
-            gh release create "$TAG_NAME" *.tar.gz checksums.txt --verify-tag --generate-notes
+            gh release create "$TAG_NAME" "${archives[@]}" dist/checksums.txt --verify-tag --generate-notes
           fi

@@ -12,32 +12,18 @@ before:
     - go mod download
 
 builds:
-  # Each CI runner builds only its native target so the clipboard uses CGO.
-  - &native
-    id: linux-amd64
-    skip: '{{ or (ne .Runtime.Goos "linux") (ne .Runtime.Goarch "amd64") }}'
-    env: [CGO_ENABLED=1]
-    goos: [linux]
-    goarch: [amd64]
+  - env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
     main: ./cmd/fob
     ldflags:
       - -s -w -X github.com/ayoisaiah/fob/app.VersionString=v{{ .Version }}
-  - <<: *native
-    id: linux-arm64
-    skip: '{{ or (ne .Runtime.Goos "linux") (ne .Runtime.Goarch "arm64") }}'
-    goarch: [arm64]
-  - <<: *native
-    id: darwin-amd64
-    skip: '{{ or (ne .Runtime.Goos "darwin") (ne .Runtime.Goarch "amd64") }}'
-    goos: [darwin]
-  - <<: *native
-    id: darwin-arm64
-    skip: '{{ or (ne .Runtime.Goos "darwin") (ne .Runtime.Goarch "arm64") }}'
-    goos: [darwin]
-    goarch: [arm64]
 
 archives:
-  - files:
+  - format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
       - LICENCE
       - README.md
 

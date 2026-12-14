@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -15,7 +16,11 @@ func TestCLI_EndToEnd(t *testing.T) {
 	}
 
 	tmpDir := t.TempDir()
+
 	binPath := filepath.Join(tmpDir, "fob")
+	if runtime.GOOS == "windows" {
+		binPath += ".exe"
+	}
 
 	buildCmd := exec.Command(
 		"go",
@@ -33,7 +38,8 @@ func TestCLI_EndToEnd(t *testing.T) {
 	dataHome := filepath.Join(tmpDir, "data")
 
 	configHome := filepath.Join(tmpDir, "config")
-	if err := os.MkdirAll(filepath.Join(dataHome, "fob"), 0o700); err != nil {
+
+	if err := os.MkdirAll(dataHome, 0o700); err != nil {
 		t.Fatal(err)
 	}
 
@@ -271,7 +277,9 @@ func TestCLI_EndToEnd(t *testing.T) {
 		}
 	}
 
-	existing := filepath.Join(tmpDir, "vault.enc")
+	exportDir := exportTestDir(t)
+
+	existing := filepath.Join(exportDir, "vault.enc")
 	if err := os.WriteFile(existing, []byte("original"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -289,14 +297,11 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatalf("forced overwrite: %v %s", err, stderr)
 	}
 
-	if info, err := os.Stat(existing); err != nil || info.Mode().Perm() != 0o600 ||
-		info.Size() <= 8 {
-		t.Fatal("expected a private replacement export")
-	}
+	assertPrivateExport(t, existing)
 
 	// 11. Export to file and stdout across formats, then re-import into a fresh vault
 	for _, fmtName := range []string{"otpauth", "stratum", "aegis", "2fas", "google", "bitwarden", "fob"} {
-		exportFile := filepath.Join(tmpDir, "export-"+fmtName+".bak")
+		exportFile := filepath.Join(exportDir, "export-"+fmtName+".bak")
 
 		out, errOut, err = runFob(
 			"",
@@ -311,10 +316,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 			t.Fatalf("export %s to file failed: %v out=%q err=%q", fmtName, err, out, errOut)
 		}
 
-		info, statErr := os.Stat(exportFile)
-		if statErr != nil || info.Mode().Perm() != 0o600 {
-			t.Fatalf("export %s file permissions: %v mode=%v", fmtName, statErr, info.Mode().Perm())
-		}
+		assertPrivateExport(t, exportFile)
 
 		vaultName := "restore-" + fmtName
 
