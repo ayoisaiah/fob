@@ -2,6 +2,8 @@
 
 `fob` generates TOTP 2FA codes in your terminal. It provides both a pipe-friendly CLI for scripts and a searchable TUI for interactive use.
 
+![fob TUI](docs/screenshot.png)
+
 ## Installation
 
 Download a prebuilt archive for Linux, macOS, or Windows (`amd64` / `arm64`) from [GitHub Releases](https://github.com/ayoisaiah/fob/releases), or install from source (Go 1.27.5+):
