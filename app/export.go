@@ -206,7 +206,7 @@ func confirmExport(
 	overwrite, encrypt bool,
 ) (bool, error) {
 	title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", count, format)
-	desc := "Anyone with this output can generate your 2FA codes."
+	desc := yellow.Render("⚠ Anyone with this output can generate your 2FA codes.")
 
 	if overwrite {
 		if !isTerminal(os.Stdin) {
@@ -233,6 +233,10 @@ func confirmExport(
 		)
 	}
 
+	km := huh.NewDefaultKeyMap()
+	km.Quit.SetKeys(keyCtrlC, keyEsc)
+	km.Quit.SetHelp(keyEsc, "cancel")
+
 	confirmed := false
 	form := huh.NewForm(
 		huh.NewGroup(
@@ -243,9 +247,13 @@ func confirmExport(
 				Negative("Cancel").
 				Value(&confirmed),
 		),
-	).WithOutput(cmd.ErrWriter)
+	).WithKeyMap(km).WithOutput(cmd.ErrWriter)
 
 	if err := form.Run(); err != nil {
+		if errors.Is(err, huh.ErrUserAborted) {
+			return false, nil
+		}
+
 		return false, err
 	}
 
