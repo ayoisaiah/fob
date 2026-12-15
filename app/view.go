@@ -127,11 +127,13 @@ func progress(left, period, width int, fillStyle, trackStyle *lipgloss.Style) st
 	return fillStyle.Render(fill) + trackStyle.Render(track)
 }
 
-func spread(left, right string, width int) string {
-	return left + strings.Repeat(
-		" ",
-		max(0, width-lipgloss.Width(left)-lipgloss.Width(right)),
-	) + right
+func spread(left, right string, width int, bg ...lipgloss.Style) string {
+	gap := strings.Repeat(" ", max(0, width-lipgloss.Width(left)-lipgloss.Width(right)))
+	if gap != "" && len(bg) > 0 {
+		gap = bg[0].Render(gap)
+	}
+
+	return left + gap + right
 }
 
 var wordmark = [...]string{
@@ -502,7 +504,7 @@ func (m *tuiModel) detail(height int) string {
 			shortcut("n", localize.T("tui.help.next")) + sep +
 			shortcut("p", action)
 		name = ansi.Wrap(name, inner, "")
-		timing := bar + "\n" + spread(next, remaining, inner)
+		timing := bar + "\n" + spread(next, remaining, inner, muted)
 		// Reserve room for all content before adding up to two blank lines per gap.
 		compact := strings.Join([]string{name, digits, timing, metadata, actions}, "\n")
 		spare := max(0, height-lipgloss.Height(compact))
