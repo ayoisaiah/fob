@@ -70,6 +70,8 @@ fob [OPTIONS] [QUERY]
 [tui]
   [tui.help]
     move = "перемещение"
+    top = "в начало"
+    bottom = "в конец"
     search = "поиск"
     copy = "копировать"
     next = "след. код"

@@ -70,6 +70,8 @@ fob [OPTIONS] [QUERY]
 [tui]
   [tui.help]
     move = "تحريك"
+    top = "الانتقال للأعلى"
+    bottom = "الانتقال للأسفل"
     search = "بحث"
     copy = "نسخ"
     next = "نسخ التالي"

@@ -70,6 +70,8 @@ fob [OPTIONS] [QUERY]
 [tui]
   [tui.help]
     move = "移動"
+    top = "移至頂部"
+    bottom = "移至底部"
     search = "搜尋"
     copy = "複製"
     next = "複製下一個"

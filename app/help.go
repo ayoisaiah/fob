@@ -11,7 +11,9 @@ import (
 	"github.com/ayoisaiah/fob/internal/localize"
 )
 
-type keyMap struct{ move, search, copy, next, pin, add, edit, lock, help, quit key.Binding }
+type keyMap struct {
+	move, top, bottom, search, copy, next, pin, add, edit, lock, help, quit key.Binding
+}
 
 func binding(label, desc string, names ...string) key.Binding {
 	if len(names) == 0 {
@@ -23,6 +25,8 @@ func binding(label, desc string, names ...string) key.Binding {
 
 var keys = keyMap{
 	move:   binding("↑↓ jk", localize.T("tui.help.move"), "up", "down", "j", "k"),
+	top:    binding("gg/home", localize.T("tui.help.top"), "home"),
+	bottom: binding("G/end", localize.T("tui.help.bottom"), "G", "end"),
 	search: binding("/", localize.T("tui.help.search")),
 	copy:   binding("⏎", localize.T("tui.help.copy"), "enter", "c"),
 	next:   binding("n", localize.T("tui.help.next")),
@@ -40,9 +44,9 @@ func (k *keyMap) ShortHelp() []key.Binding {
 
 func (k *keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{k.move, k.search, binding("esc", localize.T("tui.help.clear_leave"))},
-		{k.copy, k.next, binding("p", localize.T("tui.help.pin_unpin"))},
-		{k.add, k.edit, k.lock},
+		{k.move, k.top, k.bottom},
+		{k.search, binding("esc", localize.T("tui.help.clear_leave")), k.copy, k.next},
+		{binding("p", localize.T("tui.help.pin_unpin")), k.add, k.edit, k.lock},
 		{k.help, k.quit, binding("ctrl+c", localize.T("tui.help.quit"))},
 	}
 }

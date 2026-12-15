@@ -38,6 +38,8 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"flag.copy.usage",
 		"flag.raw.usage",
 		"tui.help.move",
+		"tui.help.top",
+		"tui.help.bottom",
 		"tui.help.search",
 		"tui.help.copy",
 		"tui.help.next",

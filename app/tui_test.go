@@ -434,6 +434,67 @@ func TestPinAndNavigation(t *testing.T) {
 	}
 }
 
+func TestJumpNavigation(t *testing.T) {
+	items := []vault.Item{
+		{Issuer: "A", Pinned: true},
+		{Issuer: "B"},
+		{Issuer: "C"},
+		{Issuer: "D"},
+		{Issuer: "E"},
+	}
+	m := newTUIModel(items)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 10})
+
+	send := func(msg tea.KeyPressMsg) {
+		m.Update(msg)
+	}
+	press := func(s string) {
+		for _, r := range s {
+			send(tea.KeyPressMsg{Code: r, Text: string(r)})
+		}
+	}
+	assertSelected := func(want string) {
+		t.Helper()
+
+		it := m.rows[m.cursor].item
+		if it == nil || it.Issuer != want {
+			t.Fatalf("selected = %v, want %q", it, want)
+		}
+	}
+
+	assertSelected("A")
+
+	// Single 'g' waits for second 'g'; a different key cancels it and runs normally.
+	press("gj")
+	assertSelected("B")
+
+	// G jumps to bottom.
+	press("G")
+	assertSelected("E")
+
+	// gg jumps to top (skipping group header).
+	press("gg")
+	assertSelected("A")
+
+	// End jumps to bottom, Home jumps to top.
+	send(tea.KeyPressMsg{Code: tea.KeyEnd})
+	assertSelected("E")
+	send(tea.KeyPressMsg{Code: tea.KeyHome})
+	assertSelected("A")
+
+	// In search mode, g/G/gg type into the query instead of jumping.
+	press("/gg")
+
+	if m.query.Value() != "gg" {
+		t.Fatalf("query = %q, want %q", m.query.Value(), "gg")
+	}
+
+	// Empty list does not panic on jump.
+	empty := newTUIModel(nil)
+	empty.Update(tea.KeyPressMsg{Code: 'G', Text: "G"})
+	empty.Update(tea.KeyPressMsg{Code: tea.KeyHome})
+}
+
 func TestSharedCountdown(t *testing.T) {
 	for _, tc := range []struct {
 		timer   string

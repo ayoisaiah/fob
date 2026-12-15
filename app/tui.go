@@ -62,6 +62,7 @@ type tuiModel struct {
 	editing        bool
 	showTTL        bool
 	icons          bool
+	pendingG       bool
 }
 
 func newPanelInput(placeholder string) textinput.Model {
@@ -189,6 +190,20 @@ func (m *tuiModel) rebuild(keep string) {
 
 func (m *tuiModel) move(step int) {
 	for i := m.cursor + step; i >= 0 && i < len(m.rows); i += step {
+		if m.rows[i].item != nil {
+			m.cursor = i
+			return
+		}
+	}
+}
+
+func (m *tuiModel) jump(top bool) {
+	start, step := 0, 1
+	if !top {
+		start, step = len(m.rows)-1, -1
+	}
+
+	for i := start; i >= 0 && i < len(m.rows); i += step {
 		if m.rows[i].item != nil {
 			m.cursor = i
 			return
@@ -340,6 +355,9 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 		return m.lockedKey(msg)
 	}
 
+	wasPendingG := m.pendingG
+	m.pendingG = false
+
 	m.lastActivity = m.now
 	switch {
 	case msg.String() == keyCtrlC:
@@ -366,6 +384,14 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 		}
 
 		return m.input(msg)
+	case wasPendingG && msg.String() == "g":
+		m.jump(true)
+	case msg.String() == "g":
+		m.pendingG = true
+	case key.Matches(msg, keys.top):
+		m.jump(true)
+	case key.Matches(msg, keys.bottom):
+		m.jump(false)
 	case key.Matches(msg, keys.lock):
 		m.lock()
 	case key.Matches(msg, keys.quit):

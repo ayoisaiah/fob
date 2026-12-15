@@ -70,6 +70,8 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
 [tui]
   [tui.help]
     move = "bewegen"
+    top = "nach oben"
+    bottom = "nach unten"
     search = "suchen"
     copy = "kopieren"
     next = "nächsten kopieren"
