@@ -20,7 +20,7 @@ fob [OPTIONS] [QUERY]
     heading = "ENVIRONMENT VARIABLES"
     pass = "Vault master password for non-interactive unlock."
     new_pass = "New vault master password when running passwd non-interactively."
-    backup_pass = "Backup password for encrypted Aegis import or export."
+    backup_pass = "Backup password for encrypted fob or Aegis import or export."
 
   [help.color]
     text = "Set to any value to disable coloured output."

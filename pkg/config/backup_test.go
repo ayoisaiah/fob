@@ -13,6 +13,8 @@ const (
 	testGitHubIssuer     = "GitHub"
 	testCloudflareIssuer = "Cloudflare"
 	testBackupSecret     = "JBSWY3DPEHPK3PXP"
+	testSecondSecret     = "MZXW6YTB"
+	testOpsAccount       = "ops"
 )
 
 func TestParseBackupFormat(t *testing.T) {
@@ -360,8 +362,8 @@ func TestEncryptedAegisBackup(t *testing.T) {
 		},
 		{
 			Issuer:  testCloudflareIssuer,
-			Account: "ops",
-			Secret:  "MZXW6YTB",
+			Account: testOpsAccount,
+			Secret:  testSecondSecret,
 			Digits:  6,
 			Period:  60,
 		},
@@ -402,7 +404,8 @@ func TestEncryptedAegisBackup(t *testing.T) {
 			t.Fatalf("entry 0 mismatch: %+v", got[0])
 		}
 
-		if got[1].Issuer != testCloudflareIssuer || got[1].Account != "ops" || got[1].Period != 60 {
+		if got[1].Issuer != testCloudflareIssuer || got[1].Account != testOpsAccount ||
+			got[1].Period != 60 {
 			t.Fatalf("entry 1 mismatch: %+v", got[1])
 		}
 	}
@@ -493,4 +496,148 @@ func TestAegisScryptBudget(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFobBackupRejectsMalformedEncryptionFlag(t *testing.T) {
+	t.Parallel()
+
+	data := []byte(
+		`{"version":1,"encrypted":"true","items":[{"issuer":"GitHub","secret":"` + testBackupSecret + `"}]}`,
+	)
+	for _, tc := range []struct {
+		format  config.BackupFormat
+		wantErr string
+	}{
+		{config.FormatFob, "invalid fob JSON backup"},
+		{config.FormatAuto, "invalid JSON backup"},
+	} {
+		_, _, err := config.ParseBackupWithOptions(data, tc.format, config.BackupParseOpts{})
+		if err == nil || err.Error() != tc.wantErr {
+			t.Errorf("format %s: got %v, want %q", tc.format, err, tc.wantErr)
+		}
+	}
+}
+
+func TestEncryptedFobBackup(t *testing.T) {
+	t.Parallel()
+
+	entries := []config.NewOpts{
+		{
+			Issuer:    testGitHubIssuer,
+			Account:   "personal",
+			Secret:    testBackupSecret,
+			Algorithm: config.AlgoSHA256,
+			Digits:    8,
+			Period:    30,
+			Pinned:    true,
+		},
+		{
+			Issuer:  testCloudflareIssuer,
+			Account: testOpsAccount,
+			Secret:  testSecondSecret,
+			Digits:  6,
+			Period:  60,
+		},
+	}
+
+	const password = "correct-horse-battery-staple"
+
+	data, err := config.FormatEncryptedFobBackup(entries, password)
+	if err != nil {
+		t.Fatalf("FormatEncryptedFobBackup failed: %v", err)
+	}
+
+	if strings.Contains(string(data), testBackupSecret) {
+		t.Fatal("encrypted fob backup leaked plaintext secret")
+	}
+
+	for _, format := range []config.BackupFormat{config.FormatAuto, config.FormatFob} {
+		got, skipped, err := config.ParseBackupWithOptions(data, format, config.BackupParseOpts{
+			Password: func() (string, error) { return password, nil },
+		})
+		if err != nil {
+			t.Fatalf("ParseBackupWithOptions(%s) failed: %v", format, err)
+		}
+
+		if skipped != 0 || len(got) != len(entries) {
+			t.Fatalf(
+				"ParseBackupWithOptions(%s) got %d entries (skipped %d), want %d",
+				format,
+				len(got),
+				skipped,
+				len(entries),
+			)
+		}
+
+		if got[0].Secret != testBackupSecret || !got[0].Pinned ||
+			got[0].Algorithm != config.AlgoSHA256 ||
+			got[0].Digits != 8 {
+			t.Fatalf("entry 0 mismatch: %+v", got[0])
+		}
+
+		if got[1].Issuer != testCloudflareIssuer || got[1].Account != testOpsAccount ||
+			got[1].Period != 60 {
+			t.Fatalf("entry 1 mismatch: %+v", got[1])
+		}
+	}
+
+	t.Run("wrong password", func(t *testing.T) {
+		t.Parallel()
+
+		if _, _, err := config.ParseBackupWithOptions(data, config.FormatFob, config.BackupParseOpts{
+			Password: func() (string, error) { return "wrong-password", nil },
+		}); err == nil {
+			t.Fatal("expected error for wrong password")
+		}
+	})
+
+	t.Run("empty password", func(t *testing.T) {
+		t.Parallel()
+
+		if _, err := config.FormatEncryptedFobBackup(entries, ""); err == nil {
+			t.Fatal("expected error for empty export password")
+		}
+
+		if _, _, err := config.ParseBackupWithOptions(data, config.FormatFob, config.BackupParseOpts{
+			Password: func() (string, error) { return "", nil },
+		}); err == nil {
+			t.Fatal("expected error for empty import password")
+		}
+	})
+
+	t.Run("tampered ciphertext", func(t *testing.T) {
+		t.Parallel()
+
+		tampered := strings.Replace(string(data), `"ciphertext": "`, `"ciphertext": "AA`, 1)
+		if _, _, err := config.ParseBackupWithOptions([]byte(tampered), config.FormatFob, config.BackupParseOpts{
+			Password: func() (string, error) { return password, nil },
+		}); err == nil {
+			t.Fatal("expected error for tampered ciphertext")
+		}
+	})
+
+	t.Run("excessive kdf memory rejected before prompt", func(t *testing.T) {
+		t.Parallel()
+
+		bad := `{"version":1,"encrypted":true,"kdf":{"name":"argon2id","salt":"AAAAAAAAAAAAAAAAAAAAAA==","time":3,"memory":99999999,"threads":4},"cipher":{"name":"aes-256-gcm","nonce":"AAAAAAAAAAAAAAAA"},"ciphertext":"AAAA"}`
+		prompted := false
+		_, _, err := config.ParseBackupWithOptions(
+			[]byte(bad),
+			config.FormatFob,
+			config.BackupParseOpts{
+				Password: func() (string, error) {
+					prompted = true
+					return password, nil
+				},
+			},
+		)
+
+		if prompted {
+			t.Fatal("expected KDF bounds check before password prompt")
+		}
+
+		if err == nil {
+			t.Fatal("expected error for excessive KDF memory")
+		}
+	})
 }

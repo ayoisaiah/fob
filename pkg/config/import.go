@@ -69,7 +69,7 @@ func ParseBackupWithOptions(
 	case FormatBitwarden:
 		entries, skipped, err = parseBitwardenBackup(data)
 	case FormatFob:
-		entries, skipped, err = parseFobBackup(data)
+		entries, skipped, err = parseFobBackup(data, opts.Password)
 	case FormatOTPAuth, FormatGoogle:
 		entries, skipped, err = parseLineBackup(data, format)
 	case FormatAuto:
@@ -125,6 +125,7 @@ func detectBackupFormat(data []byte) (BackupFormat, error) {
 		ServicesEncrypted string          `json:"servicesEncrypted"`
 		Encrypted         *bool           `json:"encrypted"`
 		Items             json.RawMessage `json:"items"`
+		Ciphertext        string          `json:"ciphertext"`
 		Version           int             `json:"version"`
 	}
 	if json.Unmarshal(data, &probe) != nil {
@@ -138,6 +139,8 @@ func detectBackupFormat(data []byte) (BackupFormat, error) {
 		return FormatAegis, nil
 	case len(probe.Services) > 0 || probe.ServicesEncrypted != "":
 		return Format2FAS, nil
+	case probe.Version > 0 && probe.Encrypted != nil && *probe.Encrypted && probe.Ciphertext != "":
+		return FormatFob, nil
 	case probe.Encrypted != nil:
 		return FormatBitwarden, nil
 	case probe.Version > 0 && len(probe.Items) > 0:
@@ -502,7 +505,23 @@ func parseBitwardenBackup(data []byte) ([]NewOpts, int, error) {
 	return entries, skipped, nil
 }
 
-func parseFobBackup(data []byte) ([]NewOpts, int, error) {
+func parseFobBackup(data []byte, passwordFn func() (string, error)) ([]NewOpts, int, error) {
+	var envelope struct {
+		Encrypted bool `json:"encrypted"`
+	}
+	if json.Unmarshal(data, &envelope) != nil {
+		return nil, 0, errors.New("invalid fob JSON backup")
+	}
+
+	if envelope.Encrypted {
+		plaintext, err := decryptFobBackup(data, passwordFn)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		data = plaintext
+	}
+
 	var backup struct {
 		Version int `json:"version"`
 		Items   []struct {

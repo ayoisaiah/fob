@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/ayoisaiah/fob/app"
+	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 func TestMain(m *testing.M) {
@@ -262,13 +263,13 @@ func TestCLI_EndToEnd(t *testing.T) {
 		}
 	}
 
-	// 10. Export refuses non-interactive plaintext without --yes
-	_, errOut, err = runFob("", "export")
+	// 10. Unencrypted export refuses non-interactive plaintext without --yes
+	_, errOut, err = runFob("", "export", "--unencrypted")
 	if err == nil || !strings.Contains(errOut, "--yes") {
 		t.Fatalf("expected non-interactive export refusal, got err=%v stderr=%q", err, errOut)
 	}
 
-	defaultExport, errOut, err := runFob("", "export", "--yes")
+	defaultExport, errOut, err := runFob("", "export", "--unencrypted", "--yes")
 	if err != nil || !strings.Contains(defaultExport, `"version": 1`) ||
 		!strings.Contains(defaultExport, `"items"`) {
 		t.Fatalf(
@@ -321,7 +322,16 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, errOut, err = runFob("", "export", "--format", "fob", "--output", existing, "--yes")
+	_, errOut, err = runFob(
+		"",
+		"export",
+		"--format",
+		"fob",
+		"--unencrypted",
+		"--output",
+		existing,
+		"--yes",
+	)
 	if err == nil || !strings.Contains(errOut, force) {
 		t.Fatalf("expected overwrite refusal: %v %s", err, errOut)
 	}
@@ -330,14 +340,14 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatal("refused overwrite changed destination")
 	}
 
-	if _, stderr, err := runFob("", "export", "--format", "fob", "--output", existing, force); err != nil {
+	if _, stderr, err := runFob("", "export", "--format", "fob", "--unencrypted", "--output", existing, force); err != nil {
 		t.Fatalf("forced overwrite: %v %s", err, stderr)
 	}
 
 	assertPrivateExport(t, existing)
 
 	// 11. Export to file and stdout across formats, then re-import into a fresh vault
-	for _, fmtName := range []string{"otpauth", "stratum", "aegis", "2fas", "google", "bitwarden", "fob"} {
+	for _, fmtName := range []string{"otpauth", "stratum", string(config.FormatAegis), "2fas", "google", "bitwarden", string(config.FormatFob)} {
 		exportFile := filepath.Join(exportDir, "export-"+fmtName+".bak")
 
 		out, errOut, err = runFob(
@@ -345,6 +355,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 			"export",
 			"--format",
 			fmtName,
+			"--unencrypted",
 			"--yes",
 			"--output",
 			exportFile,
@@ -384,7 +395,14 @@ func TestCLI_EndToEnd(t *testing.T) {
 	}
 
 	// 12. Export to stdout and re-import with --skip-duplicates
-	exported, errOut, err := runFob("", "export", "--format", "aegis", "--yes")
+	exported, errOut, err := runFob(
+		"",
+		"export",
+		"--format",
+		string(config.FormatAegis),
+		"--unencrypted",
+		"--yes",
+	)
 	if err != nil {
 		t.Fatalf("export to stdout failed: %v %s", err, errOut)
 	}
@@ -394,52 +412,58 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatalf("import --skip-duplicates failed: %v out=%q err=%q", err, out, errOut)
 	}
 
-	// 12b. Encrypted Aegis export and import
-	if _, _, err := runFob("", "export", "--format", "fob", "--encrypt"); err == nil {
-		t.Fatal("expected --encrypt to fail for non-aegis format")
-	}
+	// 12b. Default encrypted export and import (fob and aegis)
+	t.Setenv("FOB_BACKUP_PASS", "backup-pass")
 
-	t.Setenv("FOB_BACKUP_PASS", "aegis-backup-pass")
+	for _, tc := range []struct {
+		format    string
+		ext       string
+		extraArgs []string
+	}{
+		{format: string(config.FormatFob), ext: ".json"},
+		{format: string(config.FormatAegis), ext: ".json", extraArgs: []string{"--format", string(config.FormatAegis)}},
+	} {
+		encExportFile := filepath.Join(exportDir, "export-"+tc.format+"-enc"+tc.ext)
 
-	encExportFile := filepath.Join(exportDir, "export-aegis-enc.json")
+		args := append([]string{"export"}, tc.extraArgs...)
+		args = append(args, "--output", encExportFile)
 
-	out, errOut, err = runFob(
-		"",
-		"export",
-		"--format",
-		"aegis",
-		"--encrypt",
-		"--output",
-		encExportFile,
-	)
-	if err != nil || !strings.Contains(out, "Exported 2 TOTP accounts") {
-		t.Fatalf("encrypted aegis export failed: %v out=%q err=%q", err, out, errOut)
-	}
+		out, errOut, err = runFob("", args...)
+		if err != nil || !strings.Contains(out, "Exported 2 TOTP accounts") {
+			t.Fatalf("encrypted %s export failed: %v out=%q err=%q", tc.format, err, out, errOut)
+		}
 
-	assertPrivateExport(t, encExportFile)
+		assertPrivateExport(t, encExportFile)
 
-	encBytes, err := os.ReadFile(encExportFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+		encBytes, err := os.ReadFile(encExportFile)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	if bytes.Contains(encBytes, []byte("JBSWY3DPEHPK3PXP")) {
-		t.Fatal("encrypted aegis export leaked plaintext secret")
-	}
+		if bytes.Contains(encBytes, []byte("JBSWY3DPEHPK3PXP")) {
+			t.Fatalf("encrypted %s export leaked plaintext secret", tc.format)
+		}
 
-	out, errOut, err = runFob("", "--vault", "restore-aegis-enc", "import", encExportFile)
-	if err != nil || !strings.Contains(out, "Imported 2 TOTP accounts") {
-		t.Fatalf("encrypted aegis import failed: %v out=%q err=%q", err, out, errOut)
-	}
+		restoreVault := "restore-" + tc.format + "-enc"
 
-	out, _, err = runFob("", "--vault", "restore-aegis-enc", "ls")
-	if err != nil || out != wantAccounts {
-		t.Fatalf("restored encrypted aegis vault ls mismatch: %q %v", out, err)
+		out, errOut, err = runFob("", "--vault", restoreVault, "import", encExportFile)
+		if err != nil || !strings.Contains(out, "Imported 2 TOTP accounts") {
+			t.Fatalf("encrypted %s import failed: %v out=%q err=%q", tc.format, err, out, errOut)
+		}
+
+		out, _, err = runFob("", "--vault", restoreVault, "ls")
+		if err != nil || out != wantAccounts {
+			t.Fatalf("restored encrypted %s vault ls mismatch: %q %v", tc.format, out, err)
+		}
 	}
 
 	t.Setenv("FOB_BACKUP_PASS", "wrong-pass")
 
-	if _, _, err := runFob("", "import", "--dry-run", encExportFile); err == nil {
+	if _, _, err := runFob("", "import", "--dry-run", filepath.Join(exportDir, "export-fob-enc.json")); err == nil {
+		t.Fatal("expected encrypted fob import to fail with wrong password")
+	}
+
+	if _, _, err := runFob("", "import", "--dry-run", filepath.Join(exportDir, "export-aegis-enc.json")); err == nil {
 		t.Fatal("expected encrypted aegis import to fail with wrong password")
 	}
 

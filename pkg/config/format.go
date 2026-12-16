@@ -19,6 +19,11 @@ const (
 	FormatFob       BackupFormat = "fob"
 )
 
+// SupportsEncryption reports whether the backup format supports encrypted export.
+func (f BackupFormat) SupportsEncryption() bool {
+	return f == FormatFob || f == FormatAegis
+}
+
 // ExportFormats returns the supported export formats in canonical display order.
 func ExportFormats() []BackupFormat {
 	return []BackupFormat{

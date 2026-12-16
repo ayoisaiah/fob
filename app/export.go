@@ -36,9 +36,8 @@ var exportCmd = cli.Command{
 			Usage:   "Skip plaintext confirmation (still prompt before overwriting)",
 		},
 		&cli.BoolFlag{
-			Name:    "encrypt",
-			Aliases: []string{"e"},
-			Usage:   "Encrypt the exported backup (supported for aegis)",
+			Name:  "unencrypted",
+			Usage: "Export unencrypted plaintext secrets (opts out of encryption for fob and aegis)",
 		},
 		&cli.BoolFlag{
 			Name:  flagForceName,
@@ -54,10 +53,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	encrypt := cmd.Bool("encrypt")
-	if encrypt && format != config.FormatAegis {
-		return fmt.Errorf("--encrypt is only supported for %s format", config.FormatAegis)
-	}
+	encrypt := format.SupportsEncryption() && !cmd.Bool("unencrypted")
 
 	cfg, err := commandConfig(cmd)
 	if err != nil {
@@ -78,7 +74,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		}
 
 		if reserved {
-			return errors.New("refusing to export plaintext to a vault file")
+			return errors.New("refusing to export to a vault file")
 		}
 	}
 
@@ -195,7 +191,15 @@ func serializeExport(
 		return nil, err
 	}
 
-	return config.FormatEncryptedAegisBackup(entries, backupPass)
+	if format == config.FormatFob {
+		return config.FormatEncryptedFobBackup(entries, backupPass)
+	}
+
+	if format == config.FormatAegis {
+		return config.FormatEncryptedAegisBackup(entries, backupPass)
+	}
+
+	return nil, fmt.Errorf("encryption is not supported for %s format", format)
 }
 
 func confirmExport(
