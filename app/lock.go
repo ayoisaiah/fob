@@ -18,14 +18,14 @@ func (m *tuiModel) idleTime() time.Duration {
 }
 
 func (m *tuiModel) lockStatus() string {
-	if m.autoLock <= 0 {
+	if m.settings.autoLock <= 0 {
 		return ""
 	}
 
 	// Align to whole seconds so sub-second tick jitter does not skip or repeat counts.
 	idle := max(0, m.now.Round(time.Second).Sub(m.lastActivity.Round(time.Second)))
 
-	left := max(0, m.autoLock-idle)
+	left := max(0, m.settings.autoLock-idle)
 	if left >= time.Minute {
 		return localize.Tf("tui.lock.status_min", map[string]any{
 			"Minutes": int((left + time.Minute - 1) / time.Minute),
@@ -44,21 +44,20 @@ func (m *tuiModel) lock() {
 
 	clear(m.accounts)
 
-	password := textinput.New()
-	password.Prompt = localize.T("tui.lock.password_prompt")
-	password.EchoMode = textinput.EchoPassword
-	password.EchoCharacter = '•'
-	styles := password.Styles()
-	styles.Cursor.Blink = false
-	password.SetStyles(styles)
-	password.SetWidth(passwordWidth(m.width))
-	password.Focus()
-	// Only carry non-sensitive settings and the pending clipboard handler.
 	next := tuiModel{
-		locked: true, password: password, vaultName: m.vaultName, vaultPath: m.vaultPath,
-		width: m.width, height: m.height, now: m.now, nowFunc: m.nowFunc,
+		screen:            screenLocked,
+		password:          newPasswordInput(m.width),
+		vaultName:         m.vaultName,
+		vaultPath:         m.vaultPath,
+		width:             m.width,
+		height:            m.height,
+		now:               m.now,
+		nowFunc:           m.nowFunc,
+		settings:          m.settings,
+		readClip:          m.readClip,
+		listVaults:        m.listVaults,
+		openVaultKeychain: m.openVaultKeychain,
 	}
-	copySessionSettings(&next, m)
 	*m = next
 }
 
@@ -92,12 +91,7 @@ func (m *tuiModel) lockedKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 
-		next := newTUIAt(v.List(), m.nowFunc)
-		next.unlocked = v
-		next.vaultName, next.vaultPath = m.vaultName, m.vaultPath
-		copySessionSettings(next, m)
-		next.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
-		*m = *next
+		m.load(m.vaultName, m.vaultPath, v)
 	default:
 		m.unlockError = ""
 		// Consume password pastes here so a late paste cannot reach search.

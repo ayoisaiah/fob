@@ -573,7 +573,7 @@ func (m *tuiModel) listHeight(footer string) int {
 }
 
 func (m *tuiModel) scroll() {
-	if m.locked {
+	if m.screen == screenLocked {
 		return
 	}
 
@@ -598,11 +598,11 @@ func (m *tuiModel) View() tea.View {
 	switch {
 	case m.width <= 0 || m.height <= 0:
 		content = ""
-	case m.locked:
+	case m.screen == screenLocked:
 		content = m.lockView()
-	case m.switching:
+	case m.screen == screenSwitcher:
 		content = m.vaultSwitcherView()
-	case m.editing:
+	case m.screen == screenEdit:
 		content = m.editView()
 	default:
 		footer := m.bottom()

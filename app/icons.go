@@ -56,7 +56,7 @@ var issuerIcons = map[string]issuerIcon{
 }
 
 func (m *tuiModel) icon(issuer string, style *lipgloss.Style) string {
-	if !m.icons || issuer == "" {
+	if !m.settings.icons || issuer == "" {
 		return ""
 	}
 

@@ -25,7 +25,7 @@ func TestIdleLock(t *testing.T) {
 	check := func(status string) {
 		t.Helper()
 
-		if m.locked ||
+		if m.screen == screenLocked ||
 			!strings.Contains(ansi.Strip(m.header()), "🔓 locks in "+status) {
 			t.Fatalf("missing lock status %s", status)
 		}
@@ -52,7 +52,7 @@ func TestIdleLock(t *testing.T) {
 
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if !m.locked || len(m.rows) != 0 || len(m.accounts) != 0 ||
+	if m.screen != screenLocked || len(m.rows) != 0 || len(m.accounts) != 0 ||
 		m.query.Value() != "" ||
 		strings.Contains(m.View().Content, "private") {
 		t.Fatal("expired session still accessible")
@@ -67,7 +67,7 @@ func TestIdleLock(t *testing.T) {
 
 	m.Update(clearClipMsg{clip})
 
-	if clip != "" || !m.locked {
+	if clip != "" || m.screen != screenLocked {
 		t.Fatal("pending clear while locked failed")
 	}
 }
@@ -101,11 +101,11 @@ func TestManualLockAndUnlock(t *testing.T) {
 
 	now := time.Unix(123, 0)
 	m := newTUIAt(v.List(), func() time.Time { return now })
-	m.vaultName, m.vaultPath, m.unlocked, m.autoLock = workVaultName, path, v, 0
-	m.privacy = privacyHideAll
-	m.smartCopy = 9 * time.Second
-	m.usePassword = true
-	m.hasMultipleVaults = true
+	m.vaultName, m.vaultPath, m.unlocked, m.settings.autoLock = workVaultName, path, v, 0
+	m.settings.privacy = privacyHideAll
+	m.settings.smartCopy = 9 * time.Second
+	m.settings.usePassword = true
+	m.settings.multipleVaults = true
 	m.listVaults = func() ([]string, error) { return []string{workVaultName, "other-vault"}, nil }
 	m.openVaultKeychain = func(string) (*vault.Vault, error) { return nil, vault.ErrKeychainDisabled }
 	press := func(s string) {
@@ -117,13 +117,13 @@ func TestManualLockAndUnlock(t *testing.T) {
 	now = now.Add(24 * time.Hour)
 	m.Update(TickMsg(now))
 
-	if m.locked || strings.Contains(m.View().Content, "locks in") {
+	if m.screen == screenLocked || strings.Contains(m.View().Content, "locks in") {
 		t.Fatal("auto-lock not disabled")
 	}
 
 	press("l")
 
-	if !m.locked || m.unlocked != nil || len(v.Items) > 0 ||
+	if m.screen != screenLocked || m.unlocked != nil || len(v.Items) > 0 ||
 		!strings.Contains(m.View().Content, "work") {
 		t.Fatal("manual lock failed")
 	}
@@ -131,7 +131,7 @@ func TestManualLockAndUnlock(t *testing.T) {
 	press("wrong")
 	enter()
 
-	if !m.locked || m.password.Value() != "" || m.unlockError == "" {
+	if m.screen != screenLocked || m.password.Value() != "" || m.unlockError == "" {
 		t.Fatal("failed unlock did not stay locked")
 	}
 
@@ -149,20 +149,24 @@ func TestManualLockAndUnlock(t *testing.T) {
 
 	enter()
 
-	if m.locked || m.width != 100 || m.autoLock != 0 || m.vaultName != "work" ||
+	if m.screen == screenLocked || m.width != 100 || m.settings.autoLock != 0 ||
+		m.vaultName != "work" ||
 		m.lastActivity != now ||
 		!strings.Contains(m.View().Content, "Example") {
 		t.Fatal("failed to resume selected vault")
 	}
 
-	if m.privacy != privacyHideAll || m.smartCopy != 9*time.Second || !m.usePassword ||
-		!m.hasMultipleVaults || m.listVaults == nil || m.openVaultKeychain == nil {
+	if m.settings.privacy != privacyHideAll || m.settings.smartCopy != 9*time.Second ||
+		!m.settings.usePassword ||
+		!m.settings.multipleVaults ||
+		m.listVaults == nil ||
+		m.openVaultKeychain == nil {
 		t.Fatalf(
 			"session settings lost after unlock: privacy=%v smartCopy=%v usePassword=%v multi=%v listVaults=%v openKC=%v",
-			m.privacy,
-			m.smartCopy,
-			m.usePassword,
-			m.hasMultipleVaults,
+			m.settings.privacy,
+			m.settings.smartCopy,
+			m.settings.usePassword,
+			m.settings.multipleVaults,
 			m.listVaults != nil,
 			m.openVaultKeychain != nil,
 		)
@@ -174,11 +178,11 @@ func TestManualLockAndUnlock(t *testing.T) {
 		t.Fatal("pinning failed after unlock")
 	}
 
-	m.autoLock = time.Minute
+	m.settings.autoLock = time.Minute
 	now = now.Add(time.Minute)
 	m.Update(TickMsg(now))
 
-	if !m.locked {
+	if m.screen != screenLocked {
 		t.Fatal("tick did not lock vault")
 	}
 
@@ -189,7 +193,7 @@ func TestManualLockAndUnlock(t *testing.T) {
 	press(pass)
 	enter()
 
-	if !m.locked {
+	if m.screen != screenLocked {
 		t.Fatal("missing vault unlocked")
 	}
 }

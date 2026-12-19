@@ -32,7 +32,7 @@ type vaultSwitcherState struct {
 	needsPassword bool
 }
 
-func newSwitchPasswordInput(width int) textinput.Model {
+func newPasswordInput(width int) textinput.Model {
 	in := textinput.New()
 	in.Prompt = localize.T("tui.lock.password_prompt")
 	in.EchoMode = textinput.EchoPassword
@@ -47,7 +47,7 @@ func newSwitchPasswordInput(width int) textinput.Model {
 }
 
 func (m *tuiModel) openVaultSwitcher() tea.Cmd {
-	if !m.hasMultipleVaults {
+	if !m.settings.multipleVaults {
 		return nil
 	}
 
@@ -63,7 +63,7 @@ func (m *tuiModel) openVaultSwitcher() tea.Cmd {
 	}
 
 	if len(names) <= 1 {
-		m.hasMultipleVaults = false
+		m.settings.multipleVaults = false
 		return nil
 	}
 
@@ -76,7 +76,7 @@ func (m *tuiModel) openVaultSwitcher() tea.Cmd {
 		}
 	}
 
-	m.switching = true
+	m.screen = screenSwitcher
 	m.switcher = &vaultSwitcherState{
 		names:  names,
 		cursor: cursor,
@@ -109,7 +109,7 @@ func (s *vaultSwitcherState) scroll(termHeight int) {
 func (m *tuiModel) switcherKey(msg tea.KeyPressMsg) tea.Cmd {
 	sw := m.switcher
 	if sw == nil {
-		m.switching = false
+		m.screen = screenList
 		return nil
 	}
 
@@ -119,7 +119,7 @@ func (m *tuiModel) switcherKey(msg tea.KeyPressMsg) tea.Cmd {
 
 	switch msg.String() {
 	case keyEsc, "q", "v":
-		m.switching = false
+		m.screen = screenList
 		m.switcher = nil
 	case keyUp, "k":
 		if sw.cursor > 0 {
@@ -215,7 +215,7 @@ func (m *tuiModel) switcherPaste(msg tea.Msg) tea.Cmd {
 func (m *tuiModel) selectVault(name string) {
 	sw := m.switcher
 	if name == m.vaultName {
-		m.switching = false
+		m.screen = screenList
 		m.switcher = nil
 
 		return
@@ -228,7 +228,7 @@ func (m *tuiModel) selectVault(name string) {
 		return
 	}
 
-	v, err := tryNonInteractiveUnlock(targetPath, m.usePassword, m.openVaultKeychain)
+	v, err := tryNonInteractiveUnlock(targetPath, m.settings.usePassword, m.openVaultKeychain)
 	if err == nil {
 		m.applySwitchedVault(name, targetPath, v)
 		return
@@ -246,21 +246,21 @@ func (s *vaultSwitcherState) startPasswordPrompt(name, path string, width int) {
 	s.target = name
 	s.targetPath = path
 	s.needsPassword = true
-	s.password = newSwitchPasswordInput(width)
+	s.password = newPasswordInput(width)
 	s.err = ""
 }
 
-func copySessionSettings(dst, src *tuiModel) {
-	dst.autoLock = src.autoLock
-	dst.clipboardClear = src.clipboardClear
-	dst.smartCopy = src.smartCopy
-	dst.icons = src.icons
-	dst.privacy = src.privacy
-	dst.readClip = src.readClip
-	dst.listVaults = src.listVaults
-	dst.openVaultKeychain = src.openVaultKeychain
-	dst.usePassword = src.usePassword
-	dst.hasMultipleVaults = src.hasMultipleVaults
+func (m *tuiModel) load(name, path string, v *vault.Vault) {
+	next := newTUIAt(v.List(), m.nowFunc)
+	next.unlocked = v
+	next.vaultName = name
+	next.vaultPath = path
+	next.settings = m.settings
+	next.readClip = m.readClip
+	next.listVaults = m.listVaults
+	next.openVaultKeychain = m.openVaultKeychain
+	next.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+	*m = *next
 }
 
 func (m *tuiModel) applySwitchedVault(name, path string, v *vault.Vault) {
@@ -270,14 +270,8 @@ func (m *tuiModel) applySwitchedVault(name, path string, v *vault.Vault) {
 
 	clear(m.accounts)
 
-	next := newTUIAt(v.List(), m.nowFunc)
-	next.unlocked = v
-	next.vaultName = name
-	next.vaultPath = path
-	copySessionSettings(next, m)
-	next.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
-	next.notify(localize.Tf("tui.vaults.switched", map[string]any{templateVault: name}))
-	*m = *next
+	m.load(name, path, v)
+	m.notify(localize.Tf("tui.vaults.switched", map[string]any{templateVault: name}))
 }
 
 func (m *tuiModel) vaultSwitcherView() string {

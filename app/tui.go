@@ -41,6 +41,15 @@ type (
 	}
 )
 
+type screen int
+
+const (
+	screenList screen = iota
+	screenLocked
+	screenEdit
+	screenSwitcher
+)
+
 type privacyMode int
 
 const (
@@ -48,6 +57,16 @@ const (
 	privacySelectedOnly
 	privacyHideAll
 )
+
+type tuiSettings struct {
+	autoLock       time.Duration
+	clipboardClear time.Duration
+	smartCopy      time.Duration
+	privacy        privacyMode
+	icons          bool
+	usePassword    bool
+	multipleVaults bool
+}
 
 type copiedToast struct {
 	validAt   time.Time
@@ -77,24 +96,16 @@ type tuiModel struct {
 	accounts          []account.Entry
 	password          textinput.Model
 	query             textinput.Model
+	settings          tuiSettings
+	screen            screen
 	cursor            int
-	autoLock          time.Duration
-	clipboardClear    time.Duration
-	smartCopy         time.Duration
 	height            int
 	width             int
 	offset            int
 	sharedPeriod      int
-	privacy           privacyMode
-	locked            bool
 	searching         bool
-	editing           bool
-	switching         bool
-	usePassword       bool
 	showTTL           bool
-	icons             bool
 	pendingG          bool
-	hasMultipleVaults bool
 }
 
 func newPanelInput(placeholder string) textinput.Model {
@@ -118,15 +129,18 @@ func newTUIModel(items []account.Entry) *tuiModel { return newTUIAt(items, time.
 func newTUIAt(items []account.Entry, now func() time.Time) *tuiModel {
 	q := newPanelInput(localize.T("tui.search.placeholder"))
 	m := &tuiModel{
-		vaultName: config.DefaultVault, accounts: items, icons: true, query: q,
+		vaultName: config.DefaultVault, accounts: items, query: q,
 		width: defaultTermWidth, height: defaultTermHeight, now: now(), nowFunc: now,
 		readClip: readPlatformClipboard,
 		help:     newHelp(),
+		settings: tuiSettings{
+			icons:          true,
+			autoLock:       config.DefaultAutoLock,
+			clipboardClear: config.DefaultClipboardClear,
+			smartCopy:      config.DefaultSmartCopy,
+		},
 	}
 	m.lastActivity = m.now
-	m.autoLock = config.DefaultAutoLock
-	m.clipboardClear = config.DefaultClipboardClear
-	m.smartCopy = config.DefaultSmartCopy
 
 	m.recomputePeriods()
 	m.rebuild("")
@@ -175,22 +189,22 @@ func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 
 	m := newTUIModel(v.List())
 	m.vaultName = cfg.VaultName
-	m.icons = cfg.Icons
 	m.unlocked = v
 	m.vaultPath = cfg.Paths.Vault
-	m.autoLock = cfg.AutoLock
-	m.clipboardClear = cfg.ClipboardClear
-
-	m.smartCopy = cfg.SmartCopy
-
-	m.usePassword = cmd.Bool("password")
+	m.settings = tuiSettings{
+		icons:          cfg.Icons,
+		autoLock:       cfg.AutoLock,
+		clipboardClear: cfg.ClipboardClear,
+		smartCopy:      cfg.SmartCopy,
+		usePassword:    cmd.Bool("password"),
+	}
 
 	if names, err := config.VaultNames(); err == nil && len(names) > 1 {
-		m.hasMultipleVaults = true
+		m.settings.multipleVaults = true
 	}
 
 	if cmd.Bool("privacy") || cfg.PrivacyMode {
-		m.privacy = privacySelectedOnly
+		m.settings.privacy = privacySelectedOnly
 	}
 
 	if cmd.Bool("search") || cfg.SearchOnStart {
@@ -330,9 +344,10 @@ func (m *tuiModel) copyPinned(slot int) tea.Cmd {
 }
 
 func (m *tuiModel) copyItem(it *account.Entry, next, quit bool) tea.Cmd {
-	if !next && m.smartCopy > 0 && m.smartCopy <= time.Duration(it.Period)*time.Second {
+	if !next && m.settings.smartCopy > 0 &&
+		m.settings.smartCopy <= time.Duration(it.Period)*time.Second {
 		rem := otp.RemainingDuration(it.Period, m.now)
-		if rem < m.smartCopy {
+		if rem < m.settings.smartCopy {
 			m.pendingCopyAt = m.now.Add(rem)
 			m.updateWaitingToast(rem)
 
@@ -380,15 +395,18 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 	m.toastUntil = ct.expiresAt
 	m.updateCopiedToast()
 
-	if m.clipboardClear <= 0 {
+	if m.settings.clipboardClear <= 0 {
 		return nil
 	}
 
-	return tea.Tick(m.clipboardClear, func(time.Time) tea.Msg { return clearClipMsg{code} })
+	return tea.Tick(
+		m.settings.clipboardClear,
+		func(time.Time) tea.Msg { return clearClipMsg{code} },
+	)
 }
 
 func (m *tuiModel) shouldMaskCode(index int) bool {
-	switch m.privacy {
+	switch m.settings.privacy {
 	case privacySelectedOnly:
 		return index != m.cursor
 	case privacyHideAll:
@@ -401,15 +419,15 @@ func (m *tuiModel) shouldMaskCode(index int) bool {
 }
 
 func (m *tuiModel) cyclePrivacy() {
-	switch m.privacy {
+	switch m.settings.privacy {
 	case privacyOff:
-		m.privacy = privacySelectedOnly
+		m.settings.privacy = privacySelectedOnly
 		m.notify(localize.T("tui.toast.privacy_selected"))
 	case privacySelectedOnly:
-		m.privacy = privacyHideAll
+		m.settings.privacy = privacyHideAll
 		m.notify(localize.T("tui.toast.privacy_hidden"))
 	case privacyHideAll:
-		m.privacy = privacyOff
+		m.settings.privacy = privacyOff
 		m.notify(localize.T("tui.toast.privacy_off"))
 	}
 }
@@ -503,7 +521,7 @@ func (m *tuiModel) movePin(delta int) {
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.now = m.nowFunc()
 	// Check before handling a key, even if the next tick has not arrived.
-	if !m.locked && m.autoLock > 0 && m.idleTime() >= m.autoLock {
+	if m.screen != screenLocked && m.settings.autoLock > 0 && m.idleTime() >= m.settings.autoLock {
 		m.lock()
 
 		if k, ok := msg.(tea.KeyPressMsg); ok && k.String() != keyCtrlC {
@@ -516,7 +534,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case TickMsg:
-		if !m.pendingCopyAt.IsZero() && !m.locked {
+		if !m.pendingCopyAt.IsZero() && m.screen != screenLocked {
 			if left := m.pendingCopyAt.Sub(m.now); left > 0 {
 				m.updateWaitingToast(left)
 			} else {
@@ -534,7 +552,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pendingCopyMsg:
 		m.pendingCopyAt = time.Time{}
 
-		if m.locked {
+		if m.screen == screenLocked {
 			return m, nil
 		}
 
@@ -546,14 +564,14 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		if m.locked {
+		if m.screen == screenLocked {
 			m.password.SetWidth(passwordWidth(m.width))
 			m.password.SetCursor(m.password.Position())
 
 			return m, nil
 		}
 
-		if m.switching && m.switcher != nil {
+		if m.screen == screenSwitcher && m.switcher != nil {
 			m.switcher.scroll(m.height)
 
 			if m.switcher.needsPassword {
@@ -570,29 +588,28 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.handleKeyMsg(msg)
 		return m, cmd
 	default:
-		if _, ok := msg.(tea.PasteMsg); ok && m.locked {
-			m.unlockError = ""
+		switch m.screen {
+		case screenLocked:
+			if _, ok := msg.(tea.PasteMsg); ok {
+				m.unlockError = ""
 
-			var cmd tea.Cmd
+				var cmd tea.Cmd
 
-			m.password, cmd = m.password.Update(msg)
+				m.password, cmd = m.password.Update(msg)
 
-			return m, cmd
-		}
-
-		if m.switching {
+				return m, cmd
+			}
+		case screenSwitcher:
 			cmd := m.switcherPaste(msg)
 			return m, cmd
-		}
-
-		if m.editing {
+		case screenEdit:
 			cmd := m.editPaste(msg)
 			return m, cmd
-		}
-
-		if m.searching {
-			cmd := m.input(msg)
-			return m, cmd
+		case screenList:
+			if m.searching {
+				cmd := m.input(msg)
+				return m, cmd
+			}
 		}
 	}
 
@@ -600,7 +617,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
-	if m.locked {
+	if m.screen == screenLocked {
 		return m.lockedKey(msg)
 	}
 
@@ -608,14 +625,14 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	}
 
-	if m.switching {
+	switch m.screen {
+	case screenSwitcher:
 		m.lastActivity = m.now
 		return m.switcherKey(msg)
-	}
-
-	if m.editing {
+	case screenEdit:
 		m.lastActivity = m.now
 		return m.editKey(msg)
+	case screenList, screenLocked:
 	}
 
 	wasPendingG := m.pendingG

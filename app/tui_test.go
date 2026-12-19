@@ -462,7 +462,7 @@ func TestClipboard(t *testing.T) {
 		t.Fatal("overwrote newer clipboard contents")
 	}
 
-	m.clipboardClear = 0
+	m.settings.clipboardClear = 0
 	_, cmd = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 
 	if cmd != nil || !strings.HasPrefix(m.toast, "✓ Copied example · valid in ") {
@@ -751,7 +751,7 @@ func TestIssuerIcons(t *testing.T) {
 
 	count(3)
 
-	m.icons = false
+	m.settings.icons = false
 
 	count(0)
 
@@ -828,21 +828,21 @@ func TestTUIEditLabelLimits(t *testing.T) {
 	m.startEdit()
 	m.submitEdit()
 
-	if !m.editing || !strings.Contains(m.edit.err, "issuer") {
+	if m.screen != screenEdit || !strings.Contains(m.edit.err, "issuer") {
 		t.Fatal("expected overlong issuer to block save")
 	}
 
 	m.edit.issuer.SetValue(testGitHubName)
 	m.submitEdit()
 
-	if !m.editing || !strings.Contains(m.edit.err, "account") {
+	if m.screen != screenEdit || !strings.Contains(m.edit.err, "account") {
 		t.Fatal("expected overlong account to block save")
 	}
 
 	m.edit.account.SetValue(testWorkAccount)
 	m.submitEdit()
 
-	if m.editing || m.accounts[0].Period != item.Period {
+	if m.screen == screenEdit || m.accounts[0].Period != item.Period {
 		t.Fatal("expected corrected labels to save with unchanged period")
 	}
 }
@@ -872,8 +872,12 @@ func TestTUIEditView(t *testing.T) {
 
 	// Press 'e' to open the full edit view for the selected pinned item ("github:work").
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
-	if !m.editing || m.edit == nil || m.edit.target != testGitHubWork {
-		t.Fatalf("expected edit view for github:work, got editing=%v edit=%+v", m.editing, m.edit)
+	if m.screen != screenEdit || m.edit == nil || m.edit.target != testGitHubWork {
+		t.Fatalf(
+			"expected edit view for github:work, got editing=%v edit=%+v",
+			m.screen == screenEdit,
+			m.edit,
+		)
 	}
 
 	view := ansi.Strip(m.View().Content)
@@ -897,7 +901,7 @@ func TestTUIEditView(t *testing.T) {
 
 	// Pressing esc cancels without modifying accounts.
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-	if m.editing || m.edit != nil {
+	if m.screen == screenEdit || m.edit != nil {
 		t.Fatal("expected esc to exit edit view")
 	}
 
@@ -938,20 +942,20 @@ func TestTUIEditView(t *testing.T) {
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// First enter asks for confirmation on sensitive OTP changes; second enter hits duplicate check.
-	if !m.editing || !m.edit.confirmSensitive {
+	if m.screen != screenEdit || !m.edit.confirmSensitive {
 		t.Fatalf(
 			"expected confirmation prompt for modified OTP settings, got editing=%v confirm=%v",
-			m.editing,
+			m.screen == screenEdit,
 			m.edit.confirmSensitive,
 		)
 	}
 
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if !m.editing || !strings.Contains(m.edit.err, "already exists") {
+	if m.screen != screenEdit || !strings.Contains(m.edit.err, "already exists") {
 		t.Fatalf(
 			"expected duplicate error in edit view, got editing=%v err=%q",
-			m.editing,
+			m.screen == screenEdit,
 			m.edit.err,
 		)
 	}
@@ -961,13 +965,13 @@ func TestTUIEditView(t *testing.T) {
 	m.edit.account.SetValue("personal")
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if !m.editing || !m.edit.confirmSensitive {
+	if m.screen != screenEdit || !m.edit.confirmSensitive {
 		t.Fatal("expected confirmation prompt before saving modified OTP settings")
 	}
 
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.editing || m.edit != nil {
+	if m.screen == screenEdit || m.edit != nil {
 		t.Fatal("expected edit view to close after confirmation")
 	}
 
@@ -1062,7 +1066,7 @@ func TestTUISmartCopy(t *testing.T) {
 
 	now := time.Unix(27, 0) // 3s remaining
 	m := newTUIAt(items, func() time.Time { return now })
-	m.smartCopy = 5 * time.Second
+	m.settings.smartCopy = 5 * time.Second
 
 	// Pressing enter with < 5s remaining waits instead of copying immediately.
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -1118,7 +1122,7 @@ func TestTUISmartCopy(t *testing.T) {
 
 	// Pending copy is ignored when locked.
 	copied = ""
-	m.locked = true
+	m.screen = screenLocked
 	_, cmd = m.Update(pendingCopyMsg{label: testGitHubWork, quit: true})
 
 	if copied != "" || cmd != nil {
@@ -1173,7 +1177,7 @@ func TestTUIPrivacyMode(t *testing.T) {
 	fixedNow := time.Unix(6, 0) // 24s remaining
 	m := newTUIAt(items, func() time.Time { return fixedNow })
 	m.width, m.height = 120, 40
-	m.privacy = privacyOff
+	m.settings.privacy = privacyOff
 
 	awsCode := formatted(&items[0], fixedNow, false)
 	awsNext := formatted(&items[0], fixedNow, true)
@@ -1188,8 +1192,9 @@ func TestTUIPrivacyMode(t *testing.T) {
 
 	// Cycle: off -> selected only.
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
-	if m.privacy != privacySelectedOnly || !strings.Contains(m.toast, "selected account only") {
-		t.Fatalf("expected privacySelectedOnly, got mode=%v toast=%q", m.privacy, m.toast)
+	if m.settings.privacy != privacySelectedOnly ||
+		!strings.Contains(m.toast, "selected account only") {
+		t.Fatalf("expected privacySelectedOnly, got mode=%v toast=%q", m.settings.privacy, m.toast)
 	}
 
 	view = ansi.Strip(m.View().Content)
@@ -1219,8 +1224,8 @@ func TestTUIPrivacyMode(t *testing.T) {
 
 	// Cycle: selected only -> hide all.
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
-	if m.privacy != privacyHideAll || !strings.Contains(m.toast, "all codes hidden") {
-		t.Fatalf("expected privacyHideAll, got mode=%v toast=%q", m.privacy, m.toast)
+	if m.settings.privacy != privacyHideAll || !strings.Contains(m.toast, "all codes hidden") {
+		t.Fatalf("expected privacyHideAll, got mode=%v toast=%q", m.settings.privacy, m.toast)
 	}
 
 	view = ansi.Strip(m.View().Content)
@@ -1254,8 +1259,8 @@ func TestTUIPrivacyMode(t *testing.T) {
 
 	// Cycle: hide all -> off.
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
-	if m.privacy != privacyOff || !strings.Contains(m.toast, "all codes visible") {
-		t.Fatalf("expected privacyOff, got mode=%v toast=%q", m.privacy, m.toast)
+	if m.settings.privacy != privacyOff || !strings.Contains(m.toast, "all codes visible") {
+		t.Fatalf("expected privacyOff, got mode=%v toast=%q", m.settings.privacy, m.toast)
 	}
 }
 
@@ -1466,7 +1471,7 @@ func TestCopyFeedbackAndHeaderNotice(t *testing.T) {
 	// Live countdown transitions from "valid in" -> "valid for" -> cleared at expiry.
 	now := fixedNow
 	m.nowFunc = func() time.Time { return now }
-	m.autoLock = 0
+	m.settings.autoLock = 0
 
 	// Advance 23s: 1s until next code becomes valid.
 	now = fixedNow.Add(23 * time.Second)

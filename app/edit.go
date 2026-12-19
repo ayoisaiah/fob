@@ -110,7 +110,7 @@ func (m *tuiModel) startEdit() tea.Cmd {
 	ed.secret.Placeholder = localize.T("tui.edit.secret_placeholder")
 	ed.period.Placeholder = "30"
 
-	m.editing = true
+	m.screen = screenEdit
 	m.edit = ed
 	m.edit.setFocus(editFieldIssuer)
 
@@ -188,13 +188,13 @@ func (e *editState) toggleSecret() {
 func (m *tuiModel) editKey(msg tea.KeyPressMsg) tea.Cmd {
 	ed := m.edit
 	if ed == nil {
-		m.editing = false
+		m.screen = screenList
 		return nil
 	}
 
 	switch msg.String() {
 	case keyEsc:
-		m.editing = false
+		m.screen = screenList
 		m.edit = nil
 
 		return nil
@@ -380,7 +380,7 @@ func (m *tuiModel) submitEdit() {
 	newLabel := updated.Label()
 
 	m.recomputePeriods()
-	m.editing = false
+	m.screen = screenList
 	m.edit = nil
 	m.rebuild(newLabel)
 	m.notify("✓ Updated " + newLabel)

@@ -97,7 +97,7 @@ func newHelp() help.Model {
 
 func (m *tuiModel) footer() string {
 	km := keys
-	km.showVaults = m.hasMultipleVaults
+	km.showVaults = m.settings.multipleVaults
 
 	if m.help.ShowAll {
 		return m.help.View(&km)

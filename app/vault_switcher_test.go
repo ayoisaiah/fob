@@ -132,8 +132,8 @@ func TestVaultSwitcherKeychainAndPassword(t *testing.T) {
 	m.unlocked = defaultVault
 	m.vaultName = config.DefaultVault
 	m.vaultPath = defaultPath
-	m.privacy = privacySelectedOnly
-	m.hasMultipleVaults = true
+	m.settings.privacy = privacySelectedOnly
+	m.settings.multipleVaults = true
 	m.listVaults = func() ([]string, error) {
 		return []string{config.DefaultVault, officeVault, "team"}, nil
 	}
@@ -147,7 +147,7 @@ func TestVaultSwitcherKeychainAndPassword(t *testing.T) {
 
 	// Open switcher with 'v'.
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'v', Text: "v"})
-	if !m.switching || m.switcher == nil {
+	if m.screen != screenSwitcher || m.switcher == nil {
 		t.Fatal("expected vault switcher to open on v")
 	}
 
@@ -158,10 +158,10 @@ func TestVaultSwitcherKeychainAndPassword(t *testing.T) {
 
 	// Selecting the current vault closes the switcher without locking.
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.switching || m.vaultName != config.DefaultVault {
+	if m.screen == screenSwitcher || m.vaultName != config.DefaultVault {
 		t.Fatalf(
 			"expected switcher to close on current vault, switching=%v vault=%q",
-			m.switching,
+			m.screen == screenSwitcher,
 			m.vaultName,
 		)
 	}
@@ -171,10 +171,10 @@ func TestVaultSwitcherKeychainAndPassword(t *testing.T) {
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'j', Text: "j"}) // office
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.switching || m.vaultName != officeVault || m.vaultPath != workPath {
+	if m.screen == screenSwitcher || m.vaultName != officeVault || m.vaultPath != workPath {
 		t.Fatalf(
 			"expected switch to office, switching=%v vault=%q path=%q",
-			m.switching,
+			m.screen == screenSwitcher,
 			m.vaultName,
 			m.vaultPath,
 		)
@@ -184,8 +184,8 @@ func TestVaultSwitcherKeychainAndPassword(t *testing.T) {
 		t.Fatalf("expected OfficeApp accounts, got %+v", m.accounts)
 	}
 
-	if m.privacy != privacySelectedOnly {
-		t.Fatalf("expected privacy mode preserved across switch, got %v", m.privacy)
+	if m.settings.privacy != privacySelectedOnly {
+		t.Fatalf("expected privacy mode preserved across switch, got %v", m.settings.privacy)
 	}
 
 	if !strings.Contains(m.toast, "Switched to office") {
@@ -197,7 +197,7 @@ func TestVaultSwitcherKeychainAndPassword(t *testing.T) {
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'j', Text: "j"}) // team
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if !m.switching || m.switcher == nil || !m.switcher.needsPassword {
+	if m.screen != screenSwitcher || m.switcher == nil || !m.switcher.needsPassword {
 		t.Fatal("expected password prompt for team vault")
 	}
 
@@ -211,13 +211,14 @@ func TestVaultSwitcherKeychainAndPassword(t *testing.T) {
 	}
 
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !m.switching || m.switcher == nil || !m.switcher.needsPassword || m.switcher.err == "" {
+	if m.screen != screenSwitcher || m.switcher == nil || !m.switcher.needsPassword ||
+		m.switcher.err == "" {
 		t.Fatalf("expected auth error on wrong password, err=%q", m.switcher.err)
 	}
 
 	// Esc backs out of password prompt to vault list without losing active vault.
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-	if !m.switching || m.switcher.needsPassword || m.vaultName != officeVault {
+	if m.screen != screenSwitcher || m.switcher.needsPassword || m.vaultName != officeVault {
 		t.Fatal("expected esc to return to switcher list")
 	}
 
@@ -229,10 +230,10 @@ func TestVaultSwitcherKeychainAndPassword(t *testing.T) {
 
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.switching || m.vaultName != "team" || m.vaultPath != teamPath {
+	if m.screen == screenSwitcher || m.vaultName != "team" || m.vaultPath != teamPath {
 		t.Fatalf(
 			"expected switch to team, switching=%v vault=%q path=%q",
-			m.switching,
+			m.screen == screenSwitcher,
 			m.vaultName,
 			m.vaultPath,
 		)
@@ -253,14 +254,18 @@ func TestVaultSwitcherListErrorAndEnvPass(t *testing.T) {
 	m.unlocked = defaultVault
 	m.vaultName = config.DefaultVault
 	m.vaultPath = defaultPath
-	m.hasMultipleVaults = true
+	m.settings.multipleVaults = true
 	m.listVaults = func() ([]string, error) {
 		return nil, errors.New("boom")
 	}
 
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'v', Text: "v"})
-	if m.switching || !strings.Contains(m.toast, "Could not list vaults") {
-		t.Fatalf("expected list error toast, switching=%v toast=%q", m.switching, m.toast)
+	if m.screen == screenSwitcher || !strings.Contains(m.toast, "Could not list vaults") {
+		t.Fatalf(
+			"expected list error toast, switching=%v toast=%q",
+			m.screen == screenSwitcher,
+			m.toast,
+		)
 	}
 
 	// FOB_PASS matching target vault unlocks immediately.
@@ -277,11 +282,11 @@ func TestVaultSwitcherListErrorAndEnvPass(t *testing.T) {
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.switching || m.vaultName != "second" || len(m.accounts) != 1 ||
+	if m.screen == screenSwitcher || m.vaultName != "second" || len(m.accounts) != 1 ||
 		m.accounts[0].Issuer != "Two" {
 		t.Fatalf(
 			"expected FOB_PASS switch to second, switching=%v vault=%q accounts=%+v",
-			m.switching,
+			m.screen == screenSwitcher,
 			m.vaultName,
 			m.accounts,
 		)
@@ -298,7 +303,7 @@ func TestVaultSwitcherListErrorAndEnvPass(t *testing.T) {
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if !m.switching || m.switcher == nil || !m.switcher.needsPassword {
+	if m.screen != screenSwitcher || m.switcher == nil || !m.switcher.needsPassword {
 		t.Fatal("expected password prompt when FOB_PASS does not match target vault")
 	}
 
@@ -310,7 +315,7 @@ func TestVaultSwitcherListErrorAndEnvPass(t *testing.T) {
 func TestVaultSwitcherDisabledWithSingleVault(t *testing.T) {
 	m := newTUIAt(nil, time.Now)
 	m.width, m.height = 120, 40
-	m.hasMultipleVaults = false
+	m.settings.multipleVaults = false
 
 	footer := ansi.Strip(m.footer())
 	if strings.Contains(footer, "v vaults") {
@@ -318,15 +323,15 @@ func TestVaultSwitcherDisabledWithSingleVault(t *testing.T) {
 	}
 
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'v', Text: "v"})
-	if m.switching || m.switcher != nil || m.toast != "" {
+	if m.screen == screenSwitcher || m.switcher != nil || m.toast != "" {
 		t.Fatalf(
 			"expected v to be a no-op with single vault, switching=%v toast=%q",
-			m.switching,
+			m.screen == screenSwitcher,
 			m.toast,
 		)
 	}
 
-	m.hasMultipleVaults = true
+	m.settings.multipleVaults = true
 
 	footer = ansi.Strip(m.footer())
 	if !strings.Contains(footer, "v vaults") {
