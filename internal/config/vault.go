@@ -37,21 +37,6 @@ func normalizeVaultName(name string) (string, error) {
 	return name, nil
 }
 
-// WithVault keeps the original vault path for the default vault.
-func WithVault(name string) Option {
-	return func(c *Config) error {
-		normalized, err := normalizeVaultName(name)
-		if err != nil {
-			return err
-		}
-
-		c.VaultName = normalized
-		c.Paths.Vault = VaultPath(filepath.Dir(c.Paths.Vault), normalized)
-
-		return nil
-	}
-}
-
 // VaultNames lists existing vaults without opening their contents.
 func VaultNames() ([]string, error) {
 	paths, err := loadPaths()

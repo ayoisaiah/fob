@@ -1,0 +1,239 @@
+package backup
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/ayoisaiah/fob/internal/account"
+)
+
+// PasswordFunc is called on demand when parsing an encrypted backup.
+type PasswordFunc func() (string, error)
+
+// Format describes a backup serialization format in the registry.
+type Format struct {
+	Parse   func(data []byte, password PasswordFunc) ([]account.Entry, int, error)
+	Write   func(entries []account.Entry) ([]byte, error)
+	Encrypt func(entries []account.Entry, password string) ([]byte, error) // nil if unsupported
+	Name    string
+	Aliases []string
+}
+
+const (
+	FormatAuto      = "auto"
+	FormatOTPAuth   = "otpauth"
+	FormatStratum   = "stratum"
+	FormatAegis     = "aegis"
+	Format2FAS      = "2fas"
+	FormatGoogle    = "google"
+	FormatBitwarden = "bitwarden"
+	FormatFob       = "fob"
+)
+
+var formats = []Format{
+	otpauthFormat,
+	stratumFormat,
+	aegisFormat,
+	twoFASFormat,
+	googleFormat,
+	bitwardenFormat,
+	fobFormat,
+}
+
+// Formats returns the registered formats in canonical display order.
+func Formats() []Format {
+	return slices.Clone(formats)
+}
+
+// SupportsEncryption reports whether the named format supports encrypted export.
+func (f Format) SupportsEncryption() bool {
+	return f.Encrypt != nil
+}
+
+// Lookup resolves a user-supplied format name or alias.
+// When allowAuto is true, empty string or "auto" returns Format{Name: FormatAuto}.
+func Lookup(raw string, allowAuto bool) (Format, error) {
+	norm := strings.ToLower(strings.TrimSpace(raw))
+	if norm == "" || norm == FormatAuto {
+		if allowAuto {
+			return Format{Name: FormatAuto}, nil
+		}
+
+		return Format{}, fmt.Errorf("backup format is required (one of: %s)", formatList())
+	}
+
+	for _, f := range formats {
+		if f.Name == norm || slices.Contains(f.Aliases, norm) {
+			return f, nil
+		}
+	}
+
+	return Format{}, fmt.Errorf("unsupported backup format %q (supported: %s)", raw, formatList())
+}
+
+func formatList() string {
+	names := make([]string, len(formats))
+	for i, f := range formats {
+		names[i] = f.Name
+	}
+
+	return strings.Join(names, ", ")
+}
+
+// Parse parses a backup in the specified format name (or auto-detects when empty or "auto"),
+// invoking password if decryption is required.
+// Returned errors intentionally omit the input and decoder errors.
+func Parse(
+	data []byte,
+	formatName string,
+	password PasswordFunc,
+) ([]account.Entry, int, error) {
+	data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
+	if len(data) == 0 {
+		return nil, 0, errors.New("no TOTP accounts found in plaintext backup")
+	}
+
+	if formatName == "" || formatName == FormatAuto {
+		detected, err := detectFormat(data)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		if detected == FormatAuto {
+			entries, skipped, err := parseLineBackup(data, FormatAuto)
+			if err != nil {
+				return nil, 0, err
+			}
+
+			return validateEntries(entries, skipped)
+		}
+
+		formatName = detected
+	}
+
+	f, err := Lookup(formatName, false)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	entries, skipped, err := f.Parse(data, password)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return validateEntries(entries, skipped)
+}
+
+// Write serializes entries into the requested plaintext backup format.
+func Write(entries []account.Entry, formatName string) ([]byte, error) {
+	f, err := Lookup(formatName, false)
+	if err != nil {
+		return nil, fmt.Errorf("unsupported export format %q", formatName)
+	}
+
+	return f.Write(entries)
+}
+
+// Encrypt serializes entries into an encrypted backup for formats that support it.
+func Encrypt(entries []account.Entry, formatName, password string) ([]byte, error) {
+	f, err := Lookup(formatName, false)
+	if err != nil || f.Encrypt == nil {
+		return nil, fmt.Errorf("encryption is not supported for %s format", formatName)
+	}
+
+	return f.Encrypt(entries, password)
+}
+
+func validateEntries(entries []account.Entry, skipped int) ([]account.Entry, int, error) {
+	if len(entries) == 0 {
+		return nil, skipped, errors.New("no TOTP accounts found in backup")
+	}
+
+	for i := range entries {
+		if entries[i].Issuer == "" {
+			entries[i].Issuer, entries[i].Account = entries[i].Account, ""
+		}
+
+		// Explicit 0 in a backup file must be rejected rather than defaulted.
+		if entries[i].Digits == 0 || entries[i].Period == 0 {
+			return nil, 0, fmt.Errorf("TOTP entry %d: invalid digits or period", i+1)
+		}
+
+		if err := entries[i].Normalize(); err != nil {
+			return nil, 0, fmt.Errorf("TOTP entry %d: %w", i+1, err)
+		}
+	}
+
+	return entries, skipped, nil
+}
+
+func detectFormat(data []byte) (string, error) {
+	if !bytes.HasPrefix(data, []byte("{")) {
+		return FormatAuto, nil
+	}
+
+	//nolint:tagliatelle // Third-party backup schemas use mixed casing.
+	var probe struct {
+		Authenticators    json.RawMessage `json:"Authenticators"`
+		DB                json.RawMessage `json:"db"`
+		Header            json.RawMessage `json:"header"`
+		Services          json.RawMessage `json:"services"`
+		ServicesEncrypted string          `json:"servicesEncrypted"`
+		Encrypted         *bool           `json:"encrypted"`
+		Items             json.RawMessage `json:"items"`
+		Version           int             `json:"version"`
+	}
+	if json.Unmarshal(data, &probe) != nil {
+		return "", errors.New("invalid JSON backup")
+	}
+
+	switch {
+	case len(probe.Authenticators) > 0:
+		return FormatStratum, nil
+	case len(probe.DB) > 0 || len(probe.Header) > 0:
+		return FormatAegis, nil
+	case len(probe.Services) > 0 || probe.ServicesEncrypted != "":
+		return Format2FAS, nil
+	case probe.Encrypted != nil:
+		return FormatBitwarden, nil
+	case probe.Version > 0 && len(probe.Items) > 0:
+		return FormatFob, nil
+	case len(probe.Items) > 0:
+		return FormatBitwarden, nil
+	default:
+		return "", errors.New("unrecognized JSON backup format")
+	}
+}
+
+func marshalIndentedJSON(v any) ([]byte, error) {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+
+	return append(data, '\n'), nil
+}
+
+func newUUIDv4() string {
+	var b [16]byte
+
+	_, _ = rand.Read(b[:])
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+
+	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
+		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func optionalParam(value *int, fallback int) int {
+	if value == nil {
+		return fallback
+	}
+
+	return *value
+}

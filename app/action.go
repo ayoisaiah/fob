@@ -16,7 +16,6 @@ import (
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/report"
 )
 
 const (
@@ -163,7 +162,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 
-	matches := make([]report.MatchOutput, 0, len(items))
+	matches := make([]matchOutput, 0, len(items))
 
 	for i := range items {
 		item := &items[i]
@@ -173,7 +172,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 			return err
 		}
 
-		matches = append(matches, report.MatchOutput{
+		matches = append(matches, matchOutput{
 			Label:     item.Label(),
 			Code:      code,
 			Remaining: otp.RemainingSeconds(item.Period, now),
@@ -186,7 +185,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 		}
 
 		if !raw {
-			report.PrintCopied(cmd.Writer, matches[0].Label)
+			printCopied(cmd.Writer, matches[0].Label)
 			return nil
 		}
 	}
@@ -196,7 +195,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	report.PrintMatches(cmd.Writer, matches)
+	printMatches(cmd.Writer, matches)
 
 	return nil
 }

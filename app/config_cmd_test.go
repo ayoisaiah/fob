@@ -11,7 +11,7 @@ import (
 	"github.com/adrg/xdg"
 
 	"github.com/ayoisaiah/fob/app"
-	"github.com/ayoisaiah/fob/pkg/config"
+	"github.com/ayoisaiah/fob/internal/config"
 )
 
 func TestConfigCommandsAndReadOnlyCommands(t *testing.T) {

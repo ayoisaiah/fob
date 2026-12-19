@@ -10,9 +10,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 const (

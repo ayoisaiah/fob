@@ -1,0 +1,116 @@
+package config_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/adrg/xdg"
+
+	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/config"
+)
+
+func TestLoadAndEnsureConfigFile(t *testing.T) {
+	dataHome := t.TempDir()
+	cfgHome := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dataHome)
+	t.Setenv("XDG_CONFIG_HOME", cfgHome)
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+
+	if err := os.MkdirAll(filepath.Join(dataHome, "fob"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	c, err := config.Load("")
+	if err != nil {
+		t.Fatalf("Load defaults: %v", err)
+	}
+
+	if c.VaultName != config.DefaultVault || c.DefaultVaultName != config.DefaultVault {
+		t.Fatalf("unexpected vault names: %+v", c)
+	}
+
+	if c.AutoLock != 5*time.Minute || c.ClipboardClear != 30*time.Second ||
+		c.SmartCopy != 5*time.Second {
+		t.Fatalf("unexpected durations: %+v", c)
+	}
+
+	if !c.Icons || c.SearchOnStart || c.PrivacyMode {
+		t.Fatalf("unexpected bool defaults: %+v", c)
+	}
+
+	if c.Defaults.Digits != 6 || c.Defaults.Period != 30 ||
+		c.Defaults.Algorithm != account.AlgoSHA1 {
+		t.Fatalf("unexpected entry defaults: %+v", c.Defaults)
+	}
+
+	created, err := config.EnsureConfigFile(c.Paths.Config)
+	if err != nil || !created {
+		t.Fatalf("EnsureConfigFile first call: created=%v err=%v", created, err)
+	}
+
+	created, err = config.EnsureConfigFile(c.Paths.Config)
+	if err != nil || created {
+		t.Fatalf("EnsureConfigFile second call should be no-op: created=%v err=%v", created, err)
+	}
+
+	custom := `
+default_vault: work
+auto_lock: 2m
+clipboard_clear: 15s
+smart_copy: 7s
+icons: false
+search_on_start: true
+privacy_mode: true
+defaults:
+  digits: 8
+  period: 60
+  algorithm: SHA256
+`
+	if err := os.WriteFile(c.Paths.Config, []byte(custom), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := config.Load("")
+	if err != nil {
+		t.Fatalf("Load custom: %v", err)
+	}
+
+	if loaded.VaultName != "work" || loaded.DefaultVaultName != "work" ||
+		loaded.AutoLock != 2*time.Minute || loaded.ClipboardClear != 15*time.Second ||
+		loaded.SmartCopy != 7*time.Second || loaded.Icons || !loaded.SearchOnStart ||
+		!loaded.PrivacyMode || loaded.Defaults.Digits != 8 || loaded.Defaults.Period != 60 ||
+		loaded.Defaults.Algorithm != account.AlgoSHA256 {
+		t.Fatalf("custom config mismatch: %+v", loaded)
+	}
+
+	override, err := config.Load("personal")
+	if err != nil {
+		t.Fatalf("Load override: %v", err)
+	}
+
+	if override.VaultName != "personal" {
+		t.Fatalf("expected vault personal, got %q", override.VaultName)
+	}
+
+	// Bad duration must fail.
+	if err := os.WriteFile(c.Paths.Config, []byte("auto_lock: notaduration\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := config.Load(""); err == nil {
+		t.Fatal("expected error for invalid auto_lock duration")
+	}
+
+	// Negative duration must fail.
+	if err := os.WriteFile(c.Paths.Config, []byte("clipboard_clear: -5s\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := config.Load(""); err == nil {
+		t.Fatal("expected error for negative clipboard_clear duration")
+	}
+}

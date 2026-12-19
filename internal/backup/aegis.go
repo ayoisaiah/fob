@@ -1,6 +1,7 @@
-package config
+package backup
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -9,8 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"golang.org/x/crypto/scrypt"
+
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 const (
@@ -301,4 +305,175 @@ func openAegisGCM(key, ciphertext []byte, params aegisGCMParams) ([]byte, error)
 	combined = append(combined, tag...)
 
 	return gcm.Open(nil, nonce, combined, nil)
+}
+
+var aegisFormat = Format{
+	Name: FormatAegis,
+	Parse: func(data []byte, password PasswordFunc) ([]account.Entry, int, error) {
+		return parseAegisBackup(data, password)
+	},
+	Write: formatAegisBackup,
+	Encrypt: func(entries []account.Entry, password string) ([]byte, error) {
+		dbJSON, err := json.Marshal(buildAegisDB(entries))
+		if err != nil {
+			return nil, err
+		}
+
+		return encryptAegisBackup(dbJSON, password)
+	},
+}
+
+func buildAegisDB(entries []account.Entry) aegisExportDB {
+	aegisEntries := make([]aegisExportEntry, len(entries))
+	for i := range entries {
+		e := &entries[i]
+		aegisEntries[i] = aegisExportEntry{
+			Type:     "totp",
+			UUID:     newUUIDv4(),
+			Name:     e.Account,
+			Issuer:   e.Issuer,
+			Favorite: e.IsPinned(),
+			Info: aegisInfo{
+				Secret: e.Secret,
+				Algo:   string(e.Algorithm),
+				Digits: e.Digits,
+				Period: e.Period,
+			},
+		}
+	}
+
+	return aegisExportDB{
+		Version: 2,
+		Entries: aegisEntries,
+	}
+}
+
+func formatAegisBackup(entries []account.Entry) ([]byte, error) {
+	out := struct {
+		Header struct {
+			Slots  any `json:"slots"`
+			Params any `json:"params"`
+		} `json:"header"`
+		DB      aegisExportDB `json:"db"`
+		Version int           `json:"version"`
+	}{
+		Version: 1,
+		DB:      buildAegisDB(entries),
+	}
+
+	return marshalIndentedJSON(out)
+}
+
+func boolToPinOrder(pinned bool) int {
+	if pinned {
+		return 1
+	}
+
+	return 0
+}
+
+func parseAegisBackup(
+	data []byte,
+	passwordFn func() (string, error),
+) ([]account.Entry, int, error) {
+	type aegisDB struct {
+		Version int `json:"version"`
+		Entries []struct {
+			Type     string `json:"type"`
+			Name     string `json:"name"`
+			Issuer   string `json:"issuer"`
+			Favorite bool   `json:"favorite"`
+			Info     struct {
+				Secret string `json:"secret"`
+				Algo   string `json:"algo"`
+				Digits *int   `json:"digits"`
+				Period *int   `json:"period"`
+			} `json:"info"`
+		} `json:"entries"`
+	}
+
+	var backup struct {
+		Version int `json:"version"`
+		Header  *struct {
+			Slots  json.RawMessage `json:"slots"`
+			Params *aegisGCMParams `json:"params"`
+		} `json:"header"`
+		DB json.RawMessage `json:"db"`
+	}
+	if json.Unmarshal(data, &backup) != nil {
+		return nil, 0, errors.New("invalid Aegis JSON backup")
+	}
+
+	dbBytes := bytes.TrimSpace(backup.DB)
+	encrypted := false
+
+	var (
+		slots        []aegisSlot
+		headerParams *aegisGCMParams
+	)
+
+	if backup.Header != nil {
+		headerParams = backup.Header.Params
+
+		rawSlots := bytes.TrimSpace(backup.Header.Slots)
+		if len(rawSlots) > 0 && !bytes.Equal(rawSlots, []byte("null")) {
+			if json.Unmarshal(rawSlots, &slots) != nil {
+				return nil, 0, errors.New("invalid Aegis JSON backup")
+			}
+
+			encrypted = len(slots) > 0
+		}
+	}
+
+	if !encrypted && bytes.HasPrefix(dbBytes, []byte(`"`)) {
+		encrypted = true
+	}
+
+	if encrypted {
+		decrypted, err := decryptAegisBackup(slots, headerParams, dbBytes, passwordFn)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		dbBytes = decrypted
+	}
+
+	var db aegisDB
+	if len(dbBytes) == 0 || json.Unmarshal(dbBytes, &db) != nil || db.Entries == nil {
+		return nil, 0, errors.New("invalid Aegis JSON backup")
+	}
+
+	var entries []account.Entry
+
+	skipped := 0
+
+	for i, e := range db.Entries {
+		if !strings.EqualFold(e.Type, "totp") {
+			skipped++
+			continue
+		}
+
+		var algo account.Algorithm
+
+		if e.Info.Algo != "" {
+			var err error
+
+			algo, err = account.ParseAlgorithm(e.Info.Algo)
+			if err != nil {
+				return nil, 0, fmt.Errorf("entry %d: %w", i+1, err)
+			}
+		}
+
+		entries = append(entries, account.Entry{
+			Issuer:    strings.TrimSpace(e.Issuer),
+			Account:   strings.TrimSpace(e.Name),
+			Secret:    e.Info.Secret,
+			Algorithm: algo,
+			Digits:    optionalParam(e.Info.Digits, account.DefaultDigits),
+			Period:    optionalParam(e.Info.Period, account.DefaultPeriod),
+			PinOrder:  boolToPinOrder(e.Favorite),
+		})
+	}
+
+	return entries, skipped, nil
 }

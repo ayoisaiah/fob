@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/ayoisaiah/fob/app"
-	"github.com/ayoisaiah/fob/pkg/config"
+	bak "github.com/ayoisaiah/fob/internal/backup"
 )
 
 func TestMain(m *testing.M) {
@@ -347,7 +347,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 	assertPrivateExport(t, existing)
 
 	// 11. Export to file and stdout across formats, then re-import into a fresh vault
-	for _, fmtName := range []string{"otpauth", "stratum", string(config.FormatAegis), "2fas", "google", "bitwarden", string(config.FormatFob)} {
+	for _, fmtName := range []string{"otpauth", "stratum", string(bak.FormatAegis), "2fas", "google", "bitwarden", string(bak.FormatFob)} {
 		exportFile := filepath.Join(exportDir, "export-"+fmtName+".bak")
 
 		out, errOut, err = runFob(
@@ -399,7 +399,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 		"",
 		"export",
 		"--format",
-		string(config.FormatAegis),
+		string(bak.FormatAegis),
 		"--unencrypted",
 		"--yes",
 	)
@@ -420,8 +420,8 @@ func TestCLI_EndToEnd(t *testing.T) {
 		ext       string
 		extraArgs []string
 	}{
-		{format: string(config.FormatFob), ext: ".json"},
-		{format: string(config.FormatAegis), ext: ".json", extraArgs: []string{"--format", string(config.FormatAegis)}},
+		{format: string(bak.FormatFob), ext: ".json"},
+		{format: string(bak.FormatAegis), ext: ".json", extraArgs: []string{"--format", string(bak.FormatAegis)}},
 	} {
 		encExportFile := filepath.Join(exportDir, "export-"+tc.format+"-enc"+tc.ext)
 

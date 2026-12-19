@@ -9,7 +9,6 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/report"
 )
 
 var (
@@ -89,7 +88,7 @@ func mvAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	report.PrintRenamed(cmd.Writer, target.Label(), renamed.Label())
+	printRenamed(cmd.Writer, target.Label(), renamed.Label())
 
 	return nil
 }

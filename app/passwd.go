@@ -8,7 +8,6 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/report"
 )
 
 var passwdCmd = cli.Command{
@@ -46,7 +45,7 @@ func passwdAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	report.PrintPasswordChanged(cmd.Writer, cfg.VaultName)
+	printPasswordChanged(cmd.Writer, cfg.VaultName)
 
 	return nil
 }

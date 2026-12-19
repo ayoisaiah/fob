@@ -1,4 +1,4 @@
-package report
+package app
 
 import (
 	"fmt"
@@ -14,7 +14,7 @@ import (
 	"github.com/ayoisaiah/fob/internal/otp"
 )
 
-type MatchOutput struct {
+type matchOutput struct {
 	Label     string
 	Code      string
 	Remaining int
@@ -53,7 +53,7 @@ func reportWriter(w io.Writer) *colorprofile.Writer {
 }
 
 // PrintSuccess displays the confirmation and the immediate TOTP code.
-func PrintSuccess(w io.Writer, item *account.Entry, code string) {
+func printSuccess(w io.Writer, item *account.Entry, code string) {
 	w = reportWriter(w)
 	check := styleSuccess.Render("✓ Added")
 	name := styleSuccess.Render(item.Issuer)
@@ -71,25 +71,25 @@ func PrintSuccess(w io.Writer, item *account.Entry, code string) {
 }
 
 // PrintCopied displays a clipboard copy confirmation.
-func PrintCopied(w io.Writer, label string) {
+func printCopied(w io.Writer, label string) {
 	check := styleSuccess.Render("✓ Copied")
 	fmt.Fprintf(reportWriter(w), "%s %s code to clipboard\n", check, label)
 }
 
 // PrintRemoved displays a deletion confirmation.
-func PrintRemoved(w io.Writer, label string) {
+func printRemoved(w io.Writer, label string) {
 	check := styleSuccess.Render("✓ Removed")
 	fmt.Fprintf(reportWriter(w), "%s %s\n", check, label)
 }
 
 // PrintRenamed displays a rename confirmation.
-func PrintRenamed(w io.Writer, oldLabel, newLabel string) {
+func printRenamed(w io.Writer, oldLabel, newLabel string) {
 	check := styleSuccess.Render("✓ Renamed")
 	fmt.Fprintf(reportWriter(w), "%s %s → %s\n", check, oldLabel, newLabel)
 }
 
 // PrintPasswordChanged displays a vault password change confirmation.
-func PrintPasswordChanged(w io.Writer, vaultName string) {
+func printPasswordChanged(w io.Writer, vaultName string) {
 	check := styleSuccess.Render("✓ Updated")
 	fmt.Fprintf(
 		reportWriter(w),
@@ -100,7 +100,7 @@ func PrintPasswordChanged(w io.Writer, vaultName string) {
 }
 
 // PrintMatches renders a table of matching items with their codes and remaining time.
-func PrintMatches(w io.Writer, matches []MatchOutput) {
+func printMatches(w io.Writer, matches []matchOutput) {
 	nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
 	codeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("212")).Bold(true)
 	timerStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
@@ -122,7 +122,7 @@ func PrintMatches(w io.Writer, matches []MatchOutput) {
 }
 
 // PrintList writes each stored account label on its own line.
-func PrintList(w io.Writer, items []account.Entry) {
+func printList(w io.Writer, items []account.Entry) {
 	for i := range items {
 		fmt.Fprintln(w, items[i].Label())
 	}

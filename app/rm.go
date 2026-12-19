@@ -14,7 +14,6 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/report"
 )
 
 var errRemoveUsage = errors.New("specify an authenticator to remove (e.g. 'fob rm github:work')")
@@ -91,7 +90,7 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	report.PrintRemoved(cmd.Writer, target.Label())
+	printRemoved(cmd.Writer, target.Label())
 
 	return nil
 }

@@ -11,9 +11,10 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/backup"
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 var importCmd = cli.Command{
@@ -24,7 +25,7 @@ var importCmd = cli.Command{
 		&cli.StringFlag{
 			Name:    "format",
 			Aliases: []string{"f"},
-			Value:   string(config.FormatAuto),
+			Value:   backup.FormatAuto,
 			Usage:   "Backup format (auto, otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
 		},
 		&cli.BoolFlag{
@@ -44,7 +45,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		return errors.New("expected one backup file or - for stdin")
 	}
 
-	format, err := config.ParseBackupFormat(cmd.String("format"), true)
+	format, err := backup.Lookup(cmd.String("format"), true)
 	if err != nil {
 		return err
 	}
@@ -73,14 +74,12 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	)
 
 	err = vault.ErrNotFobVault
-	if format == config.FormatAuto || format == config.FormatFob {
+	if format.Name == backup.FormatAuto || format.Name == backup.FormatFob {
 		entries, skipped, err = vault.UnmarshalEncryptedBackup(data, password)
 	}
 
 	if errors.Is(err, vault.ErrNotFobVault) {
-		entries, skipped, err = config.ParseBackup(data, format, config.BackupParseOpts{
-			Password: password,
-		})
+		entries, skipped, err = backup.Parse(data, format.Name, password)
 	}
 
 	if err != nil {

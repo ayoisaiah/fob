@@ -1,4 +1,4 @@
-package config
+package backup
 
 import (
 	"crypto/rand"
@@ -14,6 +14,7 @@ import (
 	"github.com/ayoisaiah/fob/internal/account"
 
 	"github.com/ayoisaiah/fob/internal/otp"
+	"github.com/ayoisaiah/fob/internal/otpauth"
 )
 
 const (
@@ -58,6 +59,15 @@ var (
 	errInvalidMigrationURI     = errors.New("invalid Google Authenticator migration URI")
 	errInvalidMigrationPayload = errors.New("invalid Google Authenticator migration payload")
 )
+
+var googleFormat = Format{
+	Name:    FormatGoogle,
+	Aliases: []string{"google-auth", "otpauth-migration"},
+	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
+		return parseLineBackup(data, FormatGoogle)
+	},
+	Write: encodeGoogleMigration,
+}
 
 type migrationBatch struct {
 	seen map[uint64]bool
@@ -341,7 +351,7 @@ func decodeOtpParameters(data []byte) (account.Entry, bool, error) {
 
 	switch digitsVal {
 	case googleDigitsUnspecified, googleDigitsSix:
-		digits = defaultDigits
+		digits = account.DefaultDigits
 	case googleDigitsEight:
 		digits = otp.MaxDigits
 	default:
@@ -349,7 +359,7 @@ func decodeOtpParameters(data []byte) (account.Entry, bool, error) {
 	}
 
 	if len(secretBytes) == 0 {
-		return account.Entry{}, false, errMissingSecret
+		return account.Entry{}, false, otpauth.ErrMissingSecret
 	}
 
 	parsedIssuer, parsedAccount := splitMigrationLabel(issuer, name)
@@ -360,7 +370,7 @@ func decodeOtpParameters(data []byte) (account.Entry, bool, error) {
 		Secret:    base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(secretBytes),
 		Algorithm: algo,
 		Digits:    digits,
-		Period:    defaultPeriod,
+		Period:    account.DefaultPeriod,
 	}, false, nil
 }
 
@@ -462,7 +472,7 @@ func encodeOtpParameters(entry *account.Entry) ([]byte, error) {
 	var digitsVal uint64
 
 	switch entry.Digits {
-	case 0, defaultDigits:
+	case 0, account.DefaultDigits:
 		digitsVal = googleDigitsSix
 	case otp.MaxDigits:
 		digitsVal = googleDigitsEight
@@ -474,7 +484,7 @@ func encodeOtpParameters(entry *account.Entry) ([]byte, error) {
 		)
 	}
 
-	if entry.Period != 0 && entry.Period != defaultPeriod {
+	if entry.Period != 0 && entry.Period != account.DefaultPeriod {
 		return nil, fmt.Errorf(
 			"Google Authenticator migration only supports a 30-second period (account %q has %d)",
 			entry.Label(),

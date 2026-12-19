@@ -11,8 +11,8 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
-	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 var errNoEditor = errors.New("no editor configured; set VISUAL or EDITOR")
@@ -105,7 +105,7 @@ func configEditAction(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	// Re-validate after editing so typos are caught right away.
-	if _, err := config.Init(config.WithViperConfig()); err != nil {
+	if _, err := config.Load(""); err != nil {
 		return fmt.Errorf("invalid config after edit: %w", err)
 	}
 

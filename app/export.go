@@ -12,9 +12,9 @@ import (
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/backup"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 var exportCmd = cli.Command{
@@ -24,7 +24,7 @@ var exportCmd = cli.Command{
 		&cli.StringFlag{
 			Name:    "format",
 			Aliases: []string{"f"},
-			Value:   string(config.FormatFob),
+			Value:   backup.FormatFob,
 			Usage:   "Export format (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
 		},
 		&cli.StringFlag{
@@ -50,12 +50,13 @@ var exportCmd = cli.Command{
 }
 
 func exportAction(_ context.Context, cmd *cli.Command) error {
-	format, err := config.ParseBackupFormat(cmd.String("format"), false)
+	format, err := backup.Lookup(cmd.String("format"), false)
 	if err != nil {
 		return err
 	}
 
-	encrypt := format.SupportsEncryption() && !cmd.Bool("unencrypted")
+	encrypt := (format.SupportsEncryption() || format.Name == backup.FormatFob) &&
+		!cmd.Bool("unencrypted")
 
 	cfg, err := commandConfig(cmd)
 	if err != nil {
@@ -78,7 +79,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		if reserved {
 			return errors.New("refusing to export to a vault file")
 		}
-	} else if format == config.FormatFob && encrypt {
+	} else if format.Name == backup.FormatFob && encrypt {
 		if f, ok := cmd.Writer.(*os.File); ok && isTerminal(f) {
 			return errors.New(
 				"refusing to write binary encrypted fob export to a terminal; pass --output <file> or redirect stdout",
@@ -134,7 +135,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			"Exported %d TOTP accounts to %s (%s).\n",
 			len(items),
 			outPath,
-			format,
+			format.Name,
 		)
 
 		return nil
@@ -167,11 +168,11 @@ func writeExport(path string, data []byte, overwrite bool) error {
 
 func serializeExport(
 	entries []account.Entry,
-	format config.BackupFormat,
+	format backup.Format,
 	encrypt bool,
 ) ([]byte, error) {
 	if !encrypt {
-		return config.FormatBackup(entries, format)
+		return backup.Write(entries, format.Name)
 	}
 
 	backupPass, err := vault.GetBackupPassword(true)
@@ -179,25 +180,21 @@ func serializeExport(
 		return nil, err
 	}
 
-	if format == config.FormatFob {
+	if format.Name == backup.FormatFob {
 		return vault.MarshalEncryptedBackup(entries, backupPass)
 	}
 
-	if format == config.FormatAegis {
-		return config.FormatEncryptedAegisBackup(entries, backupPass)
-	}
-
-	return nil, fmt.Errorf("encryption is not supported for %s format", format)
+	return backup.Encrypt(entries, format.Name, backupPass)
 }
 
 func confirmExport(
 	cmd *cli.Command,
 	outPath string,
 	count int,
-	format config.BackupFormat,
+	format backup.Format,
 	overwrite, encrypt bool,
 ) (bool, error) {
-	title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", count, format)
+	title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", count, format.Name)
 	desc := yellow.Render("⚠ Anyone with this output can generate your 2FA codes.")
 
 	if overwrite {
@@ -213,11 +210,11 @@ func confirmExport(
 				"Overwrite %q with %d encrypted TOTP secrets (%s)?",
 				outPath,
 				count,
-				format,
+				format.Name,
 			)
 			desc = ""
 		} else {
-			title = fmt.Sprintf("Overwrite %q with %d unencrypted TOTP secrets (%s)?", outPath, count, format)
+			title = fmt.Sprintf("Overwrite %q with %d unencrypted TOTP secrets (%s)?", outPath, count, format.Name)
 		}
 	} else if !isTerminal(os.Stdin) {
 		return false, errors.New(

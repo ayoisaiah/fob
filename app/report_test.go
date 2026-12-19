@@ -1,4 +1,5 @@
-package report_test
+//nolint:testpackage // Test unexported CLI report formatting helpers directly.
+package app
 
 import (
 	"errors"
@@ -9,7 +10,6 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
-	"github.com/ayoisaiah/fob/report"
 )
 
 func TestPlainReports(t *testing.T) {
@@ -25,12 +25,12 @@ func TestPlainReports(t *testing.T) {
 			t.Setenv("NO_COLOR", tc.noColor)
 
 			var out strings.Builder
-			report.PrintSuccess(&out, &account.Entry{Issuer: "Work", Account: "me"}, "123456")
-			report.PrintCopied(&out, "Work")
-			report.PrintRemoved(&out, "Work")
-			report.PrintMatches(
+			printSuccess(&out, &account.Entry{Issuer: "Work", Account: "me"}, "123456")
+			printCopied(&out, "Work")
+			printRemoved(&out, "Work")
+			printMatches(
 				&out,
-				[]report.MatchOutput{{Label: "Work", Code: "123456", Remaining: 10}},
+				[]matchOutput{{Label: "Work", Code: "123456", Remaining: 10}},
 			)
 
 			const want = "✓ Added Work (me)\n  123 456\n✓ Copied Work code to clipboard\n✓ Removed Work\nWork    123 456    10s\n"
@@ -43,7 +43,7 @@ func TestPlainReports(t *testing.T) {
 
 func TestFatalRedirected(t *testing.T) {
 	if os.Getenv("FOB_TEST_FATAL") == "1" {
-		report.Fatal(errors.New("test error"))
+		Fatal(errors.New("test error"))
 	}
 
 	t.Setenv("FOB_TEST_FATAL", "1")
@@ -64,7 +64,7 @@ func TestFatalRedirected(t *testing.T) {
 
 func TestFatalExitCode(t *testing.T) {
 	if os.Getenv("FOB_TEST_FATAL_CODE") == "1" {
-		report.Fatal(apperr.WithExitCode(2, errors.New("missing github")))
+		Fatal(apperr.WithExitCode(2, errors.New("missing github")))
 	}
 
 	t.Setenv("FOB_TEST_FATAL_CODE", "1")

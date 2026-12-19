@@ -10,8 +10,8 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
-	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 const flagForceName = "force"
@@ -89,20 +89,17 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 	return app
 }
 
-func commandConfig(cmd *cli.Command, opts ...config.Option) (*config.Config, error) {
-	const baseOptionCount = 2
-
-	base := make([]config.Option, 0, baseOptionCount+len(opts))
-	base = append(base, config.WithViperConfig())
+func commandConfig(cmd *cli.Command) (*config.Config, error) {
+	var vaultName string
 
 	switch {
 	case cmd.IsSet("vault"):
-		base = append(base, config.WithVault(cmd.String("vault")))
+		vaultName = cmd.String("vault")
 	case os.Getenv("FOB_VAULT") != "":
-		base = append(base, config.WithVault(os.Getenv("FOB_VAULT")))
+		vaultName = os.Getenv("FOB_VAULT")
 	}
 
-	return config.Init(append(base, opts...)...)
+	return config.Load(vaultName)
 }
 
 func enrollmentCommand(name string) string {

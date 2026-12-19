@@ -6,10 +6,9 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/pkg/config"
-	"github.com/ayoisaiah/fob/report"
 )
 
 var listCmd = cli.Command{
@@ -51,7 +50,7 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	report.PrintList(cmd.Writer, items)
+	printList(cmd.Writer, items)
 
 	return nil
 }
