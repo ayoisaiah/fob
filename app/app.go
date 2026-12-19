@@ -77,6 +77,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 			flagNext,
 			flagMinValidity,
 			flagPassword,
+			flagSearch,
 		},
 		UseShortOptionHandling:    true,
 		DisableSliceFlagSeparator: true,

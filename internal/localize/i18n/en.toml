@@ -79,6 +79,9 @@ Run 'fob <command> --help' for more information on a command.
   [flag.password]
     usage = "Prompt for the master password instead of using the OS keychain"
 
+  [flag.search]
+    usage = "Start the TUI with search focused"
+
 [tui]
   [tui.help]
     move = "move"

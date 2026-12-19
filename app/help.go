@@ -36,7 +36,7 @@ var keys = keyMap{
 	lock:     binding("l", localize.T("tui.help.lock")),
 	edit:     binding("e", localize.T("tui.help.edit")),
 	help:     binding("?", localize.T("tui.help.help")),
-	quit:     binding("q", localize.T("tui.help.quit"), "q", "ctrl+c"),
+	quit:     binding("q", localize.T("tui.help.quit"), "q", "ctrl+c", keyEsc),
 }
 
 func (k *keyMap) ShortHelp() []key.Binding {

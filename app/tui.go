@@ -160,6 +160,11 @@ func tuiAction(_ context.Context, cmd *cli.Command) error {
 	m.clipboardClear = cfg.ClipboardClear
 	m.smartCopy = cfg.SmartCopy
 
+	if cmd.Bool("search") || cfg.SearchOnStart {
+		m.searching = true
+		m.query.Focus()
+	}
+
 	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {
 		return err
@@ -169,7 +174,12 @@ func tuiAction(_ context.Context, cmd *cli.Command) error {
 }
 
 func (m *tuiModel) Init() tea.Cmd {
-	return tea.Every(time.Second, func(t time.Time) tea.Msg { return TickMsg(t) })
+	tick := tea.Every(time.Second, func(t time.Time) tea.Msg { return TickMsg(t) })
+	if m.searching {
+		return tea.Batch(tick, m.query.Focus())
+	}
+
+	return tick
 }
 
 func (m *tuiModel) rebuild(keep string) {

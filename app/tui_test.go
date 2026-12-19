@@ -362,6 +362,49 @@ func TestBuildRowsSearchModes(t *testing.T) {
 	})
 }
 
+func TestStartInSearchMode(t *testing.T) {
+	items := []vault.Item{
+		{Issuer: testGitHubName, Account: "work", Secret: testTUISecret, Digits: 6, Period: 30},
+		{Issuer: "Stripe", Account: "ops", Secret: testTUISecret, Digits: 6, Period: 30},
+	}
+
+	m := newTUIAt(items, func() time.Time { return time.Unix(0, 0) })
+	m.searching = true
+
+	if cmd := m.Init(); cmd == nil {
+		t.Fatal("expected init cmd when starting in search mode")
+	}
+
+	if !m.query.Focused() {
+		t.Fatal("expected search input focused")
+	}
+
+	// Typing immediately filters without pressing '/'.
+	for _, r := range "str" {
+		_, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+
+	if len(m.rows) != 2 || m.rows[1].item.Issuer != "Stripe" {
+		t.Fatalf("expected filtered Stripe row, got %+v", m.rows)
+	}
+
+	// Esc clears query first, then leaves search mode.
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if !m.searching || m.query.Value() != "" {
+		t.Fatal("first escape should clear search query")
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.searching || m.query.Focused() {
+		t.Fatal("second escape should exit search mode")
+	}
+
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if cmd == nil {
+		t.Fatal("third escape should quit the TUI")
+	}
+}
+
 func TestCountdown(t *testing.T) {
 	for _, tt := range []struct {
 		color  color.Color

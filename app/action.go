@@ -69,6 +69,12 @@ var (
 		Name:  "min-validity",
 		Usage: localize.T("flag.min_validity.usage"),
 	}
+
+	flagSearch = &cli.BoolFlag{
+		Name:    "search",
+		Aliases: []string{"s"},
+		Usage:   localize.T("flag.search.usage"),
+	}
 )
 
 var (
