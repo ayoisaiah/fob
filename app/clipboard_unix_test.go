@@ -143,13 +143,20 @@ func TestTryCLIReadFallback(t *testing.T) {
 	}
 }
 
-func TestEnvWithoutKey(t *testing.T) {
+func TestEnvWithoutSecrets(t *testing.T) {
 	t.Parallel()
 
-	env := []string{"PATH=/usr/bin", "FOB_PASS=secret", "DISPLAY=:0", "FOB_PASS_OTHER=keep"}
+	env := []string{
+		"PATH=/usr/bin",
+		"FOB_PASS=secret",
+		"FOB_NEW_PASS=new-secret",
+		"FOB_BACKUP_PASS=backup-secret",
+		"DISPLAY=:0",
+		"FOB_PASS_OTHER=keep",
+	}
 	want := []string{"PATH=/usr/bin", "DISPLAY=:0", "FOB_PASS_OTHER=keep"}
 
-	if got := envWithoutKey(env, "FOB_PASS"); !slices.Equal(got, want) {
+	if got := envWithoutSecrets(env); !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }

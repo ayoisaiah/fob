@@ -351,27 +351,34 @@ func openBytesWithPassword(path string, raw []byte, password string) (*Vault, er
 		return nil, err
 	}
 
-	for _, slot := range slots {
-		if slot.Type != SlotTypePassword {
-			continue
+	slot, err := findPasswordSlot(slots)
+	if err != nil {
+		return nil, err
+	}
+
+	kek := deriveArgon2idKey(password, slot.Salt, slot.KDFParams)
+	dek, err := unwrapDEK(slot, fileID, kek)
+	clear(kek)
+
+	if err != nil {
+		return nil, ErrUnlockFailed
+	}
+
+	v, err := openWithDEK(path, raw, header, fileID, slots, ciphertext, dek)
+	if err != nil {
+		return nil, err
+	}
+
+	v.passwordSlotID = &slot.ID
+
+	return v, nil
+}
+
+func findPasswordSlot(slots []Slot) (*Slot, error) {
+	for i := range slots {
+		if slots[i].Type == SlotTypePassword {
+			return &slots[i], nil
 		}
-
-		kek := deriveArgon2idKey(password, slot.Salt, slot.KDFParams)
-		dek, err := unwrapDEK(&slot, fileID, kek)
-		clear(kek)
-
-		if err != nil {
-			continue
-		}
-
-		v, err := openWithDEK(path, raw, header, fileID, slots, ciphertext, dek)
-		if err != nil {
-			return nil, err
-		}
-
-		v.passwordSlotID = &slot.ID
-
-		return v, nil
 	}
 
 	return nil, ErrUnlockFailed
@@ -508,11 +515,22 @@ func decodeHeader(
 	offset := headerPrefixSize
 	slots = make([]Slot, 0, slotCount)
 	seenIDs := make(map[[idLen]byte]struct{}, slotCount)
+	passwordSlots := 0
 
 	for range slotCount {
 		slot, next, err := decodeSlot(raw, offset)
 		if err != nil {
 			return nil, [idLen]byte{}, nil, nil, err
+		}
+
+		if slot.Type == SlotTypePassword {
+			passwordSlots++
+			if passwordSlots > 1 {
+				return nil, [idLen]byte{}, nil, nil, fmt.Errorf(
+					"%w: multiple password slots",
+					ErrCorruptVault,
+				)
+			}
 		}
 
 		if _, dup := seenIDs[slot.ID]; dup {
@@ -525,6 +543,13 @@ func decodeHeader(
 		seenIDs[slot.ID] = struct{}{}
 		slots = append(slots, slot)
 		offset = next
+	}
+
+	if passwordSlots != 1 {
+		return nil, [idLen]byte{}, nil, nil, fmt.Errorf(
+			"%w: expected exactly one password slot",
+			ErrCorruptVault,
+		)
 	}
 
 	if len(raw)-offset < gcmNonceLen+gcmTagLen {

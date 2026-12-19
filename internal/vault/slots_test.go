@@ -216,8 +216,8 @@ func TestVault_SwappedSlotRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := OpenExisting(swappedPath, "pass-b"); !errors.Is(err, ErrUnlockFailed) {
-		t.Fatalf("swapped slot from vault B opened vault A: got %v", err)
+	if _, err := OpenExisting(swappedPath, "pass-b"); !errors.Is(err, ErrCorruptVault) {
+		t.Fatalf("multiple password slots should be rejected as corrupt: got %v", err)
 	}
 
 	// Replacing slot A directly with slot B and keeping payload A must also fail.
@@ -413,7 +413,7 @@ func TestKeychainSlotLimit(t *testing.T) {
 	}
 }
 
-func TestChangeSecondPasswordSlot(t *testing.T) {
+func TestRejectMultiplePasswordSlots(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "vault.enc")
@@ -433,23 +433,8 @@ func TestChangeSecondPasswordSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	unlocked, err := OpenExisting(path, "second")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := unlocked.ChangePassword("replacement"); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := OpenExisting(path, "second"); !errors.Is(err, ErrUnlockFailed) {
-		t.Fatalf("expected old password to fail, got %v", err)
-	}
-
-	for _, password := range []string{"first", "replacement"} {
-		if _, err := OpenExisting(path, password); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := OpenExisting(path, "first"); !errors.Is(err, ErrCorruptVault) {
+		t.Fatalf("expected ErrCorruptVault for multiple password slots, got %v", err)
 	}
 }
 

@@ -96,6 +96,7 @@ func configEditAction(ctx context.Context, cmd *cli.Command) error {
 	parts = append(parts, cfg.Paths.Config)
 	//nolint:gosec // Editor command is explicitly chosen by the user via VISUAL/EDITOR.
 	c := exec.CommandContext(ctx, parts[0], parts[1:]...)
+	c.Env = envWithoutSecrets(os.Environ())
 	c.Stdin = os.Stdin
 	c.Stdout = cmd.Writer
 	c.Stderr = cmd.ErrWriter

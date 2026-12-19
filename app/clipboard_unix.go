@@ -24,8 +24,8 @@ var (
 	clipLookPath = exec.LookPath
 	clipRunWrite = func(ctx context.Context, name string, args []string, input string) error {
 		cmd := exec.CommandContext(ctx, name, args...)
-		// Clear FOB_PASS so backgrounded clipboard helpers (e.g. wl-copy) do not retain it.
-		cmd.Env = envWithoutKey(os.Environ(), "FOB_PASS")
+		// Clear FOB_* password env vars so backgrounded clipboard helpers do not retain them.
+		cmd.Env = envWithoutSecrets(os.Environ())
 		if input != "" {
 			cmd.Stdin = strings.NewReader(input)
 		}
@@ -38,19 +38,6 @@ var (
 		return exec.CommandContext(ctx, name, args...).Output()
 	}
 )
-
-func envWithoutKey(env []string, key string) []string {
-	prefix := key + "="
-	out := make([]string, 0, len(env))
-
-	for _, kv := range env {
-		if !strings.HasPrefix(kv, prefix) {
-			out = append(out, kv)
-		}
-	}
-
-	return out
-}
 
 func waylandWriteCmds(text string) []clipCmd {
 	if os.Getenv("WAYLAND_DISPLAY") == "" {
