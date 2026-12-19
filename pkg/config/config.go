@@ -86,6 +86,7 @@ type (
 		SmartCopy      time.Duration `mapstructure:"-"`
 		Icons          bool          `mapstructure:"icons"`
 		SearchOnStart  bool          `mapstructure:"search_on_start"`
+		PrivacyMode    bool          `mapstructure:"privacy_mode"`
 	}
 
 	// Option is a function that modifies Config.

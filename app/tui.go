@@ -36,6 +36,14 @@ type (
 	}
 )
 
+type privacyMode int
+
+const (
+	privacyOff privacyMode = iota
+	privacySelectedOnly
+	privacyHideAll
+)
+
 type tuiModel struct {
 	toastUntil     time.Time
 	pendingCopyAt  time.Time
@@ -63,6 +71,7 @@ type tuiModel struct {
 	width          int
 	offset         int
 	sharedPeriod   int
+	privacy        privacyMode
 	locked         bool
 	searching      bool
 	editing        bool
@@ -158,7 +167,11 @@ func tuiAction(_ context.Context, cmd *cli.Command) error {
 	m.vaultPath = cfg.Paths.Vault
 	m.autoLock = cfg.AutoLock
 	m.clipboardClear = cfg.ClipboardClear
+
 	m.smartCopy = cfg.SmartCopy
+	if cmd.Bool("privacy") || cfg.PrivacyMode {
+		m.privacy = privacySelectedOnly
+	}
 
 	if cmd.Bool("search") || cfg.SearchOnStart {
 		m.searching = true
@@ -301,6 +314,33 @@ func (m *tuiModel) finishCopy(it *vault.Item, next, quit bool) tea.Cmd {
 	}))
 
 	return tea.Tick(m.clipboardClear, func(time.Time) tea.Msg { return clearClipMsg{code} })
+}
+
+func (m *tuiModel) shouldMaskCode(index int) bool {
+	switch m.privacy {
+	case privacySelectedOnly:
+		return index != m.cursor
+	case privacyHideAll:
+		return true
+	case privacyOff:
+		return false
+	}
+
+	return false
+}
+
+func (m *tuiModel) cyclePrivacy() {
+	switch m.privacy {
+	case privacyOff:
+		m.privacy = privacySelectedOnly
+		m.notify(localize.T("tui.toast.privacy_selected"))
+	case privacySelectedOnly:
+		m.privacy = privacyHideAll
+		m.notify(localize.T("tui.toast.privacy_hidden"))
+	case privacyHideAll:
+		m.privacy = privacyOff
+		m.notify(localize.T("tui.toast.privacy_off"))
+	}
 }
 
 func (m *tuiModel) togglePin() {
@@ -474,6 +514,8 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 		return m.copySelected(true, false)
 	case key.Matches(msg, keys.pin):
 		m.togglePin()
+	case key.Matches(msg, keys.privacy):
+		m.cyclePrivacy()
 	case key.Matches(msg, keys.help):
 		m.help.ShowAll = !m.help.ShowAll
 	case key.Matches(msg, keys.edit):

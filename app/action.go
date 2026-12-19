@@ -75,6 +75,11 @@ var (
 		Aliases: []string{"s"},
 		Usage:   localize.T("flag.search.usage"),
 	}
+
+	flagPrivacy = &cli.BoolFlag{
+		Name:  "privacy",
+		Usage: localize.T("flag.privacy.usage"),
+	}
 )
 
 var (

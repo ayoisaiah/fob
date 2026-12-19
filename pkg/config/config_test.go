@@ -169,12 +169,16 @@ func TestViperConfig(t *testing.T) {
 		t.Fatal("icons should default to enabled")
 	}
 
-	if err := os.WriteFile(cfgPath, []byte("icons: false\n"), 0o600); err != nil {
+	if c.PrivacyMode {
+		t.Fatal("privacy_mode should default to disabled")
+	}
+
+	if err := os.WriteFile(cfgPath, []byte("icons: false\nprivacy_mode: true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := WithViperConfig()(c); err != nil || c.Icons {
-		t.Fatal("could not disable icons")
+	if err := WithViperConfig()(c); err != nil || c.Icons || !c.PrivacyMode {
+		t.Fatal("could not update icons or privacy_mode")
 	}
 
 	const invalidValue = "invalid"

@@ -83,6 +83,7 @@ func parseDuration(v *viper.Viper, key, example string) (time.Duration, error) {
 func setupViper(v *viper.Viper) {
 	v.SetDefault("icons", true)
 	v.SetDefault("search_on_start", false)
+	v.SetDefault("privacy_mode", false)
 	v.SetDefault("auto_lock", DefaultAutoLock.String())
 	v.SetDefault("clipboard_clear", DefaultClipboardClear.String())
 	v.SetDefault("smart_copy", DefaultSmartCopy.String())

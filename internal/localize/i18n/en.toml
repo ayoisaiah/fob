@@ -82,6 +82,9 @@ Run 'fob <command> --help' for more information on a command.
   [flag.search]
     usage = "Start the TUI with search focused"
 
+  [flag.privacy]
+    usage = "Start the TUI with privacy mode enabled"
+
 [tui]
   [tui.help]
     move = "move"
@@ -95,6 +98,7 @@ Run 'fob <command> --help' for more information on a command.
     pin_unpin = "pin/unpin"
     add = "add"
     edit = "edit"
+    privacy = "privacy"
     lock = "lock"
     help = "help"
     quit = "quit"
@@ -109,6 +113,9 @@ Run 'fob <command> --help' for more information on a command.
     pin_error = "Could not save pin"
     clipboard_clear_error = "Could not clear clipboard"
     coming_soon = "coming soon"
+    privacy_selected = "Privacy: selected account only"
+    privacy_hidden = "Privacy: all codes hidden"
+    privacy_off = "Privacy: all codes visible"
 
   [tui.status]
     seconds_left = "{{.Seconds}}s left"

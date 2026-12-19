@@ -1120,3 +1120,136 @@ func TestTUISmartCopy(t *testing.T) {
 		t.Fatalf("expected locked pending copy to be ignored, copied=%q cmd=%v", copied, cmd)
 	}
 }
+
+func TestMaskedCode(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		want   string
+		digits int
+	}{
+		{digits: 6, want: "••• •••"},
+		{digits: 7, want: "•••••••"},
+		{digits: 8, want: "•••• ••••"},
+		{digits: 0, want: "••• •••"},
+	} {
+		if got := maskedCode(tc.digits); got != tc.want {
+			t.Errorf("maskedCode(%d) = %q, want %q", tc.digits, got, tc.want)
+		}
+	}
+}
+
+const (
+	testTUIPrivacyIssuer  = "acme"
+	testTUIPrivacyAccount = "admin"
+	testTUIPrivacySecret  = "KRSXG5CTMVRXEZLU"
+)
+
+func TestTUIPrivacyMode(t *testing.T) {
+	items := []vault.Item{
+		{
+			Issuer:    testTUIPrivacyIssuer,
+			Account:   testTUIPrivacyAccount,
+			Secret:    testCopySecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+		},
+		{
+			Issuer:    testGitHubIssuer,
+			Account:   testWorkAccount,
+			Secret:    testTUIPrivacySecret,
+			Digits:    8,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+		},
+	}
+
+	fixedNow := time.Unix(6, 0) // 24s remaining
+	m := newTUIAt(items, func() time.Time { return fixedNow })
+	m.width, m.height = 120, 40
+	m.privacy = privacyOff
+
+	awsCode := formatted(&items[0], fixedNow, false)
+	awsNext := formatted(&items[0], fixedNow, true)
+	ghCode := formatted(&items[1], fixedNow, false)
+	ghNext := formatted(&items[1], fixedNow, true)
+
+	// Default (off): all codes visible.
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, awsCode) || !strings.Contains(view, ghCode) {
+		t.Fatal("expected all codes visible when privacy is off")
+	}
+
+	// Cycle: off -> selected only.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'v', Text: "v"})
+	if m.privacy != privacySelectedOnly || !strings.Contains(m.toast, "selected account only") {
+		t.Fatalf("expected privacySelectedOnly, got mode=%v toast=%q", m.privacy, m.toast)
+	}
+
+	view = ansi.Strip(m.View().Content)
+	if !strings.Contains(view, awsCode) || !strings.Contains(view, awsNext) {
+		t.Fatal("expected selected account codes visible in selected-only mode")
+	}
+
+	if strings.Contains(view, ghCode) || strings.Contains(view, ghNext) {
+		t.Fatal("expected unselected account codes masked in selected-only mode")
+	}
+
+	if !strings.Contains(view, "•••• ••••") {
+		t.Fatal("expected 8-digit masked placeholder for unselected account")
+	}
+
+	// Moving cursor reveals the newly selected account and masks the previous one.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
+
+	view = ansi.Strip(m.View().Content)
+	if !strings.Contains(view, ghCode) || !strings.Contains(view, ghNext) {
+		t.Fatal("expected newly selected account codes visible")
+	}
+
+	if strings.Contains(view, awsCode) || strings.Contains(view, awsNext) {
+		t.Fatal("expected previously selected account codes masked after move")
+	}
+
+	// Cycle: selected only -> hide all.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'v', Text: "v"})
+	if m.privacy != privacyHideAll || !strings.Contains(m.toast, "all codes hidden") {
+		t.Fatalf("expected privacyHideAll, got mode=%v toast=%q", m.privacy, m.toast)
+	}
+
+	view = ansi.Strip(m.View().Content)
+	for _, code := range []string{awsCode, awsNext, ghCode, ghNext} {
+		if strings.Contains(view, code) {
+			t.Fatalf("expected code %q hidden in hide-all mode", code)
+		}
+	}
+
+	if !strings.Contains(view, "next •••• ••••") {
+		t.Fatal("expected detail next code masked in hide-all mode")
+	}
+
+	// Copy still works in hide-all mode.
+	origClip := writeClipboard
+	defer func() { writeClipboard = origClip }()
+
+	var copied string
+
+	writeClipboard = func(text string) error {
+		copied = text
+		return nil
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	want, err := otp.GenerateTOTPAt(items[1].Secret, 30, 8, items[1].Algorithm.HashFunc(), fixedNow)
+	if err != nil || copied != want {
+		t.Fatalf("copy in hide-all mode got %q, want %q (err=%v)", copied, want, err)
+	}
+
+	// Cycle: hide all -> off.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'v', Text: "v"})
+	if m.privacy != privacyOff || !strings.Contains(m.toast, "all codes visible") {
+		t.Fatalf("expected privacyOff, got mode=%v toast=%q", m.privacy, m.toast)
+	}
+}

@@ -291,6 +291,21 @@ func formatted(it *vault.Item, now time.Time, next bool) string {
 	return otp.FormatCode(code)
 }
 
+func maskedCode(digits int) string {
+	switch digits {
+	case otp.MinDigits:
+		return "••• •••"
+	case otp.MaxDigits:
+		return "•••• ••••"
+	default:
+		if digits <= 0 {
+			return "••• •••"
+		}
+
+		return strings.Repeat("•", digits)
+	}
+}
+
 func (m *tuiModel) columns(width, index int) string {
 	// Gutter, issuer, account, current, next and TTL. Reserve room for eight digits.
 	const inset = 1
@@ -329,7 +344,13 @@ func (m *tuiModel) columns(width, index int) string {
 
 		values[2] = it.Account
 		positions[1], positions[2] = r.issuerMatches, r.accountMatches
-		values[3], values[4] = formatted(it, m.now, false), formatted(it, m.now, true)
+
+		if m.shouldMaskCode(index) {
+			mask := maskedCode(it.Digits)
+			values[3], values[4] = mask, mask
+		} else {
+			values[3], values[4] = formatted(it, m.now, false), formatted(it, m.now, true)
+		}
 
 		values[5] = ""
 		if m.showTTL && it.Period != m.sharedPeriod {
@@ -474,13 +495,19 @@ func (m *tuiModel) detail(height int) string {
 		}
 
 		name = m.icon(it.Issuer, &text) + name
-		code := largeCode(formatted(it, m.now, false))
+
+		currentCode, nextCode := maskedCode(it.Digits), maskedCode(it.Digits)
+		if !m.shouldMaskCode(m.cursor) {
+			currentCode, nextCode = formatted(it, m.now, false), formatted(it, m.now, true)
+		}
+
+		code := largeCode(currentCode)
 		digits := title.Foreground(timerColor).Width(inner).Align(lipgloss.Center).Render(code)
 		fillStyle := text.Foreground(timerColor)
 		bar := progress(left, it.Period, inner, &fillStyle, &muted)
 		next := muted.Render(localize.TWithOpts(&i18n.LocalizeConfig{
 			MessageID:    "tui.detail.next",
-			TemplateData: map[string]string{"Code": formatted(it, m.now, true)},
+			TemplateData: map[string]string{"Code": nextCode},
 		}))
 		remaining := text.Foreground(timerColor).Render(localize.TWithOpts(&i18n.LocalizeConfig{
 			MessageID:    "tui.status.seconds_left",
