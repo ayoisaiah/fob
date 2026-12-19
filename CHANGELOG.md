@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.2.0 (2026-12-19)
+
+### Features
+
+- **Vault format v3 & OS keychain:** Key-slot architecture with optional automatic unlock via the OS keychain (`fob keychain enable`, `disable`, `status`), plus `--password` to force a master password prompt.
+- **Seamless vault switching:** Interactive TUI vault switcher (`v`, enabled when multiple vaults exist), `FOB_VAULT` environment variable, and `default_vault` config option (`--vault` > `FOB_VAULT` > `default_vault` > `default`). Switching locks the previous vault and wipes its secrets from memory.
+- **Account management & password change:** Change vault passwords (`fob passwd`), rename accounts (`fob mv`), and edit accounts directly in the TUI (`e`).
+- **Config subcommand:** Manage configuration explicitly with `fob config init`, `fob config edit` (with post-edit validation), and `fob config path`. `config.yaml` is no longer created as a side effect of read-only commands like `fob ls`.
+- **Encrypted backups:** Encrypted `fob` and Aegis backup support for import and export; exports are encrypted by default with a warning for unencrypted output.
+- **Smart copy & clipboard hygiene:** Wait for the next code window when remaining validity is below `smart_copy` (default `5s`, or `--min-validity` in CLI), Unix clipboard fallback, and a `30s` default `clipboard_clear`.
+- **Search, navigation & CLI matching:** Full-label, multi-word, and fuzzy TUI search, `--search` / `search_on_start`, custom pin ordering (`J`/`K`) with `1`–`9` copy shortcuts, `gg`/`home` and `G`/`end` jumps, and tiered exact matching with distinct exit codes in the CLI.
+- **Privacy mode & header notifications:** Privacy mode (`h`, `--privacy`, `privacy_mode`) to mask unselected or all codes, live-updating copy notifications in the header (`valid for Xs` / `valid in Xs`) persisting until code expiry, and `y copy & quit` in the sidebar.
+- **Localization & Windows support:** Localized UI strings and custom CLI help, translated READMEs, CGO-free Windows builds (`amd64`, `arm64`) with `LockFileEx` locking, Linux packages (`deb`, `rpm`, `apk`, `archlinux`), and nightly releases.
+
+### Fixes
+
+- **Actionable lock & conflict errors:** Lock and `ErrVaultChanged` errors now name the lock file path and explain the next step to recover.
+- **Windows crash-safe locking:** Replaced `O_EXCL` lockfiles on Windows with `LockFileEx`, which the OS releases automatically if a process exits or crashes.
+
 ## v0.1.0 (2026-12-13)
 
 Initial release of `fob`.
