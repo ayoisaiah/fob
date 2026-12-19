@@ -147,7 +147,7 @@ func TestScrollAndCopyFailure(t *testing.T) {
 		}
 	}
 
-	m := newTUIModel(items)
+	m := newTUIAt(items, func() time.Time { return time.Unix(0, 0) })
 
 	m.height = 15
 	for range 21 {
