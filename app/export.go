@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/config"
 
 	"github.com/urfave/cli/v3"
 
@@ -57,28 +58,10 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 	encrypt := (format.SupportsEncryption() || format.Name == backup.FormatFob) &&
 		!cmd.Bool("unencrypted")
 
-	cfg, err := commandConfig(cmd)
-	if err != nil {
-		return err
-	}
-
-	if !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault(cfg.VaultName)
-	}
-
 	outPath := cmd.String("output")
-
 	toFile := outPath != "" && outPath != "-"
-	if toFile {
-		reserved, err := cfg.IsVaultPath(outPath)
-		if err != nil {
-			return fmt.Errorf("check export destination: %w", err)
-		}
 
-		if reserved {
-			return errors.New("refusing to export to a vault file")
-		}
-	} else if format.Name == backup.FormatFob && encrypt {
+	if !toFile && format.Name == backup.FormatFob && encrypt {
 		if f, ok := cmd.Writer.(*os.File); ok && isTerminal(f) {
 			return errors.New(
 				"refusing to write binary encrypted fob export to a terminal; pass --output <file> or redirect stdout",
@@ -86,64 +69,71 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		}
 	}
 
-	v, err := openVault(cmd, cfg.Paths.Vault)
-	if err != nil {
-		return err
-	}
-	defer v.Lock()
+	return withVault(cmd, false, func(cfg *config.Config, v *vault.Vault) error {
+		if toFile {
+			reserved, err := cfg.IsVaultPath(outPath)
+			if err != nil {
+				return fmt.Errorf("check export destination: %w", err)
+			}
 
-	items := v.List()
-	if len(items) == 0 {
-		return errors.New("vault contains no accounts to export")
-	}
-
-	data, err := serializeExport(items, format, encrypt)
-	if err != nil {
-		return err
-	}
-
-	force := cmd.Bool("force")
-
-	overwrite := force
-	if toFile && !force {
-		_, err := os.Lstat(outPath)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+			if reserved {
+				return errors.New("refusing to export to a vault file")
+			}
 		}
 
-		overwrite = err == nil
-	}
+		items := v.List()
+		if len(items) == 0 {
+			return errors.New("vault contains no accounts to export")
+		}
 
-	if !force && (overwrite || (!encrypt && !cmd.Bool("yes"))) {
-		confirmed, err := confirmExport(cmd, outPath, len(items), format, overwrite, encrypt)
+		data, err := serializeExport(items, format, encrypt)
 		if err != nil {
 			return err
 		}
 
-		if !confirmed {
+		force := cmd.Bool("force")
+
+		overwrite := force
+		if toFile && !force {
+			_, err := os.Lstat(outPath)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+
+			overwrite = err == nil
+		}
+
+		if !force && (overwrite || (!encrypt && !cmd.Bool("yes"))) {
+			confirmed, err := confirmExport(cmd, outPath, len(items), format, overwrite, encrypt)
+			if err != nil {
+				return err
+			}
+
+			if !confirmed {
+				return nil
+			}
+		}
+
+		if toFile {
+			if err := writeExport(outPath, data, overwrite); err != nil {
+				return err
+			}
+
+			fmt.Fprintf(
+				cmd.Writer,
+				"Exported %d TOTP accounts to %s (%s).\n",
+				len(items),
+				outPath,
+				format.Name,
+			)
+
 			return nil
 		}
-	}
 
-	if toFile {
-		if err := writeExport(outPath, data, overwrite); err != nil {
-			return err
-		}
+		_, err = cmd.Writer.Write(data)
 
-		fmt.Fprintf(
-			cmd.Writer,
-			"Exported %d TOTP accounts to %s (%s).\n",
-			len(items),
-			outPath,
-			format.Name,
-		)
-
-		return nil
-	}
-
-	_, err = cmd.Writer.Write(data)
-
-	return err
+		return err
+	})
 }
 
 func writeExport(path string, data []byte, overwrite bool) error {

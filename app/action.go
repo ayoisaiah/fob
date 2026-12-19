@@ -13,6 +13,7 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
@@ -107,11 +108,6 @@ var writeClipboard = writePlatformClipboard
 
 // defaultAction is the default command (e.g. `fob` for TUI or `fob github`).
 func defaultAction(ctx context.Context, cmd *cli.Command) error {
-	cfg, err := commandConfig(cmd)
-	if err != nil {
-		return err
-	}
-
 	raw := cmd.Bool("raw")
 	copyCode := cmd.Bool("copy")
 	next := cmd.Bool("next")
@@ -128,77 +124,75 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 			return errFlagNeedsQuery
 		}
 
+		cfg, err := commandConfig(cmd)
+		if err != nil {
+			return err
+		}
+
 		return tuiAction(cmd, cfg)
 	}
 
-	if !minValiditySet && copyCode && !next {
-		minValidity = cfg.SmartCopy
-	}
-
-	if !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault(cfg.VaultName)
-	}
-
-	v, err := openVault(cmd, cfg.Paths.Vault)
-	if err != nil {
-		return err
-	}
-	defer v.Lock()
-
-	items := v.Find(serviceName)
-	if len(items) == 0 {
-		return errServiceNotFound(serviceName)
-	}
-
-	if (raw || copyCode) && len(items) > 1 {
-		return ambiguousMatchError(serviceName, items)
-	}
-
-	now := nowFunc()
-
-	if !next && minValidity > 0 {
-		now, err = waitForMinValidity(ctx, cmd.ErrWriter, items, now, minValidity)
-		if err != nil {
-			return err
-		}
-	}
-
-	matches := make([]matchOutput, 0, len(items))
-
-	for i := range items {
-		item := &items[i]
-
-		code, err := generateCode(item, now, next)
-		if err != nil {
-			return err
+	return withVault(cmd, false, func(cfg *config.Config, v *vault.Vault) error {
+		if !minValiditySet && copyCode && !next {
+			minValidity = cfg.SmartCopy
 		}
 
-		matches = append(matches, matchOutput{
-			Label:     item.Label(),
-			Code:      code,
-			Remaining: otp.RemainingSeconds(item.Period, now),
-		})
-	}
-
-	if copyCode {
-		if err := writeClipboard(matches[0].Code); err != nil {
-			return err
+		items := v.Find(serviceName)
+		if len(items) == 0 {
+			return errServiceNotFound(serviceName)
 		}
 
-		if !raw {
-			printCopied(cmd.Writer, matches[0].Label)
+		if (raw || copyCode) && len(items) > 1 {
+			return ambiguousMatchError(serviceName, items)
+		}
+
+		now := nowFunc()
+
+		var err error
+		if !next && minValidity > 0 {
+			now, err = waitForMinValidity(ctx, cmd.ErrWriter, items, now, minValidity)
+			if err != nil {
+				return err
+			}
+		}
+
+		matches := make([]matchOutput, 0, len(items))
+
+		for i := range items {
+			item := &items[i]
+
+			code, err := generateCode(item, now, next)
+			if err != nil {
+				return err
+			}
+
+			matches = append(matches, matchOutput{
+				Label:     item.Label(),
+				Code:      code,
+				Remaining: otp.RemainingSeconds(item.Period, now),
+			})
+		}
+
+		if copyCode {
+			if err := writeClipboard(matches[0].Code); err != nil {
+				return err
+			}
+
+			if !raw {
+				printCopied(cmd.Writer, matches[0].Label)
+				return nil
+			}
+		}
+
+		if raw {
+			fmt.Fprintln(cmd.Writer, matches[0].Code)
 			return nil
 		}
-	}
 
-	if raw {
-		fmt.Fprintln(cmd.Writer, matches[0].Code)
+		printMatches(cmd.Writer, matches)
+
 		return nil
-	}
-
-	printMatches(cmd.Writer, matches)
-
-	return nil
+	})
 }
 
 func waitForMinValidity(
