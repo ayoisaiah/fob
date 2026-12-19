@@ -387,48 +387,22 @@ func openWithDEK(
 		return nil, ErrUnlockFailed
 	}
 
-	type legacyItem struct {
-		account.Entry
-		Pinned bool `json:"pinned,omitempty"`
-	}
-
 	var decoded struct {
-		UpdatedAt time.Time             `json:"updated_at"`
-		Items     map[string]legacyItem `json:"items"`
+		UpdatedAt time.Time                `json:"updated_at"`
+		Items     map[string]account.Entry `json:"items"`
 	}
 	if err := json.Unmarshal(plaintext, &decoded); err != nil {
 		clear(dek)
 		return nil, fmt.Errorf("%w: %w", ErrCorruptVault, err)
 	}
 
-	items := make(map[string]account.Entry, len(decoded.Items))
-	maxOrder := 0
-
-	var legacyPinned []string
-
-	for key, it := range decoded.Items {
-		if it.PinOrder > maxOrder {
-			maxOrder = it.PinOrder
-		} else if it.Pinned && it.PinOrder == 0 {
-			legacyPinned = append(legacyPinned, key)
-		}
-
-		items[key] = it.Entry
-	}
-
-	// Preserve v0.2.0 vaults that stored pinned=true without an explicit pin_order.
-	slices.Sort(legacyPinned)
-
-	for _, key := range legacyPinned {
-		maxOrder++
-		it := items[key]
-		it.PinOrder = maxOrder
-		items[key] = it
+	if decoded.Items == nil {
+		decoded.Items = make(map[string]account.Entry)
 	}
 
 	return &Vault{
 		UpdatedAt: decoded.UpdatedAt,
-		Items:     items,
+		Items:     decoded.Items,
 		filePath:  path,
 		revision:  sha256.Sum256(raw),
 		fileID:    fileID,

@@ -3,7 +3,6 @@ package backup
 import (
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
@@ -36,11 +35,9 @@ func parseFobBackup(data []byte) ([]account.Entry, int, error) {
 			Account   string    `json:"account"`
 			Secret    string    `json:"secret"`
 			Algorithm string    `json:"algorithm"`
-			Type      string    `json:"type"`
 			Digits    *int      `json:"digits"`
 			Period    *int      `json:"period"`
 			PinOrder  int       `json:"pin_order"`
-			Pinned    bool      `json:"pinned"`
 			CreatedAt time.Time `json:"created_at"`
 		} `json:"items"`
 	}
@@ -48,35 +45,22 @@ func parseFobBackup(data []byte) ([]account.Entry, int, error) {
 		return nil, 0, errors.New("invalid fob JSON backup")
 	}
 
-	var filtered []account.Entry
-
-	skipped := 0
-
+	entries := make([]account.Entry, len(backup.Items))
 	for i := range backup.Items {
 		item := &backup.Items[i]
-		if item.Type != "" && !strings.EqualFold(item.Type, "totp") {
-			skipped++
-			continue
-		}
-
-		pinOrder := item.PinOrder
-		if pinOrder == 0 && item.Pinned {
-			pinOrder = 1
-		}
-
-		filtered = append(filtered, account.Entry{
+		entries[i] = account.Entry{
 			Issuer:    item.Issuer,
 			Account:   item.Account,
 			Secret:    item.Secret,
 			Algorithm: account.Algorithm(item.Algorithm),
 			Digits:    optionalParam(item.Digits, account.DefaultDigits),
 			Period:    optionalParam(item.Period, account.DefaultPeriod),
-			PinOrder:  pinOrder,
+			PinOrder:  item.PinOrder,
 			CreatedAt: item.CreatedAt,
-		})
+		}
 	}
 
-	return filtered, skipped, nil
+	return entries, 0, nil
 }
 
 func formatFobBackup(entries []account.Entry) ([]byte, error) {
