@@ -6,8 +6,8 @@ import (
 	"encoding/base32"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"hash"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -165,6 +165,33 @@ func GenerateTOTPAt(
 	return generateHOTP(key, counter, digits, hashFunc), nil
 }
 
+// GenerateTOTPWithKey calculates a TOTP code using a pre-decoded secret key.
+func GenerateTOTPWithKey(
+	key []byte,
+	period, digits int,
+	hashFunc func() hash.Hash,
+	t time.Time,
+) (string, error) {
+	if period <= 0 {
+		return "", ErrInvalidPeriod
+	}
+
+	if digits < MinDigits || digits > MaxDigits {
+		return "", ErrInvalidDigits
+	}
+
+	unixTime := t.Unix()
+	if unixTime < 0 {
+		return "", ErrInvalidTime
+	}
+
+	if hashFunc == nil {
+		hashFunc = sha1.New
+	}
+
+	return generateHOTP(key, uint64(unixTime)/uint64(period), digits, hashFunc), nil
+}
+
 func generateHOTP(
 	key []byte,
 	counter uint64,
@@ -183,8 +210,25 @@ func generateHOTP(
 		mod *= 10
 	}
 
-	otp := binaryCode % mod
-	format := fmt.Sprintf("%%0%dd", digits)
+	code := binaryCode % mod
 
-	return fmt.Sprintf(format, otp)
+	var buf [MaxDigits]byte
+
+	const decimalBase = 10
+
+	raw := strconv.AppendUint(buf[:0], uint64(code), decimalBase)
+	if len(raw) >= digits {
+		return string(raw)
+	}
+
+	var out [MaxDigits]byte
+
+	pad := digits - len(raw)
+	for i := range pad {
+		out[i] = '0'
+	}
+
+	copy(out[pad:], raw)
+
+	return string(out[:digits])
 }

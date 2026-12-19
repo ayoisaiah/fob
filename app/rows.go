@@ -24,6 +24,8 @@ const (
 type row struct {
 	item           *account.Entry
 	header         string
+	issuerKey      string
+	accountKey     string
 	issuerMatches  []int
 	accountMatches []int
 	rank           int
@@ -193,6 +195,11 @@ func buildRows(accounts []account.Entry, query string) []row {
 			return
 		}
 
+		for i := range group {
+			group[i].issuerKey = strings.ToLower(group[i].item.Issuer)
+			group[i].accountKey = strings.ToLower(group[i].item.Account)
+		}
+
 		slices.SortFunc(group, func(a, b row) int {
 			pinOrder := 0
 
@@ -211,8 +218,8 @@ func buildRows(accounts []account.Entry, query string) []row {
 			return cmp.Or(
 				cmp.Compare(a.rank, b.rank),
 				pinOrder,
-				strings.Compare(strings.ToLower(a.item.Issuer), strings.ToLower(b.item.Issuer)),
-				strings.Compare(strings.ToLower(a.item.Account), strings.ToLower(b.item.Account)),
+				strings.Compare(a.issuerKey, b.issuerKey),
+				strings.Compare(a.accountKey, b.accountKey),
 				strings.Compare(a.item.Label(), b.item.Label()),
 			)
 		})
@@ -221,13 +228,14 @@ func buildRows(accounts []account.Entry, query string) []row {
 			rows = append(rows, row{header: fmt.Sprintf("%s %d", name, len(group))})
 		}
 
-		for i, r := range group {
+		for i := range group {
 			if isPinned {
-				r.pinIndex = i + 1
+				group[i].pinIndex = i + 1
 			}
 
-			r.showIssuer = hasQuery || i == 0 || group[i-1].item.Issuer != r.item.Issuer
-			rows = append(rows, r)
+			group[i].showIssuer = hasQuery || i == 0 ||
+				group[i-1].item.Issuer != group[i].item.Issuer
+			rows = append(rows, group[i])
 		}
 	}
 	addGroup(localize.T("tui.group.pinned"), pins, true)

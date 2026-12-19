@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/urfave/cli/v3"
@@ -57,17 +56,16 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 
 	switch cmd.Name {
 	case "status":
-		v, err := vault.OpenWithKeychain(cfg.Paths.Vault, kc)
-		if errors.Is(err, vault.ErrKeychainDisabled) {
-			fmt.Fprintln(cmd.Writer, "Keychain unlock is disabled.")
-			return nil
-		}
-
+		enabled, err := vault.KeychainEnabled(cfg.Paths.Vault, kc)
 		if err != nil {
 			return err
 		}
 
-		v.Lock()
+		if !enabled {
+			fmt.Fprintln(cmd.Writer, "Keychain unlock is disabled.")
+			return nil
+		}
+
 		fmt.Fprintln(cmd.Writer, "Keychain unlock is enabled.")
 
 	case "enable":

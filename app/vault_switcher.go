@@ -269,6 +269,7 @@ func (m *tuiModel) applySwitchedVault(name, path string, v *vault.Vault) {
 	}
 
 	clear(m.accounts)
+	m.clearCodeCache()
 
 	m.load(name, path, v)
 	m.notify(localize.Tf("tui.vaults.switched", map[string]any{templateVault: name}))

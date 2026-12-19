@@ -181,6 +181,52 @@ func OpenExisting(path, password string) (*Vault, error) {
 	return openBytesWithPassword(path, raw, password)
 }
 
+// KeychainEnabled reports whether kc holds a valid key for any keychain slot
+// in the vault at path, without decrypting the vault payload.
+func KeychainEnabled(path string, kc Keychain) (bool, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false, fmt.Errorf("failed to read vault file: %w", err)
+	}
+
+	_, fileID, slots, _, err := decodeHeader(raw)
+	if err != nil {
+		return false, err
+	}
+
+	if kc == nil {
+		return false, ErrKeychainUnavailable
+	}
+
+	var lookupErr error
+
+	for i := range slots {
+		if slots[i].Type != SlotTypeKeychain {
+			continue
+		}
+
+		dek, err := keychainDEK(kc, fileID, &slots[i])
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+
+		if err != nil {
+			lookupErr = err
+			continue
+		}
+
+		clear(dek)
+
+		return true, nil
+	}
+
+	if lookupErr != nil {
+		return false, lookupErr
+	}
+
+	return false, nil
+}
+
 // OpenWithKeychain unlocks a saved v3 vault using a keychain slot.
 func OpenWithKeychain(path string, kc Keychain) (*Vault, error) {
 	raw, err := os.ReadFile(path)

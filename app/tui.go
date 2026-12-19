@@ -74,11 +74,18 @@ type copiedToast struct {
 	label     string
 }
 
+type cachedCode struct {
+	code    string
+	counter uint64
+}
+
 type tuiModel struct {
 	toastUntil        time.Time
 	pendingCopyAt     time.Time
 	now               time.Time
 	lastActivity      time.Time
+	decodedKeys       map[string][]byte
+	codeCache         map[string]cachedCode
 	readClip          func() string
 	nowFunc           func() time.Time
 	listVaults        func() ([]string, error)
@@ -233,8 +240,8 @@ func (m *tuiModel) rebuild(keep string) {
 	m.rows = buildRows(m.accounts, m.query.Value())
 
 	m.cursor = 0
-	for i, r := range m.rows {
-		if r.item != nil && (keep == "" || r.item.Label() == keep) {
+	for i := range m.rows {
+		if m.rows[i].item != nil && (keep == "" || m.rows[i].item.Label() == keep) {
 			m.cursor = i
 			break
 		}
@@ -308,6 +315,77 @@ func (m *tuiModel) updateCopiedToast() {
 		templateLabel:   m.copied.label,
 		templateSeconds: secs,
 	})
+}
+
+func (m *tuiModel) cachedCode(it *account.Entry, now time.Time, next bool) (string, error) {
+	if it.Period <= 0 {
+		return "", otp.ErrInvalidPeriod
+	}
+
+	if next {
+		now = now.Add(time.Duration(it.Period) * time.Second)
+	}
+
+	unixTime := now.Unix()
+	if unixTime < 0 {
+		return "", otp.ErrInvalidTime
+	}
+
+	counter := uint64(unixTime) / uint64(it.Period)
+	label := it.Label()
+
+	cacheKey := label
+	if next {
+		cacheKey = label + "\x00next"
+	}
+
+	if m.codeCache == nil {
+		m.codeCache = make(map[string]cachedCode)
+	}
+
+	if c, ok := m.codeCache[cacheKey]; ok && c.counter == counter {
+		return c.code, nil
+	}
+
+	if m.decodedKeys == nil {
+		m.decodedKeys = make(map[string][]byte)
+	}
+
+	secretKey, ok := m.decodedKeys[label]
+	if !ok {
+		var err error
+
+		secretKey, err = otp.DecodeSecret(it.Secret)
+		if err != nil {
+			return "", err
+		}
+
+		m.decodedKeys[label] = secretKey
+	}
+
+	code, err := otp.GenerateTOTPWithKey(
+		secretKey,
+		it.Period,
+		it.Digits,
+		it.Algorithm.HashFunc(),
+		now,
+	)
+	if err != nil {
+		return "", err
+	}
+
+	m.codeCache[cacheKey] = cachedCode{counter: counter, code: code}
+
+	return code, nil
+}
+
+func (m *tuiModel) clearCodeCache() {
+	for k, v := range m.decodedKeys {
+		clear(v)
+		delete(m.decodedKeys, k)
+	}
+
+	clear(m.codeCache)
 }
 
 func generateCode(it *account.Entry, now time.Time, next bool) (string, error) {

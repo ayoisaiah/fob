@@ -379,6 +379,7 @@ func (m *tuiModel) submitEdit() {
 
 	newLabel := updated.Label()
 
+	m.clearCodeCache()
 	m.recomputePeriods()
 	m.screen = screenList
 	m.edit = nil

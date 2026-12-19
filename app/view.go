@@ -275,8 +275,8 @@ func (m *tuiModel) searchBox() string {
 		border = lipgloss.Color("#a78bfa")
 		n := 0
 
-		for _, r := range m.rows {
-			if r.item != nil {
+		for i := range m.rows {
+			if m.rows[i].item != nil {
 				n++
 			}
 		}
@@ -293,8 +293,8 @@ func (m *tuiModel) searchBox() string {
 		Render(prompt + body.Background(panel).Render(strings.Repeat(" ", gap)) + count)
 }
 
-func formatted(it *account.Entry, now time.Time, next bool) string {
-	code, err := generateCode(it, now, next)
+func (m *tuiModel) formatted(it *account.Entry, now time.Time, next bool) string {
+	code, err := m.cachedCode(it, now, next)
 	if err != nil {
 		return "─── ───"
 	}
@@ -360,7 +360,7 @@ func (m *tuiModel) columns(width, index int) string {
 			mask := maskedCode(it.Digits)
 			values[3], values[4] = mask, mask
 		} else {
-			values[3], values[4] = formatted(it, m.now, false), formatted(it, m.now, true)
+			values[3], values[4] = m.formatted(it, m.now, false), m.formatted(it, m.now, true)
 		}
 
 		values[5] = ""
@@ -508,7 +508,7 @@ func (m *tuiModel) detail(height int) string {
 
 		currentCode, nextCode := maskedCode(it.Digits), maskedCode(it.Digits)
 		if !m.shouldMaskCode(m.cursor) {
-			currentCode, nextCode = formatted(it, m.now, false), formatted(it, m.now, true)
+			currentCode, nextCode = m.formatted(it, m.now, false), m.formatted(it, m.now, true)
 		}
 
 		code := largeCode(currentCode)

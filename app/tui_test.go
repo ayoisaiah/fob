@@ -1179,10 +1179,10 @@ func TestTUIPrivacyMode(t *testing.T) {
 	m.width, m.height = 120, 40
 	m.settings.privacy = privacyOff
 
-	awsCode := formatted(&items[0], fixedNow, false)
-	awsNext := formatted(&items[0], fixedNow, true)
-	ghCode := formatted(&items[1], fixedNow, false)
-	ghNext := formatted(&items[1], fixedNow, true)
+	awsCode := m.formatted(&items[0], fixedNow, false)
+	awsNext := m.formatted(&items[0], fixedNow, true)
+	ghCode := m.formatted(&items[1], fixedNow, false)
+	ghNext := m.formatted(&items[1], fixedNow, true)
 
 	// Default (off): all codes visible.
 	view := ansi.Strip(m.View().Content)

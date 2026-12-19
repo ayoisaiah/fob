@@ -43,6 +43,7 @@ func (m *tuiModel) lock() {
 	}
 
 	clear(m.accounts)
+	m.clearCodeCache()
 
 	next := tuiModel{
 		screen:            screenLocked,
