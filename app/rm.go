@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
-	"github.com/ayoisaiah/fob/internal/account"
-
-	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
@@ -34,65 +32,44 @@ var rmCmd = cli.Command{
 }
 
 func rmAction(_ context.Context, cmd *cli.Command) error {
-	cfg, err := commandConfig(cmd)
-	if err != nil {
-		return err
-	}
-
 	query := strings.TrimSpace(cmd.Args().First())
 	if query == "" {
 		return errRemoveUsage
 	}
 
-	if !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault(cfg.VaultName)
-	}
-
-	v, err := openVault(cmd, cfg.Paths.Vault)
-	if err != nil {
-		return err
-	}
-
-	target, err := resolveTargetItem(v, query)
-	if err != nil {
-		return err
-	}
-
-	if !cmd.Bool("force") {
-		if !isTerminal(os.Stdin) {
-			return errors.New(
-				"refusing to remove without confirmation in non-interactive mode (use --force)",
-			)
-		}
-
-		confirmed := false
-		form := huh.NewForm(
-			huh.NewGroup(
-				huh.NewConfirm().
-					Title(fmt.Sprintf("Remove authenticator '%s'?", target.Label())).
-					Description("This cannot be undone.").
-					Affirmative("Remove").
-					Negative("Cancel").
-					Value(&confirmed),
-			),
-		)
-
-		if err := form.Run(); err != nil {
+	return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+		target, err := resolveTargetItem(v, query)
+		if err != nil {
 			return err
 		}
 
-		if !confirmed {
-			return nil
+		if !cmd.Bool("force") {
+			confirmed, err := confirm(
+				cmd.ErrWriter,
+				fmt.Sprintf("Remove authenticator '%s'?", target.Label()),
+				"This cannot be undone.",
+				"Remove",
+				errors.New(
+					"refusing to remove without confirmation in non-interactive mode (use --force)",
+				),
+			)
+			if err != nil {
+				return err
+			}
+
+			if !confirmed {
+				return nil
+			}
 		}
-	}
 
-	if err := v.Remove(target.Label()); err != nil {
-		return err
-	}
+		if err := v.Remove(target.Label()); err != nil {
+			return err
+		}
 
-	printRemoved(cmd.Writer, target.Label())
+		printRemoved(cmd.Writer, target.Label())
 
-	return nil
+		return nil
+	})
 }
 
 func ambiguousMatchError(query string, matches []account.Entry) error {

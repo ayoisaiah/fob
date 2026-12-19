@@ -83,13 +83,25 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if importedFromClipboard && isTerminal(os.Stdin) {
-		ok, confirmErr := confirmImportedAccount(&entry)
+	if importedFromClipboard {
+		ok, confirmErr := confirm(
+			cmd.ErrWriter,
+			"Import authenticator from clipboard?",
+			fmt.Sprintf(
+				"Account: %s\nDigits: %d | Period: %ds | Algorithm: %s",
+				entry.Label(),
+				entry.Digits,
+				entry.Period,
+				entry.Algorithm,
+			),
+			"Save",
+			nil,
+		)
 		if confirmErr != nil {
 			return confirmErr
 		}
 
-		if !ok {
+		if !ok && isTerminal(os.Stdin) {
 			return errEnrollmentCancelled
 		}
 	}
@@ -263,33 +275,4 @@ func promptNewEntry(entry *account.Entry) error {
 
 func isTerminal(f *os.File) bool {
 	return term.IsTerminal(int(f.Fd()))
-}
-
-func confirmImportedAccount(o *account.Entry) (bool, error) {
-	confirmed := true
-
-	summary := fmt.Sprintf(
-		"Account: %s\nDigits: %d | Period: %ds | Algorithm: %s",
-		o.Label(),
-		o.Digits,
-		o.Period,
-		o.Algorithm,
-	)
-
-	form := huh.NewForm(
-		huh.NewGroup(
-			huh.NewConfirm().
-				Title("Import authenticator from clipboard?").
-				Description(summary).
-				Affirmative("Save").
-				Negative("Cancel").
-				Value(&confirmed),
-		),
-	)
-
-	if err := form.Run(); err != nil {
-		return false, err
-	}
-
-	return confirmed, nil
 }

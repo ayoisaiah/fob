@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -229,38 +228,15 @@ func (m *tuiModel) selectVault(name string) {
 		return
 	}
 
-	// Respect the target vault's auth order: FOB_PASS, keychain (unless --password), then prompt.
-	if envPass := os.Getenv("FOB_PASS"); envPass != "" {
-		v, err := vault.OpenExisting(targetPath, envPass)
-		if err == nil {
-			m.applySwitchedVault(name, targetPath, v)
-			return
-		}
-
-		if errors.Is(err, vault.ErrNotFobVault) || errors.Is(err, vault.ErrCorruptVault) {
-			sw.err = localize.T("tui.lock.open_error")
-			return
-		}
+	v, err := tryNonInteractiveUnlock(targetPath, m.usePassword, m.openVaultKeychain)
+	if err == nil {
+		m.applySwitchedVault(name, targetPath, v)
+		return
 	}
 
-	if !m.usePassword {
-		openKC := m.openVaultKeychain
-		if openKC == nil {
-			openKC = func(path string) (*vault.Vault, error) {
-				return vault.OpenWithKeychain(path, newKeychain())
-			}
-		}
-
-		v, err := openKC(targetPath)
-		if err == nil {
-			m.applySwitchedVault(name, targetPath, v)
-			return
-		}
-
-		if errors.Is(err, vault.ErrNotFobVault) || errors.Is(err, vault.ErrCorruptVault) {
-			sw.err = localize.T("tui.lock.open_error")
-			return
-		}
+	if !errors.Is(err, errNeedPassword) && !errors.Is(err, vault.ErrUnlockFailed) {
+		sw.err = localize.T("tui.lock.open_error")
+		return
 	}
 
 	sw.startPasswordPrompt(name, targetPath, m.width)

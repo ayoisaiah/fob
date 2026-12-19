@@ -109,38 +109,24 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	cfg, err := commandConfig(cmd)
-	if err != nil {
-		return err
-	}
+	return withVault(cmd, true, func(_ *config.Config, v *vault.Vault) error {
+		res, err := v.Import(entries, skipDuplicates)
+		if err != nil {
+			return err
+		}
 
-	if _, err := config.EnsureConfigFile(cfg.Paths.Config); err != nil {
-		return err
-	}
+		if res.Duplicates > 0 {
+			fmt.Fprintf(
+				cmd.Writer,
+				"Imported %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries.\n",
+				res.Imported,
+				res.Duplicates,
+				skipped,
+			)
+		} else {
+			fmt.Fprintf(cmd.Writer, "Imported %d TOTP accounts, skipped %d non-TOTP entries.\n", res.Imported, skipped)
+		}
 
-	path := cfg.Paths.Vault
-
-	v, err := openOrCreateVault(cmd, path)
-	if err != nil {
-		return err
-	}
-
-	res, err := v.Import(entries, skipDuplicates)
-	if err != nil {
-		return err
-	}
-
-	if res.Duplicates > 0 {
-		fmt.Fprintf(
-			cmd.Writer,
-			"Imported %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries.\n",
-			res.Imported,
-			res.Duplicates,
-			skipped,
-		)
-	} else {
-		fmt.Fprintf(cmd.Writer, "Imported %d TOTP accounts, skipped %d non-TOTP entries.\n", res.Imported, skipped)
-	}
-
-	return nil
+		return nil
+	})
 }

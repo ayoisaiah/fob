@@ -38,6 +38,7 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	defer v.Lock()
 
 	items := v.List()
 	if len(items) == 0 {

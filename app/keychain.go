@@ -7,6 +7,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
@@ -70,22 +71,20 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 		fmt.Fprintln(cmd.Writer, "Keychain unlock is enabled.")
 
 	case "enable":
-		v, err := openVault(cmd, cfg.Paths.Vault)
-		if err != nil {
-			return err
-		}
-		defer v.Lock()
+		return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+			fmt.Fprintln(
+				cmd.ErrWriter,
+				"Note: any program running as you can read the keychain key while your session is unlocked.",
+			)
 
-		fmt.Fprintln(
-			cmd.ErrWriter,
-			"Note: any program running as you can read the keychain key while your session is unlocked.",
-		)
+			if err := v.EnableKeychain(kc); err != nil {
+				return err
+			}
 
-		if err := v.EnableKeychain(kc); err != nil {
-			return err
-		}
+			fmt.Fprintln(cmd.Writer, "Keychain unlock is enabled.")
 
-		fmt.Fprintln(cmd.Writer, "Keychain unlock is enabled.")
+			return nil
+		})
 
 	case "disable":
 		v, err := openVaultWithPassword(cfg.Paths.Vault)

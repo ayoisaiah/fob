@@ -9,7 +9,6 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/account"
 
-	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/backup"
@@ -91,6 +90,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	defer v.Lock()
 
 	items := v.List()
 	if len(items) == 0 {
@@ -196,15 +196,15 @@ func confirmExport(
 ) (bool, error) {
 	title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", count, format.Name)
 	desc := yellow.Render("⚠ Anyone with this output can generate your 2FA codes.")
+	nonInteractiveErr := errors.New(
+		"refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)",
+	)
 
 	if overwrite {
-		if !isTerminal(os.Stdin) {
-			return false, fmt.Errorf(
-				"refusing to overwrite %q without confirmation (use --force)",
-				outPath,
-			)
-		}
-
+		nonInteractiveErr = fmt.Errorf(
+			"refusing to overwrite %q without confirmation (use --force)",
+			outPath,
+		)
 		if encrypt {
 			title = fmt.Sprintf(
 				"Overwrite %q with %d encrypted TOTP secrets (%s)?",
@@ -214,37 +214,14 @@ func confirmExport(
 			)
 			desc = ""
 		} else {
-			title = fmt.Sprintf("Overwrite %q with %d unencrypted TOTP secrets (%s)?", outPath, count, format.Name)
+			title = fmt.Sprintf(
+				"Overwrite %q with %d unencrypted TOTP secrets (%s)?",
+				outPath,
+				count,
+				format.Name,
+			)
 		}
-	} else if !isTerminal(os.Stdin) {
-		return false, errors.New(
-			"refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)",
-		)
 	}
 
-	km := huh.NewDefaultKeyMap()
-	km.Quit.SetKeys(keyCtrlC, keyEsc)
-	km.Quit.SetHelp(keyEsc, "cancel")
-
-	confirmed := false
-	form := huh.NewForm(
-		huh.NewGroup(
-			huh.NewConfirm().
-				Title(title).
-				Description(desc).
-				Affirmative("Export").
-				Negative("Cancel").
-				Value(&confirmed),
-		),
-	).WithKeyMap(km).WithOutput(cmd.ErrWriter)
-
-	if err := form.Run(); err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return false, nil
-		}
-
-		return false, err
-	}
-
-	return confirmed, nil
+	return confirm(cmd.ErrWriter, title, desc, "Export", nonInteractiveErr)
 }

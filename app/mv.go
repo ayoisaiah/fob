@@ -7,6 +7,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
@@ -60,35 +61,23 @@ func mvAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	cfg, err := commandConfig(cmd)
-	if err != nil {
-		return err
-	}
+	return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+		target, err := resolveTargetItem(v, oldQuery)
+		if err != nil {
+			return err
+		}
 
-	if !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault(cfg.VaultName)
-	}
+		updated := target
+		updated.Issuer = newIssuer
+		updated.Account = newAccount
 
-	v, err := openVault(cmd, cfg.Paths.Vault)
-	if err != nil {
-		return err
-	}
+		renamed, err := v.Update(target.Label(), updated)
+		if err != nil {
+			return err
+		}
 
-	target, err := resolveTargetItem(v, oldQuery)
-	if err != nil {
-		return err
-	}
+		printRenamed(cmd.Writer, target.Label(), renamed.Label())
 
-	updated := target
-	updated.Issuer = newIssuer
-	updated.Account = newAccount
-
-	renamed, err := v.Update(target.Label(), updated)
-	if err != nil {
-		return err
-	}
-
-	printRenamed(cmd.Writer, target.Label(), renamed.Label())
-
-	return nil
+		return nil
+	})
 }
