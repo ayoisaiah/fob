@@ -377,28 +377,28 @@ func parseAegisBackup(
 	passwordFn func() (string, error),
 ) ([]account.Entry, int, error) {
 	type aegisDB struct {
-		Version int `json:"version"`
 		Entries []struct {
+			Info struct {
+				Digits *int   `json:"digits"`
+				Period *int   `json:"period"`
+				Secret string `json:"secret"`
+				Algo   string `json:"algo"`
+			} `json:"info"`
 			Type     string `json:"type"`
 			Name     string `json:"name"`
 			Issuer   string `json:"issuer"`
 			Favorite bool   `json:"favorite"`
-			Info     struct {
-				Secret string `json:"secret"`
-				Algo   string `json:"algo"`
-				Digits *int   `json:"digits"`
-				Period *int   `json:"period"`
-			} `json:"info"`
 		} `json:"entries"`
+		Version int `json:"version"`
 	}
 
 	var backup struct {
-		Version int `json:"version"`
-		Header  *struct {
-			Slots  json.RawMessage `json:"slots"`
+		Header *struct {
 			Params *aegisGCMParams `json:"params"`
+			Slots  json.RawMessage `json:"slots"`
 		} `json:"header"`
-		DB json.RawMessage `json:"db"`
+		DB      json.RawMessage `json:"db"`
+		Version int             `json:"version"`
 	}
 	if json.Unmarshal(data, &backup) != nil {
 		return nil, 0, errors.New("invalid Aegis JSON backup")

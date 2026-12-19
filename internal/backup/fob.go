@@ -29,17 +29,17 @@ func parseFobBackup(data []byte) ([]account.Entry, int, error) {
 	}
 
 	var backup struct {
-		Version int `json:"version"`
-		Items   []struct {
+		Items []struct {
+			CreatedAt time.Time `json:"created_at"`
+			Digits    *int      `json:"digits"`
+			Period    *int      `json:"period"`
 			Issuer    string    `json:"issuer"`
 			Account   string    `json:"account"`
 			Secret    string    `json:"secret"`
 			Algorithm string    `json:"algorithm"`
-			Digits    *int      `json:"digits"`
-			Period    *int      `json:"period"`
 			PinOrder  int       `json:"pin_order"`
-			CreatedAt time.Time `json:"created_at"`
 		} `json:"items"`
+		Version int `json:"version"`
 	}
 	if json.Unmarshal(data, &backup) != nil || backup.Version != 1 || backup.Items == nil {
 		return nil, 0, errors.New("invalid fob JSON backup")

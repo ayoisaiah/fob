@@ -21,15 +21,15 @@ var bitwardenFormat = Format{
 
 func parseBitwardenBackup(data []byte) ([]account.Entry, int, error) {
 	var backup struct {
-		Encrypted bool `json:"encrypted"`
-		Items     []struct {
-			Type  int    `json:"type"`
-			Name  string `json:"name"`
+		Items []struct {
 			Login *struct {
 				Username string `json:"username"`
 				TOTP     string `json:"totp"`
 			} `json:"login"`
+			Name string `json:"name"`
+			Type int    `json:"type"`
 		} `json:"items"`
+		Encrypted bool `json:"encrypted"`
 	}
 	if json.Unmarshal(data, &backup) != nil {
 		return nil, 0, errors.New("invalid Bitwarden JSON backup")
