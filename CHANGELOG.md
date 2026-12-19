@@ -12,4 +12,4 @@ Initial release of `fob`.
 - **Multi-format import & export:** Plaintext import and export (`fob import`, `fob export`) for `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`otpauth-migration://`), `bitwarden`, and `fob` JSON, with `--dry-run` validation and vault-path overwrite protection.
 - **Named vaults:** Isolate accounts in separate vaults (`--vault <name>`, `fob vaults`).
 - **Auto-lock & clipboard hygiene:** Automatic TUI inactivity lock (`auto_lock`, default `5m`), manual lock (`l`), and configurable clipboard auto-clear (`clipboard_clear`, default `60s`).
-- **Prebuilt releases:** Native Linux (`amd64`, `arm64`) and macOS (`amd64`, `arm64`) archives via GoReleaser.
+- **Prebuilt releases:** Native Linux (`amd64`, `arm64`), macOS (`amd64`, `arm64`), and Windows (`amd64`, `arm64`) archives via GoReleaser.

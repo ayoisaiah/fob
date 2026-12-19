@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package vault
 
@@ -27,8 +27,20 @@ func acquireFileLock(lockPath string) (func(), error) {
 			}, nil
 		}
 
-		if !os.IsExist(err) || time.Now().After(deadline) {
-			return nil, fmt.Errorf("failed to lock vault: %w", err)
+		if !os.IsExist(err) {
+			return nil, fmt.Errorf(
+				"failed to lock vault (%s) (check permissions on the vault directory): %w",
+				lockPath,
+				err,
+			)
+		}
+
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf(
+				"failed to lock vault (%s): if no other fob process is running, remove the stale lock file and retry: %w",
+				lockPath,
+				err,
+			)
 		}
 
 		time.Sleep(lockPollInterval)
