@@ -310,18 +310,39 @@ func (v *Vault) Get(key string) (Item, bool) {
 	return item, ok
 }
 
-// Find searches for items matching the query. It returns an exact match OR
-// all items belonging to a namespace.
-// Example: "github" returns ["github:personal", "github:work"].
+// Find searches for items using exact tiered matching:
+//  1. Exact label match (case-sensitive tie-break, then case-insensitive).
+//  2. Exact issuer match (case-insensitive), returning all items for that issuer.
+//
+// Results are sorted by label. Returns nil when query is empty or nothing matches.
 func (v *Vault) Find(query string) []Item {
-	var matches []Item
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil
+	}
 
-	prefix := query + ":"
+	if exact, ok := v.Items[query]; ok {
+		return []Item{exact}
+	}
+
+	var labelMatches, issuerMatches []Item
 
 	for key := range v.Items {
-		if key == query || strings.HasPrefix(key, prefix) {
-			matches = append(matches, v.Items[key])
+		item := v.Items[key]
+		if strings.EqualFold(key, query) {
+			labelMatches = append(labelMatches, item)
+		} else if strings.EqualFold(item.Issuer, query) {
+			issuerMatches = append(issuerMatches, item)
 		}
+	}
+
+	matches := labelMatches
+	if len(matches) == 0 {
+		matches = issuerMatches
+	}
+
+	if len(matches) == 0 {
+		return nil
 	}
 
 	slices.SortFunc(matches, func(a, b Item) int {

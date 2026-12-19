@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/report"
 )
@@ -57,6 +58,28 @@ func TestFatalRedirected(t *testing.T) {
 	}
 
 	if exit.ExitCode() != 1 || string(exit.Stderr) != "test error\n" {
+		t.Fatalf("unexpected fatal result %v, stderr %q", err, exit.Stderr)
+	}
+}
+
+func TestFatalExitCode(t *testing.T) {
+	if os.Getenv("FOB_TEST_FATAL_CODE") == "1" {
+		base := &apperr.Error{Message: "missing %s", ExitCode: 2}
+		report.Fatal(base.Fmt("github"))
+	}
+
+	t.Setenv("FOB_TEST_FATAL_CODE", "1")
+	t.Setenv("TTY_FORCE", "0")
+	t.Setenv("CLICOLOR_FORCE", "")
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestFatalExitCode$")
+	_, err := cmd.Output()
+
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	if !ok {
+		t.Fatalf("expected exit error, got %v", err)
+	}
+
+	if exit.ExitCode() != 2 || string(exit.Stderr) != "missing github\n" {
 		t.Fatalf("unexpected fatal result %v, stderr %q", err, exit.Stderr)
 	}
 }

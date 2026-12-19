@@ -6,9 +6,10 @@ import (
 )
 
 type Error struct {
-	Cause   error
-	Context any
-	Message string
+	Cause    error
+	Context  any
+	Message  string
+	ExitCode int
 }
 
 func (e *Error) Error() string {
@@ -58,4 +59,13 @@ func Unwrap(err error) error {
 	}
 
 	return ae.Cause
+}
+
+// ExitCodeOf returns the error's exit code if it wraps an *Error with one set, otherwise 1.
+func ExitCodeOf(err error) int {
+	if ae, ok := errors.AsType[*Error](err); ok && ae.ExitCode > 0 {
+		return ae.ExitCode
+	}
+
+	return 1
 }

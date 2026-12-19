@@ -94,23 +94,23 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-func resolveTargetItem(v *vault.Vault, query string) (vault.Item, error) {
-	if exact, ok := v.Get(query); ok {
-		return exact, nil
+func ambiguousMatchError(query string, matches []vault.Item) error {
+	labels := make([]string, len(matches))
+	for i := range matches {
+		labels[i] = matches[i].Label()
 	}
 
+	return errAmbiguousMatch.Fmt(query, strings.Join(labels, ", "))
+}
+
+func resolveTargetItem(v *vault.Vault, query string) (vault.Item, error) {
 	matches := v.Find(query)
 	if len(matches) == 0 {
 		return vault.Item{}, errServiceNotFound.Fmt(query)
 	}
 
 	if len(matches) > 1 {
-		labels := make([]string, len(matches))
-		for i := range matches {
-			labels[i] = matches[i].Label()
-		}
-
-		return vault.Item{}, errAmbiguousMatch.Fmt(query, strings.Join(labels, ", "))
+		return vault.Item{}, ambiguousMatchError(query, matches)
 	}
 
 	return matches[0], nil

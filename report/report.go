@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/pterm/pterm"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
@@ -132,7 +133,7 @@ func PrintList(w io.Writer, items []vault.Item) {
 // Fatal prints an error to stderr and exits with a non-zero status code.
 func Fatal(err error) {
 	fmt.Fprintln(reportWriter(os.Stderr), defaultStyle.error.Render(err.Error()))
-	os.Exit(1)
+	os.Exit(apperr.ExitCodeOf(err))
 }
 
 func ShortHelp(helpText string) {

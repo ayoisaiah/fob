@@ -17,16 +17,25 @@ import (
 	"github.com/ayoisaiah/fob/report"
 )
 
+const (
+	exitNoMatch   = 2
+	exitAmbiguous = 3
+)
+
 var (
-	errServiceNotFound = &apperr.Error{Message: "no matching authenticator found for '%s'"}
-	errNoVault         = &apperr.Error{
+	errServiceNotFound = &apperr.Error{
+		Message:  "no matching authenticator found for '%s'",
+		ExitCode: exitNoMatch,
+	}
+	errNoVault = &apperr.Error{
 		Message: "vault does not exist yet. Run '%s' to add an authenticator",
 	}
 	errFlagNeedsQuery = &apperr.Error{
 		Message: "specify an account when using --raw, --copy, --next, or --min-validity",
 	}
 	errAmbiguousMatch = &apperr.Error{
-		Message: "ambiguous match for '%s': %s (specify issuer:account)",
+		Message:  "ambiguous match for '%s': %s (specify issuer:account)",
+		ExitCode: exitAmbiguous,
 	}
 	errClipboardWrite     = &apperr.Error{Message: "clipboard unavailable"}
 	errInvalidMinValidity = &apperr.Error{
@@ -124,12 +133,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if (raw || copyCode) && len(items) > 1 {
-		labels := make([]string, len(items))
-		for i := range items {
-			labels[i] = items[i].Label()
-		}
-
-		return errAmbiguousMatch.Fmt(serviceName, strings.Join(labels, ", "))
+		return ambiguousMatchError(serviceName, items)
 	}
 
 	now := nowFunc()

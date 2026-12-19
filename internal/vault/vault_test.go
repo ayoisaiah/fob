@@ -275,6 +275,69 @@ func TestVault_Operations(t *testing.T) {
 	}
 }
 
+func TestFindTieredExact(t *testing.T) {
+	const (
+		ghMixed       = "GitHub"
+		ghWorkMixed   = "GitHub:work"
+		ghPersonalLow = "github:personal"
+		glWork        = "gitlab:work"
+	)
+
+	v := &Vault{
+		Items: map[string]Item{
+			ghMixed:       {Issuer: ghMixed},
+			ghPersonalLow: {Issuer: testIssuer, Account: "personal"},
+			ghWorkMixed:   {Issuer: ghMixed, Account: testAccount},
+			glWork:        {Issuer: testGitLab, Account: testAccount},
+		},
+	}
+
+	tests := []struct {
+		name  string
+		query string
+		want  []string
+	}{
+		{"empty query", "   ", nil},
+		{"exact label wins over issuer", ghMixed, []string{ghMixed}},
+		{"case-insensitive exact label wins over issuer", testIssuer, []string{ghMixed}},
+		{"exact case-sensitive label with account", ghWorkMixed, []string{ghWorkMixed}},
+		{"case-insensitive label with account", "github:WORK", []string{ghWorkMixed}},
+		{"case-insensitive issuer returns all sorted", "GITLAB", []string{glWork}},
+		{"partial prefix does not match", "git", nil},
+		{"fuzzy query does not match", "ghwk", nil},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			matches := v.Find(tc.query)
+			if len(matches) != len(tc.want) {
+				t.Fatalf(
+					"Find(%q) returned %d matches (%+v), want %v",
+					tc.query,
+					len(matches),
+					matches,
+					tc.want,
+				)
+			}
+
+			for i, want := range tc.want {
+				if matches[i].Label() != want {
+					t.Errorf("Find(%q)[%d] = %q, want %q", tc.query, i, matches[i].Label(), want)
+				}
+			}
+		})
+	}
+
+	// Case-insensitive issuer tie returns all matching issuer accounts.
+	delete(v.Items, ghMixed)
+
+	matches := v.Find(testIssuer)
+	if len(matches) != 2 || matches[0].Label() != ghWorkMixed ||
+		matches[1].Label() != ghPersonalLow {
+		t.Fatalf("expected both github issuer accounts sorted, got %+v", matches)
+	}
+}
+
 func TestStaleVault(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "vault.enc")
 	load := func() *Vault {

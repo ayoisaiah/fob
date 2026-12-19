@@ -13,6 +13,7 @@ import (
 
 	"github.com/adrg/xdg"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
@@ -259,5 +260,99 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 		copied != wantCur ||
 		waited != 0 {
 		t.Fatalf("override copy: err=%v copied=%q want=%q waited=%v", err, copied, wantCur, waited)
+	}
+}
+
+func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
+	tmp := t.TempDir()
+	dataHome := filepath.Join(tmp, "data")
+	configHome := filepath.Join(tmp, "config")
+
+	if err := os.MkdirAll(filepath.Join(configHome, "fob"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", dataHome)
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	t.Setenv("FOB_PASS", "test-master-password")
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+
+	const appName = "fob"
+
+	run := func(stdin string, args ...string) (string, error) {
+		var out, errBuf bytes.Buffer
+
+		origStdin := os.Stdin
+
+		if stdin != "" {
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			_, _ = w.WriteString(stdin)
+			_ = w.Close()
+			os.Stdin = r
+
+			defer func() {
+				os.Stdin = origStdin
+				_ = r.Close()
+			}()
+		}
+
+		cliApp := CreateCLIApp(strings.NewReader(stdin), &out, &errBuf)
+		err := cliApp.Run(t.Context(), append([]string{appName}, args...))
+
+		return out.String(), err
+	}
+
+	if _, err := run(testCopySecret+"\n", "new", "GitHub:work"); err != nil {
+		t.Fatalf("enroll work failed: %v", err)
+	}
+
+	if _, err := run("MFRGGZDFMZTWQ2LK\n", "new", "github:personal"); err != nil {
+		t.Fatalf("enroll personal failed: %v", err)
+	}
+
+	// Case-insensitive issuer query prints both matches.
+	out, err := run("", "GITHUB")
+	if err != nil {
+		t.Fatalf("case-insensitive issuer query failed: %v", err)
+	}
+
+	if !strings.Contains(out, "GitHub:work") || !strings.Contains(out, "github:personal") {
+		t.Fatalf("expected both accounts in output, got %q", out)
+	}
+
+	// Case-insensitive exact label resolves cleanly for --raw.
+	if _, err := run("", "github:WORK", "--raw"); err != nil {
+		t.Fatalf("case-insensitive exact label --raw failed: %v", err)
+	}
+
+	// Ambiguous match returns exit code 3 and lists candidates.
+	for _, args := range [][]string{
+		{testGitHubIssuer, "--raw"},
+		{testGitHubIssuer, "--copy"},
+		{"rm", testGitHubIssuer, "--force"},
+	} {
+		_, err := run("", args...)
+		if got := apperr.ExitCodeOf(err); got != exitAmbiguous {
+			t.Errorf("%v: exit code = %d, want %d (err=%v)", args, got, exitAmbiguous, err)
+		}
+
+		if err == nil || !strings.Contains(err.Error(), "GitHub:work") ||
+			!strings.Contains(err.Error(), "github:personal") {
+			t.Errorf("%v: expected candidates in error, got %v", args, err)
+		}
+	}
+
+	// No match (including fuzzy query) returns exit code 2.
+	for _, args := range [][]string{{"nonexistent"}, {"ghwk"}, {"rm", "git", "--force"}} {
+		_, err := run("", args...)
+		if got := apperr.ExitCodeOf(err); got != exitNoMatch {
+			t.Errorf("%v: exit code = %d, want %d (err=%v)", args, got, exitNoMatch, err)
+		}
 	}
 }
