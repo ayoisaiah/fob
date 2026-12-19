@@ -67,6 +67,12 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
   [flag.raw]
     usage = "Imprimir solo el código sin formato para scripts"
 
+  [flag.next]
+    usage = "Generar el siguiente código TOTP en lugar del actual"
+
+  [flag.min_validity]
+    usage = "Esperar hasta que al código le quede al menos este tiempo (p. ej. 10s)"
+
 [tui]
   [tui.help]
     move = "mover"
@@ -74,6 +80,7 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
     bottom = "ir abajo"
     search = "buscar"
     copy = "copiar"
+    copy_quit = "copiar y salir"
     next = "copiar siguiente"
     pin = "fijar"
     pin_unpin = "fijar/desfijar"
@@ -87,6 +94,7 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
   [tui.toast]
     copied = "✓ {{.Issuer}} copiado"
     copied_clear = "✓ {{.Issuer}} copiado · el portapapeles se limpia en {{.Delay}}"
+    waiting_next = "Esperando {{.Seconds}}s al siguiente código…"
     generate_error = "No se pudo generar el código"
     clipboard_unavailable = "portapapeles no disponible"
     pin_error = "No se pudo guardar el fijado"

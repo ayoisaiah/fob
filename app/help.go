@@ -12,7 +12,7 @@ import (
 )
 
 type keyMap struct {
-	move, top, bottom, search, copy, next, pin, add, edit, lock, help, quit key.Binding
+	move, top, bottom, search, copy, copyQuit, next, pin, add, edit, lock, help, quit key.Binding
 }
 
 func binding(label, desc string, names ...string) key.Binding {
@@ -24,28 +24,40 @@ func binding(label, desc string, names ...string) key.Binding {
 }
 
 var keys = keyMap{
-	move:   binding("↑↓ jk", localize.T("tui.help.move"), "up", "down", "j", "k"),
-	top:    binding("gg/home", localize.T("tui.help.top"), "home"),
-	bottom: binding("G/end", localize.T("tui.help.bottom"), "G", "end"),
-	search: binding("/", localize.T("tui.help.search")),
-	copy:   binding("⏎", localize.T("tui.help.copy"), "enter", "c"),
-	next:   binding("n", localize.T("tui.help.next")),
-	pin:    binding("p", localize.T("tui.help.pin")),
-	add:    binding("a", localize.T("tui.help.add")),
-	lock:   binding("l", localize.T("tui.help.lock")),
-	edit:   binding("e", localize.T("tui.help.edit")),
-	help:   binding("?", localize.T("tui.help.help")),
-	quit:   binding("q", localize.T("tui.help.quit"), "q", "ctrl+c"),
+	move:     binding("↑↓ jk", localize.T("tui.help.move"), "up", "down", "j", "k"),
+	top:      binding("gg/home", localize.T("tui.help.top"), "home"),
+	bottom:   binding("G/end", localize.T("tui.help.bottom"), "G", "end"),
+	search:   binding("/", localize.T("tui.help.search")),
+	copy:     binding("⏎", localize.T("tui.help.copy"), "enter", "c"),
+	copyQuit: binding("y", localize.T("tui.help.copy_quit"), "y"),
+	next:     binding("n", localize.T("tui.help.next")),
+	pin:      binding("p", localize.T("tui.help.pin")),
+	add:      binding("a", localize.T("tui.help.add")),
+	lock:     binding("l", localize.T("tui.help.lock")),
+	edit:     binding("e", localize.T("tui.help.edit")),
+	help:     binding("?", localize.T("tui.help.help")),
+	quit:     binding("q", localize.T("tui.help.quit"), "q", "ctrl+c"),
 }
 
 func (k *keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.move, k.search, k.copy, k.next, k.pin, k.add, k.edit, k.help, k.quit}
+	return []key.Binding{
+		k.move,
+		k.search,
+		k.copy,
+		k.copyQuit,
+		k.next,
+		k.pin,
+		k.add,
+		k.edit,
+		k.help,
+		k.quit,
+	}
 }
 
 func (k *keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.move, k.top, k.bottom},
-		{k.search, binding("esc", localize.T("tui.help.clear_leave")), k.copy, k.next},
+		{k.search, binding("esc", localize.T("tui.help.clear_leave")), k.copy, k.copyQuit, k.next},
 		{binding("p", localize.T("tui.help.pin_unpin")), k.add, k.edit, k.lock},
 		{k.help, k.quit, binding("ctrl+c", localize.T("tui.help.quit"))},
 	}

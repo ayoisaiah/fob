@@ -67,6 +67,12 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
   [flag.raw]
     usage = "Nur den reinen Code für Skripte ausgeben"
 
+  [flag.next]
+    usage = "Den nächsten TOTP-Code statt des aktuellen erzeugen"
+
+  [flag.min_validity]
+    usage = "Warten, bis der Code mindestens so lange gültig ist (z. B. 10s)"
+
 [tui]
   [tui.help]
     move = "bewegen"
@@ -74,6 +80,7 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
     bottom = "nach unten"
     search = "suchen"
     copy = "kopieren"
+    copy_quit = "kopieren & beenden"
     next = "nächsten kopieren"
     pin = "anheften"
     pin_unpin = "anheften/lösen"
@@ -87,6 +94,7 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
   [tui.toast]
     copied = "✓ {{.Issuer}} kopiert"
     copied_clear = "✓ {{.Issuer}} kopiert · Zwischenablage wird in {{.Delay}} geleert"
+    waiting_next = "Warte {{.Seconds}}s auf den nächsten Code…"
     generate_error = "Code konnte nicht erzeugt werden"
     clipboard_unavailable = "Zwischenablage nicht verfügbar"
     pin_error = "Anheften konnte nicht gespeichert werden"

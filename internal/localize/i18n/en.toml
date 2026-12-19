@@ -70,6 +70,12 @@ Run 'fob <command> --help' for more information on a command.
   [flag.raw]
     usage = "Print only the raw code for scripting"
 
+  [flag.next]
+    usage = "Generate the next TOTP code instead of the current one"
+
+  [flag.min_validity]
+    usage = "Wait until the code has at least this much time remaining (e.g. 10s)"
+
   [flag.password]
     usage = "Prompt for the master password instead of using the OS keychain"
 
@@ -80,6 +86,7 @@ Run 'fob <command> --help' for more information on a command.
     bottom = "go to bottom"
     search = "search"
     copy = "copy"
+    copy_quit = "copy & quit"
     next = "copy next"
     pin = "pin"
     pin_unpin = "pin/unpin"
@@ -93,6 +100,7 @@ Run 'fob <command> --help' for more information on a command.
   [tui.toast]
     copied = "✓ Copied {{.Issuer}}"
     copied_clear = "✓ Copied {{.Issuer}} · clipboard clears in {{.Delay}}"
+    waiting_next = "Waiting {{.Seconds}}s for next code…"
     generate_error = "Unable to generate code"
     clipboard_unavailable = "clipboard unavailable"
     pin_error = "Could not save pin"

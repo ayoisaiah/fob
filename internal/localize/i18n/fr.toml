@@ -67,6 +67,12 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
   [flag.raw]
     usage = "Afficher uniquement le code brut pour les scripts"
 
+  [flag.next]
+    usage = "Générer le code TOTP suivant au lieu du code actuel"
+
+  [flag.min_validity]
+    usage = "Attendre qu'il reste au moins cette durée au code (ex. 10s)"
+
 [tui]
   [tui.help]
     move = "déplacer"
@@ -74,6 +80,7 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
     bottom = "aller en bas"
     search = "chercher"
     copy = "copier"
+    copy_quit = "copier et quitter"
     next = "copier suivant"
     pin = "épingler"
     pin_unpin = "épingler/détacher"
@@ -87,6 +94,7 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
   [tui.toast]
     copied = "✓ {{.Issuer}} copié"
     copied_clear = "✓ {{.Issuer}} copié · presse-papiers effacé dans {{.Delay}}"
+    waiting_next = "Attente du prochain code ({{.Seconds}}s)…"
     generate_error = "Impossible de générer le code"
     clipboard_unavailable = "presse-papiers indisponible"
     pin_error = "Impossible d'enregistrer l'épinglage"

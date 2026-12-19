@@ -48,6 +48,14 @@ jobs:
       - name: Run tests
         run: just test
 
+      - name: Install clipboard test dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xclip xsel
+
+      - name: Run clipboard integration test
+        if: runner.os == 'Linux'
+        run: xvfb-run -a go test -race -tags=integration -v ./app -run TestClipboardIntegration
+
   trigger_stable_release:
     runs-on: ubuntu-latest
     timeout-minutes: 5

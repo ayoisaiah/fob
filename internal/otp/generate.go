@@ -93,6 +93,23 @@ func RemainingSeconds(period int, t time.Time) int {
 	return period - rem
 }
 
+// RemainingDuration returns the exact duration remaining in the current
+// TOTP window for the given period and timestamp.
+func RemainingDuration(period int, t time.Time) time.Duration {
+	if period <= 0 {
+		return 0
+	}
+
+	p := int64(period)
+
+	rem := t.Unix() % p
+	if rem < 0 {
+		rem += p
+	}
+
+	return time.Duration(p-rem)*time.Second - time.Duration(t.Nanosecond())
+}
+
 // FormatCode splits a 6- or 8-digit code into readable groups (e.g. "123 456").
 func FormatCode(code string) string {
 	switch len(code) {

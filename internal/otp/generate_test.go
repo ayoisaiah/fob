@@ -326,6 +326,32 @@ func TestRemainingSecondsAndFormatCode(t *testing.T) {
 	}
 }
 
+func TestRemainingDuration(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		t      time.Time
+		name   string
+		period int
+		want   time.Duration
+	}{
+		{name: "window start", period: 30, t: time.Unix(0, 0), want: 30 * time.Second},
+		{name: "exact boundary", period: 30, t: time.Unix(25, 0), want: 5 * time.Second},
+		{name: "sub-second", period: 30, t: time.Unix(25, 500_000_000), want: 4500 * time.Millisecond},
+		{name: "final nanosecond", period: 30, t: time.Unix(29, 999_999_999), want: time.Nanosecond},
+		{name: "zero period", period: 0, t: time.Unix(10, 0), want: 0},
+		{name: "negative unix", period: 30, t: time.Unix(-1, 0), want: time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := otp.RemainingDuration(tc.period, tc.t); got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestIncompleteBase32(t *testing.T) {
 	t.Parallel()
 

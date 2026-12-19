@@ -23,12 +23,15 @@ import (
 )
 
 const (
-	testWorkAccount = "work"
-	testTUISecret   = "MZXW6YTB"
-	testGitIssuer   = "Git"
-	testGitZLabel   = "Git:z"
-	testGitHubName  = "GitHub"
-	testGitHubWork  = "github:work"
+	testWorkAccount  = "work"
+	testTUISecret    = "MZXW6YTB"
+	testGitIssuer    = "Git"
+	testGitZLabel    = "Git:z"
+	testGitHubName   = "GitHub"
+	testGitHubIssuer = "github"
+	testGitHubWork   = "github:work"
+	testCopySecret   = "JBSWY3DPEHPK3PXP"
+	testMissing      = "missing"
 )
 
 func TestTUIModel_Behavior(t *testing.T) {
@@ -36,13 +39,13 @@ func TestTUIModel_Behavior(t *testing.T) {
 		{
 			Issuer:    "aws",
 			Account:   "root",
-			Secret:    "JBSWY3DPEHPK3PXP",
+			Secret:    testCopySecret,
 			Digits:    6,
 			Period:    30,
 			Algorithm: config.AlgoSHA1,
 		},
 		{
-			Issuer:    "github",
+			Issuer:    testGitHubIssuer,
 			Account:   testWorkAccount,
 			Secret:    "GEZDGNBVGY3TQOJQ",
 			Digits:    6,
@@ -198,7 +201,7 @@ func TestBuildRows(t *testing.T) {
 	}{
 		{"groups", "", []string{"PINNED 2", testGitZLabel, "Zoo:abc", "", "ALL 3", "Git:A", ":b", "Ábc:日Git"}},
 		{"search", "gIT", []string{"PINNED 1", testGitZLabel, "", "MATCHES 3", "Git:A", "Git:b", "Ábc:日Git"}},
-		{"none", "missing", nil},
+		{"none", testMissing, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			rows := buildRows(
@@ -681,7 +684,7 @@ func TestTUIEditLabelLimits(t *testing.T) {
 func TestTUIEditView(t *testing.T) {
 	items := []vault.Item{
 		{
-			Issuer:    "github",
+			Issuer:    testGitHubIssuer,
 			Account:   testWorkAccount,
 			Secret:    testTUISecret,
 			Digits:    6,
@@ -692,7 +695,7 @@ func TestTUIEditView(t *testing.T) {
 		{
 			Issuer:    "aws",
 			Account:   "root",
-			Secret:    "JBSWY3DPEHPK3PXP",
+			Secret:    testCopySecret,
 			Digits:    6,
 			Period:    30,
 			Algorithm: config.AlgoSHA1,
@@ -814,5 +817,145 @@ func TestTUIEditView(t *testing.T) {
 	if sel == nil || sel.Label() != "gitlab:personal" || sel.Secret != "GEZDGNBVGY3TQOJQ" ||
 		sel.Algorithm != config.AlgoSHA256 || sel.Digits != 8 || sel.Period != 60 {
 		t.Fatalf("expected all edited fields to be saved, got %+v", sel)
+	}
+}
+
+func TestTUICopyAndQuit(t *testing.T) {
+	items := []vault.Item{
+		{
+			Issuer:    testGitHubIssuer,
+			Account:   testWorkAccount,
+			Secret:    testCopySecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+		},
+	}
+
+	origClip := writeClipboard
+	defer func() { writeClipboard = origClip }()
+
+	var copied string
+
+	writeClipboard = func(text string) error {
+		copied = text
+		return nil
+	}
+
+	fixedNow := time.Unix(10, 0)
+	m := newTUIAt(items, func() time.Time { return fixedNow })
+
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if cmd == nil {
+		t.Fatal("expected quit command after pressing y")
+	}
+
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatalf("expected tea.QuitMsg, got %T", cmd())
+	}
+
+	want, err := otp.GenerateTOTPAt(items[0].Secret, 30, 6, items[0].Algorithm.HashFunc(), fixedNow)
+	if err != nil || copied != want {
+		t.Fatalf("copied %q, want %q (err=%v)", copied, want, err)
+	}
+
+	// Clipboard failure must NOT quit.
+	writeClipboard = func(string) error { return errClipboardWrite }
+
+	_, cmd = m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if cmd != nil {
+		t.Fatal("expected nil cmd when clipboard fails on copy-and-quit")
+	}
+
+	if !strings.Contains(m.toast, "clipboard unavailable") {
+		t.Fatalf("expected clipboard error toast, got %q", m.toast)
+	}
+}
+
+func TestTUISmartCopy(t *testing.T) {
+	items := []vault.Item{
+		{
+			Issuer:    testGitHubIssuer,
+			Account:   testWorkAccount,
+			Secret:    testCopySecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+		},
+	}
+
+	origClip := writeClipboard
+	defer func() { writeClipboard = origClip }()
+
+	var copied string
+
+	writeClipboard = func(text string) error {
+		copied = text
+		return nil
+	}
+
+	now := time.Unix(27, 0) // 3s remaining
+	m := newTUIAt(items, func() time.Time { return now })
+	m.smartCopy = 5 * time.Second
+
+	// Pressing enter with < 5s remaining waits instead of copying immediately.
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil || copied != "" || !strings.Contains(m.toast, "Waiting 3s") {
+		t.Fatalf("expected waiting state, copied=%q toast=%q cmd=%v", copied, m.toast, cmd)
+	}
+
+	// Waiting toast counts down on subsequent ticks.
+	now = time.Unix(28, 0)
+	_, _ = m.Update(TickMsg(now))
+
+	if !strings.Contains(m.toast, "Waiting 2s") {
+		t.Fatalf("expected countdown to 2s, got toast=%q", m.toast)
+	}
+
+	now = time.Unix(29, 0)
+	_, _ = m.Update(TickMsg(now))
+
+	if !strings.Contains(m.toast, "Waiting 1s") {
+		t.Fatalf("expected countdown to 1s, got toast=%q", m.toast)
+	}
+
+	// Pressing 'n' (next) copies immediately without waiting.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+
+	wantNext, err := otp.GenerateTOTPAt(
+		items[0].Secret,
+		30,
+		6,
+		items[0].Algorithm.HashFunc(),
+		now.Add(30*time.Second),
+	)
+	if err != nil || copied != wantNext {
+		t.Fatalf("next copy got %q, want %q (err=%v)", copied, wantNext, err)
+	}
+
+	// Completing pending copy at the new window copies the fresh code.
+	copied = ""
+	now = time.Unix(30, 0)
+	_, cmd = m.Update(pendingCopyMsg{label: testGitHubWork, quit: true})
+
+	if copied != wantNext {
+		t.Fatalf("pending copy got %q, want %q", copied, wantNext)
+	}
+
+	if cmd == nil {
+		t.Fatal("expected quit command after pending copy-and-quit")
+	}
+
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatalf("expected tea.QuitMsg, got %T", cmd())
+	}
+
+	// Pending copy is ignored when locked.
+	copied = ""
+	m.locked = true
+	_, cmd = m.Update(pendingCopyMsg{label: testGitHubWork, quit: true})
+
+	if copied != "" || cmd != nil {
+		t.Fatalf("expected locked pending copy to be ignored, copied=%q cmd=%v", copied, cmd)
 	}
 }

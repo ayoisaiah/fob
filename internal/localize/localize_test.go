@@ -37,11 +37,14 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"flag.vault.usage",
 		"flag.copy.usage",
 		"flag.raw.usage",
+		"flag.next.usage",
+		"flag.min_validity.usage",
 		"tui.help.move",
 		"tui.help.top",
 		"tui.help.bottom",
 		"tui.help.search",
 		"tui.help.copy",
+		"tui.help.copy_quit",
 		"tui.help.next",
 		"tui.help.pin",
 		"tui.help.pin_unpin",
@@ -99,7 +102,10 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"tui.edit.confirm_sensitive",
 	}
 
-	const testIssuer = "GitHub"
+	const (
+		testIssuer = "GitHub"
+		keySeconds = "Seconds"
+	)
 
 	for _, lang := range locales {
 		loc := localize.NewLocalizer(lang)
@@ -117,14 +123,15 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		}{
 			{id: "tui.toast.copied", data: map[string]any{"Issuer": testIssuer}},
 			{id: "tui.toast.copied_clear", data: map[string]any{"Issuer": testIssuer, "Delay": "60s"}},
-			{id: "tui.status.seconds_left", data: map[string]any{"Seconds": 15}},
+			{id: "tui.toast.waiting_next", data: map[string]any{keySeconds: 3}},
+			{id: "tui.status.seconds_left", data: map[string]any{keySeconds: 15}},
 			{id: "tui.status.no_match", data: map[string]any{"Query": `"git"`}},
 			{id: "tui.status.no_authenticators", data: map[string]any{"Cmd": "fob new"}},
 			{id: "tui.header.accounts", data: map[string]any{"Total": 3, "Pinned": 1}},
 			{id: "tui.detail.next", data: map[string]any{"Code": "123 456"}},
 			{id: "tui.detail.actions", data: map[string]any{"Copy": "copy", "Next": "copy next", "Pin": "pin"}},
 			{id: "tui.lock.status_min", data: map[string]any{"Minutes": 5}},
-			{id: "tui.lock.status_sec", data: map[string]any{"Seconds": 30}},
+			{id: "tui.lock.status_sec", data: map[string]any{keySeconds: 30}},
 			{id: "tui.lock.title", data: map[string]any{"Vault": "default"}},
 			{id: "tui.edit.duplicate_label", data: map[string]any{"Label": testIssuer}},
 			{id: "tui.edit.duplicate_secret", data: map[string]any{"Label": testIssuer}},

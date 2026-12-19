@@ -10,7 +10,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/urfave/cli/v3"
-	"golang.design/x/clipboard"
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
@@ -25,15 +24,21 @@ const (
 	defaultTermWidth   = 80
 	defaultTermHeight  = 24
 	searchInputPadding = 24
+	templateSeconds    = "Seconds"
 )
 
 type (
-	TickMsg      time.Time
-	clearClipMsg struct{ code string }
+	TickMsg        time.Time
+	clearClipMsg   struct{ code string }
+	pendingCopyMsg struct {
+		label string
+		quit  bool
+	}
 )
 
 type tuiModel struct {
 	toastUntil     time.Time
+	pendingCopyAt  time.Time
 	now            time.Time
 	lastActivity   time.Time
 	pinned         map[string]bool
@@ -53,6 +58,7 @@ type tuiModel struct {
 	cursor         int
 	autoLock       time.Duration
 	clipboardClear time.Duration
+	smartCopy      time.Duration
 	height         int
 	width          int
 	offset         int
@@ -88,20 +94,14 @@ func newTUIAt(items []vault.Item, now func() time.Time) *tuiModel {
 	m := &tuiModel{
 		vaultName: config.DefaultVault, accounts: items, icons: true, query: q,
 		width: defaultTermWidth, height: defaultTermHeight, now: now(), nowFunc: now,
-		pinned: make(map[string]bool),
-		readClip: func() string {
-			data, err := clipboard.Read(context.Background(), clipboard.FmtText)
-			if err != nil {
-				return ""
-			}
-
-			return string(data)
-		},
-		help: newHelp(),
+		pinned:   make(map[string]bool),
+		readClip: readPlatformClipboard,
+		help:     newHelp(),
 	}
 	m.lastActivity = m.now
 	m.autoLock = config.DefaultAutoLock
 	m.clipboardClear = config.DefaultClipboardClear
+	m.smartCopy = config.DefaultSmartCopy
 
 	for i := range items {
 		if items[i].Pinned {
@@ -158,6 +158,7 @@ func tuiAction(_ context.Context, cmd *cli.Command) error {
 	m.vaultPath = cfg.Paths.Vault
 	m.autoLock = cfg.AutoLock
 	m.clipboardClear = cfg.ClipboardClear
+	m.smartCopy = cfg.SmartCopy
 
 	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {
@@ -221,12 +222,41 @@ func generateCode(it *vault.Item, now time.Time, next bool) (string, error) {
 	return otp.GenerateTOTPAt(it.Secret, it.Period, it.Digits, it.Algorithm.HashFunc(), now)
 }
 
-func (m *tuiModel) copySelected(next bool) tea.Cmd {
+func (m *tuiModel) updateWaitingToast(left time.Duration) {
+	secs := int(max(1, (left+time.Second-1)/time.Second))
+	m.toast = localize.TWithOpts(&i18n.LocalizeConfig{
+		MessageID:    "tui.toast.waiting_next",
+		TemplateData: map[string]any{templateSeconds: secs},
+	})
+	m.toastUntil = m.now.Add(left + time.Second)
+}
+
+func (m *tuiModel) copySelected(next, quit bool) tea.Cmd {
 	if len(m.rows) == 0 {
 		return nil
 	}
 
 	it := m.rows[m.cursor].item
+
+	if !next && m.smartCopy > 0 && m.smartCopy <= time.Duration(it.Period)*time.Second {
+		rem := otp.RemainingDuration(it.Period, m.now)
+		if rem < m.smartCopy {
+			m.pendingCopyAt = m.now.Add(rem)
+			m.updateWaitingToast(rem)
+
+			label := it.Label()
+
+			return tea.Tick(rem, func(time.Time) tea.Msg {
+				return pendingCopyMsg{label: label, quit: quit}
+			})
+		}
+	}
+
+	return m.finishCopy(it, next, quit)
+}
+
+func (m *tuiModel) finishCopy(it *vault.Item, next, quit bool) tea.Cmd {
+	m.pendingCopyAt = time.Time{}
 
 	code, err := generateCode(it, m.now, next)
 	if err != nil {
@@ -237,6 +267,10 @@ func (m *tuiModel) copySelected(next bool) tea.Cmd {
 	if writeClipboard(code) != nil {
 		m.notify(localize.T("tui.toast.clipboard_unavailable"))
 		return nil
+	}
+
+	if quit {
+		return tea.Quit
 	}
 
 	if m.clipboardClear <= 0 {
@@ -300,11 +334,33 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case TickMsg:
+		if !m.pendingCopyAt.IsZero() && !m.locked {
+			if left := m.pendingCopyAt.Sub(m.now); left > 0 {
+				m.updateWaitingToast(left)
+			} else {
+				m.pendingCopyAt = time.Time{}
+			}
+		}
+
 		cmd := m.Init()
+
 		return m, cmd
 	case clearClipMsg:
 		if msg.code != "" && m.readClip() == msg.code && writeClipboard("") != nil {
 			m.notify(localize.T("tui.toast.clipboard_clear_error"))
+		}
+	case pendingCopyMsg:
+		m.pendingCopyAt = time.Time{}
+
+		if m.locked {
+			return m, nil
+		}
+
+		for i := range m.accounts {
+			if m.accounts[i].Label() == msg.label {
+				cmd := m.finishCopy(&m.accounts[i], false, msg.quit)
+				return m, cmd
+			}
 		}
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -364,7 +420,7 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	case msg.String() == "down":
 		m.move(1)
 	case msg.String() == keyEnter:
-		return m.copySelected(false)
+		return m.copySelected(false, false)
 	case m.searching:
 		if msg.String() == keyEsc {
 			if m.query.Value() != "" {
@@ -401,9 +457,11 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 			m.move(1)
 		}
 	case key.Matches(msg, keys.copy):
-		return m.copySelected(false)
+		return m.copySelected(false, false)
+	case key.Matches(msg, keys.copyQuit):
+		return m.copySelected(false, true)
 	case key.Matches(msg, keys.next):
-		return m.copySelected(true)
+		return m.copySelected(true, false)
 	case key.Matches(msg, keys.pin):
 		m.togglePin()
 	case key.Matches(msg, keys.help):

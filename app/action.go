@@ -3,11 +3,12 @@ package app
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
+	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/urfave/cli/v3"
-	"golang.design/x/clipboard"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/localize"
@@ -21,11 +22,19 @@ var (
 	errNoVault         = &apperr.Error{
 		Message: "vault does not exist yet. Run '%s' to add an authenticator",
 	}
-	errFlagNeedsQuery = &apperr.Error{Message: "specify an account when using --raw or --copy"}
+	errFlagNeedsQuery = &apperr.Error{
+		Message: "specify an account when using --raw, --copy, --next, or --min-validity",
+	}
 	errAmbiguousMatch = &apperr.Error{
 		Message: "ambiguous match for '%s': %s (specify issuer:account)",
 	}
-	errClipboardWrite = &apperr.Error{Message: "clipboard unavailable"}
+	errClipboardWrite     = &apperr.Error{Message: "clipboard unavailable"}
+	errInvalidMinValidity = &apperr.Error{
+		Message: "min-validity must be a non-negative duration",
+	}
+	errMinValidityExceedsPeriod = &apperr.Error{
+		Message: "min-validity (%s) exceeds account period (%ds)",
+	}
 )
 
 var (
@@ -40,19 +49,35 @@ var (
 		Aliases: []string{"r"},
 		Usage:   localize.T("flag.raw.usage"),
 	}
+
+	flagNext = &cli.BoolFlag{
+		Name:    "next",
+		Aliases: []string{"n"},
+		Usage:   localize.T("flag.next.usage"),
+	}
+
+	flagMinValidity = &cli.DurationFlag{
+		Name:  "min-validity",
+		Usage: localize.T("flag.min_validity.usage"),
+	}
 )
 
-var writeClipboard = func(text string) error {
-	if err := clipboard.Init(); err != nil {
-		return errClipboardWrite.Wrap(err)
-	}
+var (
+	nowFunc   = time.Now
+	sleepFunc = func(ctx context.Context, d time.Duration) error {
+		timer := time.NewTimer(d)
+		defer timer.Stop()
 
-	if _, err := clipboard.Write(context.Background(), clipboard.FmtText, []byte(text)); err != nil {
-		return errClipboardWrite.Wrap(err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+			return nil
+		}
 	}
+)
 
-	return nil
-}
+var writeClipboard = writePlatformClipboard
 
 // defaultAction is the default command (e.g. `fob` for TUI or `fob github`).
 func defaultAction(ctx context.Context, cmd *cli.Command) error {
@@ -63,14 +88,25 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 
 	raw := cmd.Bool("raw")
 	copyCode := cmd.Bool("copy")
+	next := cmd.Bool("next")
+	minValiditySet := cmd.IsSet("min-validity")
+	minValidity := cmd.Duration("min-validity")
 	serviceName := strings.TrimSpace(cmd.Args().First())
 
+	if minValidity < 0 {
+		return errInvalidMinValidity
+	}
+
 	if serviceName == "" {
-		if raw || copyCode {
+		if raw || copyCode || next || minValiditySet {
 			return errFlagNeedsQuery
 		}
 
 		return tuiAction(ctx, cmd)
+	}
+
+	if !minValiditySet && copyCode && !next {
+		minValidity = cfg.SmartCopy
 	}
 
 	if !vault.Exists(cfg.Paths.Vault) {
@@ -96,19 +132,21 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 		return errAmbiguousMatch.Fmt(serviceName, strings.Join(labels, ", "))
 	}
 
-	now := time.Now()
+	now := nowFunc()
+
+	if !next && minValidity > 0 {
+		now, err = waitForMinValidity(ctx, cmd.ErrWriter, items, now, minValidity)
+		if err != nil {
+			return err
+		}
+	}
+
 	matches := make([]report.MatchOutput, 0, len(items))
 
 	for i := range items {
 		item := &items[i]
 
-		code, err := otp.GenerateTOTPAt(
-			item.Secret,
-			item.Period,
-			item.Digits,
-			item.Algorithm.HashFunc(),
-			now,
-		)
+		code, err := generateCode(item, now, next)
 		if err != nil {
 			return err
 		}
@@ -139,4 +177,46 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 	report.PrintMatches(cmd.Writer, matches)
 
 	return nil
+}
+
+func waitForMinValidity(
+	ctx context.Context,
+	errW io.Writer,
+	items []vault.Item,
+	now time.Time,
+	minValidity time.Duration,
+) (time.Time, error) {
+	var wait time.Duration
+
+	for i := range items {
+		item := &items[i]
+
+		period := time.Duration(item.Period) * time.Second
+		if minValidity > period {
+			return now, errMinValidityExceedsPeriod.Fmt(minValidity, item.Period)
+		}
+
+		rem := otp.RemainingDuration(item.Period, now)
+		if rem < minValidity && rem > wait {
+			wait = rem
+		}
+	}
+
+	if wait <= 0 {
+		return now, nil
+	}
+
+	if errW != nil {
+		secs := int(max(1, (wait+time.Second-1)/time.Second))
+		fmt.Fprintln(errW, localize.TWithOpts(&i18n.LocalizeConfig{
+			MessageID:    "tui.toast.waiting_next",
+			TemplateData: map[string]any{templateSeconds: secs},
+		}))
+	}
+
+	if err := sleepFunc(ctx, wait); err != nil {
+		return now, err
+	}
+
+	return nowFunc(), nil
 }

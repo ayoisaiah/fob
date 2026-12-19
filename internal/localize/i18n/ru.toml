@@ -67,6 +67,12 @@ fob [OPTIONS] [QUERY]
   [flag.raw]
     usage = "Вывести только голый код для скриптов"
 
+  [flag.next]
+    usage = "Сгенерировать следующий код TOTP вместо текущего"
+
+  [flag.min_validity]
+    usage = "Подождать, пока у кода не останется хотя бы указанное время (напр. 10s)"
+
 [tui]
   [tui.help]
     move = "перемещение"
@@ -74,6 +80,7 @@ fob [OPTIONS] [QUERY]
     bottom = "в конец"
     search = "поиск"
     copy = "копировать"
+    copy_quit = "копировать и выйти"
     next = "след. код"
     pin = "закрепить"
     pin_unpin = "закрепить/открепить"
@@ -87,6 +94,7 @@ fob [OPTIONS] [QUERY]
   [tui.toast]
     copied = "✓ Скопировано: {{.Issuer}}"
     copied_clear = "✓ Скопировано: {{.Issuer}} · буфер очистится через {{.Delay}}"
+    waiting_next = "Ожидание следующего кода ({{.Seconds}}с)…"
     generate_error = "Не удалось сгенерировать код"
     clipboard_unavailable = "буфер обмена недоступен"
     pin_error = "Не удалось сохранить закрепление"

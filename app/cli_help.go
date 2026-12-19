@@ -36,6 +36,19 @@ func cliHelpText(app *cli.Command) string {
 		flagRaw.Usage,
 	)
 
+	flagNextHelp := fmt.Sprintf(
+		"%s, %s %s",
+		pterm.Green("-", flagNext.Aliases[0]),
+		pterm.Green("--", flagNext.Name),
+		flagNext.Usage,
+	)
+
+	flagMinValidityHelp := fmt.Sprintf(
+		"%s %s",
+		pterm.Green("--", flagMinValidity.Name),
+		flagMinValidity.Usage,
+	)
+
 	flagPasswordHelp := fmt.Sprintf(
 		"%s %s",
 		pterm.Green("--", flagPassword.Name),
@@ -62,6 +75,10 @@ Project repository: https://github.com/ayoisaiah/fob
 
   %s
 
+  %s
+
+  %s
+
 %s
   %s
 
@@ -80,6 +97,8 @@ Project repository: https://github.com/ayoisaiah/fob
 		flagVaultHelp,
 		flagCopyHelp,
 		flagRawHelp,
+		flagNextHelp,
+		flagMinValidityHelp,
 		flagPasswordHelp,
 		pterm.Bold.Sprintf("%s", localize.T("help.env.heading")),
 		envHelp(),

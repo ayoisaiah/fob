@@ -157,8 +157,12 @@ func TestViperConfig(t *testing.T) {
 		t.Fatal("unexpected default timeout")
 	}
 
-	if c.ClipboardClear != 60*time.Second {
+	if c.ClipboardClear != 30*time.Second {
 		t.Fatal("unexpected default clipboard clear delay")
+	}
+
+	if c.SmartCopy != 5*time.Second {
+		t.Fatal("smart_copy should default to 5s")
 	}
 
 	if !c.Icons {
@@ -173,12 +177,14 @@ func TestViperConfig(t *testing.T) {
 		t.Fatal("could not disable icons")
 	}
 
+	const invalidValue = "invalid"
+
 	for _, tc := range []struct {
 		value    string
 		duration time.Duration
 		invalid  bool
 	}{
-		{"90s", 90 * time.Second, false}, {"0", 0, false}, {"-1m", 0, true}, {"invalid", 0, true},
+		{"90s", 90 * time.Second, false}, {"0", 0, false}, {"-1m", 0, true}, {invalidValue, 0, true},
 	} {
 		if err := os.WriteFile(cfgPath, []byte("auto_lock: "+tc.value+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -195,7 +201,7 @@ func TestViperConfig(t *testing.T) {
 		duration time.Duration
 		invalid  bool
 	}{
-		{"45s", 45 * time.Second, false}, {"0", 0, false}, {"-1s", 0, true}, {"invalid", 0, true},
+		{"45s", 45 * time.Second, false}, {"0", 0, false}, {"-1s", 0, true}, {invalidValue, 0, true},
 	} {
 		if err := os.WriteFile(cfgPath, []byte("clipboard_clear: "+tc.value+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -204,6 +210,23 @@ func TestViperConfig(t *testing.T) {
 		if err := WithViperConfig()(c); (err != nil) != tc.invalid ||
 			!tc.invalid && c.ClipboardClear != tc.duration {
 			t.Errorf("unexpected clipboard_clear result for %s", tc.value)
+		}
+	}
+
+	for _, tc := range []struct {
+		value    string
+		duration time.Duration
+		invalid  bool
+	}{
+		{"5s", 5 * time.Second, false}, {"0", 0, false}, {"-1s", 0, true}, {invalidValue, 0, true},
+	} {
+		if err := os.WriteFile(cfgPath, []byte("smart_copy: "+tc.value+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := WithViperConfig()(c); (err != nil) != tc.invalid ||
+			!tc.invalid && c.SmartCopy != tc.duration {
+			t.Errorf("unexpected smart_copy result for %s", tc.value)
 		}
 	}
 

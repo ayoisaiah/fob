@@ -67,6 +67,12 @@ fob [OPTIONS] [QUERY]
   [flag.raw]
     usage = "طباعة الرمز الخام فقط للاستخدام في السكربتات"
 
+  [flag.next]
+    usage = "توليد رمز TOTP التالي بدلاً من الحالي"
+
+  [flag.min_validity]
+    usage = "الانتظار حتى يتبقى للرمز هذه المدة على الأقل (مثل 10s)"
+
 [tui]
   [tui.help]
     move = "تحريك"
@@ -74,6 +80,7 @@ fob [OPTIONS] [QUERY]
     bottom = "الانتقال للأسفل"
     search = "بحث"
     copy = "نسخ"
+    copy_quit = "نسخ وخروج"
     next = "نسخ التالي"
     pin = "تثبيت"
     pin_unpin = "تثبيت/إلغاء"
@@ -87,6 +94,7 @@ fob [OPTIONS] [QUERY]
   [tui.toast]
     copied = "✓ تم نسخ {{.Issuer}}"
     copied_clear = "✓ تم نسخ {{.Issuer}} · تُمسح الحافظة خلال {{.Delay}}"
+    waiting_next = "بانتظار الرمز التالي خلال {{.Seconds}}ث…"
     generate_error = "تعذر توليد الرمز"
     clipboard_unavailable = "الحافظة غير متاحة"
     pin_error = "تعذر حفظ التثبيت"

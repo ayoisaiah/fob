@@ -17,7 +17,8 @@ const (
 	privateDirMode        = 0o700
 	AppName               = "fob"
 	DefaultAutoLock       = 5 * time.Minute
-	DefaultClipboardClear = 60 * time.Second
+	DefaultClipboardClear = 30 * time.Second
+	DefaultSmartCopy      = 5 * time.Second
 	VaultFilename         = "vault.enc"
 	ConfigFilename        = "config.yaml"
 )
@@ -82,6 +83,7 @@ type (
 		VaultName      string        `mapstructure:"-"`
 		AutoLock       time.Duration `mapstructure:"-"`
 		ClipboardClear time.Duration `mapstructure:"-"`
+		SmartCopy      time.Duration `mapstructure:"-"`
 		Icons          bool          `mapstructure:"icons"`
 	}
 
@@ -125,7 +127,7 @@ func loadPaths() (*AppPaths, error) {
 func Init(opts ...Option) (*Config, error) {
 	c := &Config{
 		New: &NewOpts{}, VaultName: DefaultVault, AutoLock: DefaultAutoLock,
-		ClipboardClear: DefaultClipboardClear,
+		ClipboardClear: DefaultClipboardClear, SmartCopy: DefaultSmartCopy,
 	}
 
 	paths, err := loadPaths()

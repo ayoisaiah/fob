@@ -53,12 +53,19 @@ func WithViperConfig() Option {
 
 		c.AutoLock = autoLock
 
-		clipboardClear, err := parseDuration(v, "clipboard_clear", "60s")
+		clipboardClear, err := parseDuration(v, "clipboard_clear", "30s")
 		if err != nil {
 			return err
 		}
 
 		c.ClipboardClear = clipboardClear
+
+		smartCopy, err := parseDuration(v, "smart_copy", "5s")
+		if err != nil {
+			return err
+		}
+
+		c.SmartCopy = smartCopy
 
 		return validateDefaults(c.New)
 	}
@@ -77,6 +84,7 @@ func setupViper(v *viper.Viper) {
 	v.SetDefault("icons", true)
 	v.SetDefault("auto_lock", DefaultAutoLock.String())
 	v.SetDefault("clipboard_clear", DefaultClipboardClear.String())
+	v.SetDefault("smart_copy", DefaultSmartCopy.String())
 	v.SetDefault(keyDigits, defaultDigits)
 	v.SetDefault(keyPeriod, defaultPeriod)
 	v.SetDefault(keyAlgorithm, AlgoSHA1)

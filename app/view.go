@@ -484,7 +484,7 @@ func (m *tuiModel) detail(height int) string {
 		}))
 		remaining := text.Foreground(timerColor).Render(localize.TWithOpts(&i18n.LocalizeConfig{
 			MessageID:    "tui.status.seconds_left",
-			TemplateData: map[string]any{"Seconds": left},
+			TemplateData: map[string]any{templateSeconds: left},
 		}))
 		metadata := strings.Join([]string{
 			field(

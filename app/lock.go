@@ -35,8 +35,10 @@ func (m *tuiModel) lockStatus() string {
 	}
 
 	return localize.TWithOpts(&i18n.LocalizeConfig{
-		MessageID:    "tui.lock.status_sec",
-		TemplateData: map[string]any{"Seconds": int(max(1, (left+time.Second-1)/time.Second))},
+		MessageID: "tui.lock.status_sec",
+		TemplateData: map[string]any{
+			templateSeconds: int(max(1, (left+time.Second-1)/time.Second)),
+		},
 	})
 }
 
