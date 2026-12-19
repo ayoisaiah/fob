@@ -62,12 +62,18 @@ fob github:work --copy    # Copy code to clipboard (exact match)
 ### Manage accounts & vaults
 
 ```sh
-fob                       # Launch the interactive TUI
-fob ls                    # List enrolled accounts
+fob                       # Launch the interactive TUI (supports --search, --privacy)
+fob ls                    # List enrolled accounts (--json for structured output)
+fob mv github:work gh:w   # Rename an account without re-enrolling
 fob rm github:work        # Remove an account
 fob --vault work          # Use a named vault (created on first enrollment)
-fob vaults                # List existing vaults
+fob vaults                # List existing vaults (--json for structured output)
+fob config init           # Write a default config.yaml
+fob config edit           # Edit config.yaml with post-edit validation
+fob config path           # Print the path to config.yaml
 ```
+
+Shell completions are built in via `fob completion bash|zsh|fish|powershell`.
 
 ### Unlock with the OS keychain
 
@@ -85,7 +91,7 @@ Use `fob --vault work keychain enable` for a named vault. To disable automatic u
 
 ### Import & export
 
-Plaintext import/export supports `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`otpauth-migration://`), `bitwarden`, and `fob` JSON:
+Import and export support `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`otpauth-migration`), `bitwarden`, and `fob` JSON. Exports are encrypted by default for `fob` and `aegis`; use `--unencrypted` for plaintext output.
 
 ```sh
 fob import --dry-run backup.json
@@ -93,7 +99,7 @@ fob import backup.txt
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
-fob export --format otpauth --yes --output accounts.txt
+fob export --format otpauth --unencrypted --yes --output accounts.txt
 ```
 
 ## TUI Keybindings
@@ -101,28 +107,39 @@ fob export --format otpauth --yes --output accounts.txt
 | Key | Action |
 | --- | --- |
 | `↑` / `k`, `↓` / `j` | Move selection |
+| `gg` / `home`, `G` / `end` | Jump to top / bottom |
 | `/` | Filter accounts (`esc` clears, then exits search) |
 | `enter` / `c` | Copy current code |
+| `y` | Copy current code and quit |
 | `n` | Copy next code |
 | `p` | Pin or unpin account |
+| `J` / `K` | Reorder pinned accounts (`1`–`9` copy pinned) |
+| `e` | Edit account |
+| `v` | Switch vault (when multiple vaults exist) |
+| `h` | Toggle privacy mode |
 | `l` | Lock vault immediately |
 | `?` | Toggle full help |
 | `q` / `ctrl+c` | Quit |
 
-Copied codes are cleared from the clipboard after `clipboard_clear` (default `60s`) if `fob` is still running and the clipboard still holds that code.
+Copied codes are cleared from the clipboard after `clipboard_clear` (default `30s`) if `fob` is still running and the clipboard still holds that code.
 
 ## Configuration & Storage
 
 - **Vaults:** `$XDG_DATA_HOME/fob/` (`vault.enc` for `default`, `vault-<name>.enc` for named vaults)
-- **Config:** `$XDG_CONFIG_HOME/fob/config.yaml`
-- **Password env var:** `FOB_PASS` for non-interactive/scripted runs (takes precedence over the keychain)
+- **Config:** `$XDG_CONFIG_HOME/fob/config.yaml` (created explicitly via `fob config init`)
+- **Vault selection:** `--vault` > `FOB_VAULT` > `default_vault` > `default`
+- **Env vars:** `FOB_VAULT`, `FOB_PASS` (takes precedence over the keychain), `FOB_NEW_PASS`, `FOB_BACKUP_PASS`
 
 Example `config.yaml`:
 
 ```yaml
-auto_lock: 5m         # Lock TUI after inactivity (0 to disable)
-clipboard_clear: 60s  # Clear copied TOTP codes after delay (0 to disable)
-icons: true           # Show Nerd Font issuer icons in the TUI
+default_vault: default  # Default vault when --vault and FOB_VAULT are unset
+auto_lock: 5m           # Lock TUI after inactivity (0 to disable)
+clipboard_clear: 30s    # Clear copied TOTP codes after delay (0 to disable)
+min_validity: 5s        # Wait for next code if remaining validity is shorter
+icons: true             # Show Nerd Font issuer icons in the TUI
+search_on_start: false  # Focus search when launching the TUI
+privacy_mode: false     # Mask unselected or all codes in the TUI
 ```
 
 ## Security

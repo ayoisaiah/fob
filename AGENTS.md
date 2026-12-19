@@ -18,12 +18,15 @@ Always run `just fmt`, `just lint`, and `just test` before finishing a change.
 ## Project Structure
 
 - `cmd/fob/` — CLI entrypoint
-- `app/` — CLI commands, flags, TUI, and app wiring (`app/testdata/` holds TUI golden files)
-- `pkg/config/` — configuration, `otpauth://` / QR parsing, and multi-format backup import/export
+- `app/` — CLI commands, flags, output formatting, TUI, and app wiring (`app/testdata/` holds TUI golden files)
+- `internal/account/` — shared TOTP account entry type and validation
+- `internal/config/` — configuration and vault path resolution
+- `internal/otpauth/` — `otpauth://` URI parsing and QR extraction
+- `internal/backup/` — multi-format backup import/export
 - `internal/otp/` — TOTP code generation and Base32 secret validation
 - `internal/vault/` — AES-256-GCM / Argon2id encrypted vault storage and operations
 - `internal/apperr/`, `internal/localize/` — structured errors and localization
-- `report/` — CLI output formatting
+- `internal/winacl/` — Windows file permission helpers
 
 ## Go Conventions
 
@@ -32,6 +35,10 @@ Always run `just fmt`, `just lint`, and `just test` before finishing a change.
 - Avoid unnecessary abstractions, global mutable state, or new dependencies when the standard library suffices.
 - Write table-driven tests; use `t.Helper()` in helpers and `t.TempDir()` for filesystem tests.
 - Keep comments focused on _why_, not _what_, and preserve existing docstrings/comments unrelated to your change.
+
+## Docs
+
+- Whenever you update `README.md`, apply the same changes to all translated READMEs in `i18n/README.*.md` so they stay in sync.
 
 ## Git & Commits
 

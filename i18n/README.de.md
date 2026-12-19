@@ -60,16 +60,36 @@ fob github:work --copy    # Code in Zwischenablage kopieren (exakter Treffer)
 ### Konten & Tresore verwalten
 
 ```sh
-fob                       # Interaktive TUI starten
-fob ls                    # Gespeicherte Konten auflisten
+fob                       # Interaktive TUI starten (unterstützt --search, --privacy)
+fob ls                    # Gespeicherte Konten auflisten (--json für strukturierte Ausgabe)
+fob mv github:work gh:w   # Konto ohne Neueinrichtung umbenennen
 fob rm github:work        # Konto entfernen
 fob --vault work          # Benannten Tresor verwenden (wird beim ersten Konto erstellt)
-fob vaults                # Vorhandene Tresore auflisten
+fob vaults                # Vorhandene Tresore auflisten (--json für strukturierte Ausgabe)
+fob config init           # Standard-config.yaml schreiben
+fob config edit           # config.yaml mit anschließender Validierung bearbeiten
+fob config path           # Pfad zu config.yaml ausgeben
 ```
+
+Shell-Vervollständigungen sind über `fob completion bash|zsh|fish|powershell` integriert.
+
+### Mit dem OS-Schlüsselbund entsperren
+
+Nach dem Erstellen eines Tresors können Sie das automatische Entsperren für Ihr aktuelles Betriebssystemkonto aktivieren. Andere Programme, die unter Ihrem Konto laufen, können den gespeicherten Schlüssel möglicherweise lesen, solange Ihre Sitzung entsperrt ist.
+
+```sh
+fob keychain enable
+fob keychain status
+fob keychain disable
+fob --password ls         # Schlüsselbund für einen Befehl umgehen
+fob passwd                # Tresor-Passwort ändern
+```
+
+Verwenden Sie `fob --vault work keychain enable` für einen benannten Tresor. Zum Deaktivieren geben Sie Ihr aktuelles Tresor-Passwort bei der Aufforderung ein oder übergeben es über `FOB_PASS`. Linux benötigt `secret-tool` und einen laufenden Secret Service.
 
 ### Import & Export
 
-Import und Export unterstützen `otpauth`, `stratum`, `aegis` (auch verschlüsselt mit `--encrypt`), `2fas`, `google` (`otpauth-migration://`), `bitwarden` und `fob`-JSON:
+Import und Export unterstützen `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`otpauth-migration`), `bitwarden` und `fob`-JSON. Exporte sind für `fob` und `aegis` standardmäßig verschlüsselt; verwenden Sie `--unencrypted` für Klartextausgabe.
 
 ```sh
 fob import --dry-run backup.json
@@ -77,8 +97,7 @@ fob import backup.txt
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
-fob export --format aegis --encrypt --output aegis-enc.json
-fob export --format otpauth --yes --output accounts.txt
+fob export --format otpauth --unencrypted --yes --output accounts.txt
 ```
 
 ## TUI-Tastenkürzel
@@ -86,28 +105,39 @@ fob export --format otpauth --yes --output accounts.txt
 | Taste | Aktion |
 | --- | --- |
 | `↑` / `k`, `↓` / `j` | Auswahl bewegen |
+| `gg` / `home`, `G` / `end` | Zum Anfang / Ende springen |
 | `/` | Konten filtern (`esc` leert, dann beendet Suche) |
 | `enter` / `c` | Aktuellen Code kopieren |
+| `y` | Aktuellen Code kopieren und beenden |
 | `n` | Nächsten Code kopieren |
 | `p` | Konto anheften oder lösen |
+| `J` / `K` | Angeheftete Konten neu ordnen (`1`–`9` kopieren angeheftete) |
+| `e` | Konto bearbeiten |
+| `v` | Tresor wechseln (wenn mehrere Tresore existieren) |
+| `h` | Datenschutzmodus umschalten |
 | `l` | Tresor sofort sperren |
 | `?` | Vollständige Hilfe umschalten |
 | `q` / `ctrl+c` | Beenden |
 
-Kopierte Codes werden nach `clipboard_clear` (Standard `60s`) aus der Zwischenablage entfernt, sofern `fob` noch läuft und die Zwischenablage noch denselben Code enthält.
+Kopierte Codes werden nach `clipboard_clear` (Standard `30s`) aus der Zwischenablage entfernt, sofern `fob` noch läuft und die Zwischenablage noch denselben Code enthält.
 
 ## Konfiguration & Speicherung
 
 - **Tresore:** `$XDG_DATA_HOME/fob/` (`vault.enc` für `default`, `vault-<name>.enc` für benannte Tresore)
-- **Konfiguration:** `$XDG_CONFIG_HOME/fob/config.yaml`
-- **Passwort-Umgebungsvariablen:** `FOB_PASS` für nicht-interaktives Entsperren, `FOB_BACKUP_PASS` für verschlüsselte Aegis-Backups
+- **Konfiguration:** `$XDG_CONFIG_HOME/fob/config.yaml` (explizit über `fob config init` erstellt)
+- **Tresorauswahl:** `--vault` > `FOB_VAULT` > `default_vault` > `default`
+- **Umgebungsvariablen:** `FOB_VAULT`, `FOB_PASS` (hat Vorrang vor dem Schlüsselbund), `FOB_NEW_PASS`, `FOB_BACKUP_PASS`
 
 Beispiel `config.yaml`:
 
 ```yaml
-auto_lock: 5m         # TUI nach Inaktivität sperren (0 zum Deaktivieren)
-clipboard_clear: 60s  # Kopierte TOTP-Codes nach Verzögerung löschen (0 zum Deaktivieren)
-icons: true           # Nerd-Font-Issuer-Symbole in der TUI anzeigen
+default_vault: default  # Standard-Tresor, wenn --vault und FOB_VAULT nicht gesetzt sind
+auto_lock: 5m           # TUI nach Inaktivität sperren (0 zum Deaktivieren)
+clipboard_clear: 30s    # Kopierte TOTP-Codes nach Verzögerung löschen (0 zum Deaktivieren)
+min_validity: 5s        # Auf nächsten Code warten, wenn Restgültigkeit kürzer ist
+icons: true             # Nerd-Font-Issuer-Symbole in der TUI anzeigen
+search_on_start: false  # Suche beim Start der TUI fokussieren
+privacy_mode: false     # Nicht ausgewählte oder alle Codes in der TUI verbergen
 ```
 
 ## Sicherheit

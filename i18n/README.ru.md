@@ -60,16 +60,36 @@ fob github:work --copy    # Скопировать код в буфер обме
 ### Управление аккаунтами и хранилищами
 
 ```sh
-fob                       # Запустить интерактивный TUI
-fob ls                    # Показать сохранённые аккаунты
+fob                       # Запустить интерактивный TUI (поддерживает --search, --privacy)
+fob ls                    # Показать сохранённые аккаунты (--json для структурированного вывода)
+fob mv github:work gh:w   # Переименовать аккаунт без повторного добавления
 fob rm github:work        # Удалить аккаунт
 fob --vault work          # Использовать именованное хранилище (создаётся при первом добавлении)
-fob vaults                # Показать существующие хранилища
+fob vaults                # Показать существующие хранилища (--json для структурированного вывода)
+fob config init           # Создать config.yaml по умолчанию
+fob config edit           # Редактировать config.yaml с последующей проверкой
+fob config path           # Вывести путь к config.yaml
 ```
+
+Автодополнение для оболочки встроено через `fob completion bash|zsh|fish|powershell`.
+
+### Разблокировка через связку ключей ОС
+
+После создания хранилища можно включить автоматическую разблокировку для текущей учётной записи ОС. Другие программы, запущенные от вашего пользователя, могут прочитать сохранённый ключ, пока сеанс разблокирован.
+
+```sh
+fob keychain enable
+fob keychain status
+fob keychain disable
+fob --password ls         # Обойти связку ключей для одной команды
+fob passwd                # Изменить пароль хранилища
+```
+
+Используйте `fob --vault work keychain enable` для именованного хранилища. Для отключения введите текущий пароль хранилища или передайте его через `FOB_PASS`. В Linux требуются `secret-tool` и запущенный Secret Service.
 
 ### Импорт и экспорт
 
-Импорт и экспорт поддерживают `otpauth`, `stratum`, `aegis` (включая шифрование с `--encrypt`), `2fas`, `google` (`otpauth-migration://`), `bitwarden` и JSON `fob`:
+Импорт и экспорт поддерживают `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`otpauth-migration`), `bitwarden` и JSON `fob`. Экспорт для `fob` и `aegis` по умолчанию шифруется; используйте `--unencrypted` для открытого текста.
 
 ```sh
 fob import --dry-run backup.json
@@ -77,8 +97,7 @@ fob import backup.txt
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
-fob export --format aegis --encrypt --output aegis-enc.json
-fob export --format otpauth --yes --output accounts.txt
+fob export --format otpauth --unencrypted --yes --output accounts.txt
 ```
 
 ## Горячие клавиши TUI
@@ -86,28 +105,39 @@ fob export --format otpauth --yes --output accounts.txt
 | Клавиша | Действие |
 | --- | --- |
 | `↑` / `k`, `↓` / `j` | Переместить выбор |
+| `gg` / `home`, `G` / `end` | Перейти в начало / конец |
 | `/` | Фильтр аккаунтов (`esc` очищает, затем выходит из поиска) |
 | `enter` / `c` | Скопировать текущий код |
+| `y` | Скопировать текущий код и выйти |
 | `n` | Скопировать следующий код |
 | `p` | Закрепить или открепить аккаунт |
+| `J` / `K` | Изменить порядок закреплённых (`1`–`9` копируют закреплённые) |
+| `e` | Редактировать аккаунт |
+| `v` | Переключить хранилище (если их несколько) |
+| `h` | Переключить режим приватности |
 | `l` | Немедленно заблокировать хранилище |
 | `?` | Показать/скрыть полную справку |
 | `q` / `ctrl+c` | Выйти |
 
-Скопированные коды удаляются из буфера обмена по истечении `clipboard_clear` (по умолчанию `60s`), если `fob` всё ещё запущен и в буфере находится этот код.
+Скопированные коды удаляются из буфера обмена по истечении `clipboard_clear` (по умолчанию `30s`), если `fob` всё ещё запущен и в буфере находится этот код.
 
 ## Конфигурация и хранение
 
 - **Хранилища:** `$XDG_DATA_HOME/fob/` (`vault.enc` для `default`, `vault-<name>.enc` для именованных хранилищ)
-- **Конфиг:** `$XDG_CONFIG_HOME/fob/config.yaml`
-- **Переменные окружения:** `FOB_PASS` для неинтерактивной разблокировки и `FOB_BACKUP_PASS` для зашифрованных копий Aegis
+- **Конфиг:** `$XDG_CONFIG_HOME/fob/config.yaml` (создаётся явно через `fob config init`)
+- **Выбор хранилища:** `--vault` > `FOB_VAULT` > `default_vault` > `default`
+- **Переменные окружения:** `FOB_VAULT`, `FOB_PASS` (приоритет над связкой ключей), `FOB_NEW_PASS`, `FOB_BACKUP_PASS`
 
 Пример `config.yaml`:
 
 ```yaml
-auto_lock: 5m         # Блокировать TUI при бездействии (0 — отключить)
-clipboard_clear: 60s  # Очищать скопированные TOTP-коды через время (0 — отключить)
-icons: true           # Показывать иконки Nerd Font в TUI
+default_vault: default  # Хранилище по умолчанию, если --vault и FOB_VAULT не заданы
+auto_lock: 5m           # Блокировать TUI при бездействии (0 — отключить)
+clipboard_clear: 30s    # Очищать скопированные TOTP-коды через время (0 — отключить)
+min_validity: 5s        # Ждать следующий код, если оставшееся время меньше
+icons: true             # Показывать иконки Nerd Font в TUI
+search_on_start: false  # Открывать TUI сразу в режиме поиска
+privacy_mode: false     # Скрывать невыбранные или все коды в TUI
 ```
 
 ## Безопасность

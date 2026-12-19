@@ -60,16 +60,36 @@ fob github:work --copy    # Copier le code dans le presse-papiers (correspondanc
 ### Gérer les comptes et les coffres
 
 ```sh
-fob                       # Lancer la TUI interactive
-fob ls                    # Lister les comptes enregistrés
+fob                       # Lancer la TUI interactive (accepte --search, --privacy)
+fob ls                    # Lister les comptes enregistrés (--json pour une sortie structurée)
+fob mv github:work gh:w   # Renommer un compte sans le réenregistrer
 fob rm github:work        # Supprimer un compte
 fob --vault work          # Utiliser un coffre nommé (créé au premier enregistrement)
-fob vaults                # Lister les coffres existants
+fob vaults                # Lister les coffres existants (--json pour une sortie structurée)
+fob config init           # Écrire un config.yaml par défaut
+fob config edit           # Modifier config.yaml avec validation après édition
+fob config path           # Afficher le chemin de config.yaml
 ```
+
+La complétion shell est intégrée via `fob completion bash|zsh|fish|powershell`.
+
+### Déverrouiller avec le trousseau du système
+
+Après avoir créé un coffre, vous pouvez activer le déverrouillage automatique pour votre compte système actuel. D'autres programmes exécutés sous votre compte peuvent lire la clé stockée tant que votre session est déverrouillée.
+
+```sh
+fob keychain enable
+fob keychain status
+fob keychain disable
+fob --password ls         # Ignorer le trousseau pour une commande
+fob passwd                # Changer le mot de passe du coffre
+```
+
+Utilisez `fob --vault work keychain enable` pour un coffre nommé. Pour désactiver le déverrouillage automatique, saisissez le mot de passe actuel du coffre ou fournissez-le via `FOB_PASS`. Linux nécessite `secret-tool` et un Secret Service actif.
 
 ### Import et export
 
-L'import et l'export prennent en charge `otpauth`, `stratum`, `aegis` (y compris chiffré avec `--encrypt`), `2fas`, `google` (`otpauth-migration://`), `bitwarden` et le JSON `fob` :
+L'import et l'export prennent en charge `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`otpauth-migration`), `bitwarden` et le JSON `fob`. Les exports sont chiffrés par défaut pour `fob` et `aegis` ; utilisez `--unencrypted` pour obtenir du texte en clair.
 
 ```sh
 fob import --dry-run backup.json
@@ -77,8 +97,7 @@ fob import backup.txt
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
-fob export --format aegis --encrypt --output aegis-enc.json
-fob export --format otpauth --yes --output accounts.txt
+fob export --format otpauth --unencrypted --yes --output accounts.txt
 ```
 
 ## Raccourcis TUI
@@ -86,28 +105,39 @@ fob export --format otpauth --yes --output accounts.txt
 | Touche | Action |
 | --- | --- |
 | `↑` / `k`, `↓` / `j` | Déplacer la sélection |
+| `gg` / `home`, `G` / `end` | Aller au début / à la fin |
 | `/` | Filtrer les comptes (`esc` efface, puis quitte la recherche) |
 | `enter` / `c` | Copier le code actuel |
+| `y` | Copier le code actuel et quitter |
 | `n` | Copier le code suivant |
 | `p` | Épingler ou détacher le compte |
+| `J` / `K` | Réordonner les comptes épinglés (`1`–`9` copient les épinglés) |
+| `e` | Modifier le compte |
+| `v` | Changer de coffre (si plusieurs coffres existent) |
+| `h` | Basculer le mode confidentialité |
 | `l` | Verrouiller le coffre immédiatement |
 | `?` | Afficher/masquer l'aide complète |
 | `q` / `ctrl+c` | Quitter |
 
-Les codes copiés sont effacés du presse-papiers après `clipboard_clear` (`60s` par défaut) si `fob` est toujours actif et que le presse-papiers contient encore ce code.
+Les codes copiés sont effacés du presse-papiers après `clipboard_clear` (`30s` par défaut) si `fob` est toujours actif et que le presse-papiers contient encore ce code.
 
 ## Configuration et stockage
 
 - **Coffres :** `$XDG_DATA_HOME/fob/` (`vault.enc` pour `default`, `vault-<name>.enc` pour les coffres nommés)
-- **Configuration :** `$XDG_CONFIG_HOME/fob/config.yaml`
-- **Variables d'environnement :** `FOB_PASS` pour le déverrouillage non interactif et `FOB_BACKUP_PASS` pour les sauvegardes Aegis chiffrées
+- **Configuration :** `$XDG_CONFIG_HOME/fob/config.yaml` (créé explicitement via `fob config init`)
+- **Sélection du coffre :** `--vault` > `FOB_VAULT` > `default_vault` > `default`
+- **Variables d'environnement :** `FOB_VAULT`, `FOB_PASS` (prioritaire sur le trousseau), `FOB_NEW_PASS`, `FOB_BACKUP_PASS`
 
 Exemple de `config.yaml` :
 
 ```yaml
-auto_lock: 5m         # Verrouiller la TUI après inactivité (0 pour désactiver)
-clipboard_clear: 60s  # Effacer les codes TOTP copiés après un délai (0 pour désactiver)
-icons: true           # Afficher les icônes Nerd Font dans la TUI
+default_vault: default  # Coffre par défaut quand --vault et FOB_VAULT ne sont pas définis
+auto_lock: 5m           # Verrouiller la TUI après inactivité (0 pour désactiver)
+clipboard_clear: 30s    # Effacer les codes TOTP copiés après un délai (0 pour désactiver)
+min_validity: 5s        # Attendre le code suivant si la validité restante est inférieure
+icons: true             # Afficher les icônes Nerd Font dans la TUI
+search_on_start: false  # Activer la recherche au lancement de la TUI
+privacy_mode: false     # Masquer les codes non sélectionnés ou tous les codes dans la TUI
 ```
 
 ## Sécurité

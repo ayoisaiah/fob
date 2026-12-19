@@ -60,16 +60,36 @@ fob github:work --copy    # 將驗證碼複製到剪貼簿（精確比對）
 ### 管理帳號與保險庫
 
 ```sh
-fob                       # 啟動互動式 TUI
-fob ls                    # 列出已儲存的帳號
+fob                       # 啟動互動式 TUI（支援 --search、--privacy）
+fob ls                    # 列出已儲存的帳號（--json 輸出結構化 JSON）
+fob mv github:work gh:w   # 不需重新新增即可重新命名帳號
 fob rm github:work        # 移除帳號
 fob --vault work          # 使用具名保險庫（於首次新增時建立）
-fob vaults                # 列出本機保險庫
+fob vaults                # 列出本機保險庫（--json 輸出結構化 JSON）
+fob config init           # 建立預設的 config.yaml
+fob config edit           # 編輯 config.yaml 並在儲存後驗證
+fob config path           # 顯示 config.yaml 路徑
 ```
+
+內建 Shell 自動補全：`fob completion bash|zsh|fish|powershell`。
+
+### 使用作業系統鑰匙圈解鎖
+
+建立保險庫後，可為目前的作業系統帳號啟用自動解鎖。在工作階段解鎖期間，以相同帳號執行的其他程式可能會讀取到儲存的金鑰。
+
+```sh
+fob keychain enable
+fob keychain status
+fob keychain disable
+fob --password ls         # 單次指令略過鑰匙圈
+fob passwd                # 變更保險庫密碼
+```
+
+具名保險庫請使用 `fob --vault work keychain enable`。停用自動解鎖時，請輸入目前的保險庫密碼，或透過 `FOB_PASS` 提供。Linux 需安裝 `secret-tool` 並執行 Secret Service。
 
 ### 匯入與匯出
 
-匯入與匯出支援 `otpauth`、`stratum`、`aegis`（含使用 `--encrypt` 加密）、`2fas`、`google`（`otpauth-migration://`）、`bitwarden` 與 `fob` JSON：
+匯入與匯出支援 `otpauth`、`stratum`、`aegis`、`2fas`、`google`（`otpauth-migration`）、`bitwarden` 與 `fob` JSON。`fob` 與 `aegis` 匯出預設會加密；如需明文輸出請加上 `--unencrypted`。
 
 ```sh
 fob import --dry-run backup.json
@@ -77,8 +97,7 @@ fob import backup.txt
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
-fob export --format aegis --encrypt --output aegis-enc.json
-fob export --format otpauth --yes --output accounts.txt
+fob export --format otpauth --unencrypted --yes --output accounts.txt
 ```
 
 ## TUI 快捷鍵
@@ -86,28 +105,39 @@ fob export --format otpauth --yes --output accounts.txt
 | 按鍵 | 動作 |
 | --- | --- |
 | `↑` / `k`、`↓` / `j` | 移動選取項目 |
+| `gg` / `home`、`G` / `end` | 跳至最上方 / 最下方 |
 | `/` | 篩選帳號（按 `esc` 清除，再按一次離開搜尋） |
 | `enter` / `c` | 複製目前驗證碼 |
+| `y` | 複製目前驗證碼並離開 |
 | `n` | 複製下一個驗證碼 |
 | `p` | 釘選或取消釘選帳號 |
+| `J` / `K` | 調整釘選帳號順序（`1`–`9` 複製釘選項目） |
+| `e` | 編輯帳號 |
+| `v` | 切換保險庫（有多個保險庫時） |
+| `h` | 切換隱私模式 |
 | `l` | 立即鎖定保險庫 |
 | `?` | 切換完整說明 |
 | `q` / `ctrl+c` | 離開 |
 
-若 `fob` 仍在執行且剪貼簿中仍是該驗證碼，已複製的驗證碼會在 `clipboard_clear`（預設 `60s`）後自動從剪貼簿清除。
+若 `fob` 仍在執行且剪貼簿中仍是該驗證碼，已複製的驗證碼會在 `clipboard_clear`（預設 `30s`）後自動從剪貼簿清除。
 
 ## 設定與儲存
 
 - **保險庫：** `$XDG_DATA_HOME/fob/`（預設為 `vault.enc`，具名保險庫為 `vault-<name>.enc`）
-- **設定檔：** `$XDG_CONFIG_HOME/fob/config.yaml`
-- **環境變數：** `FOB_PASS` 用於非互動式解鎖，`FOB_BACKUP_PASS` 用於加密的 Aegis 備份
+- **設定檔：** `$XDG_CONFIG_HOME/fob/config.yaml`（透過 `fob config init` 明確建立）
+- **保險庫選擇：** `--vault` > `FOB_VAULT` > `default_vault` > `default`
+- **環境變數：** `FOB_VAULT`、`FOB_PASS`（優先於鑰匙圈）、`FOB_NEW_PASS`、`FOB_BACKUP_PASS`
 
 `config.yaml` 範例：
 
 ```yaml
-auto_lock: 5m         # 閒置後鎖定 TUI（設為 0 停用）
-clipboard_clear: 60s  # 延遲後清除已複製的 TOTP 驗證碼（設為 0 停用）
-icons: true           # 在 TUI 中顯示 Nerd Font 發行者圖示
+default_vault: default  # 未設定 --vault 與 FOB_VAULT 時的預設保險庫
+auto_lock: 5m           # 閒置後鎖定 TUI（設為 0 停用）
+clipboard_clear: 30s    # 延遲後清除已複製的 TOTP 驗證碼（設為 0 停用）
+min_validity: 5s        # 剩餘有效時間較短時等待下一個驗證碼
+icons: true             # 在 TUI 中顯示 Nerd Font 發行者圖示
+search_on_start: false  # 啟動 TUI 時直接聚焦搜尋
+privacy_mode: false     # 在 TUI 中遮蔽未選取或全部驗證碼
 ```
 
 ## 安全性

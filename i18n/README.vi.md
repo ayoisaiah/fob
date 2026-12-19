@@ -60,16 +60,36 @@ fob github:work --copy    # Sao chép mã vào clipboard (khớp chính xác)
 ### Quản lý tài khoản & kho lưu trữ
 
 ```sh
-fob                       # Khởi chạy TUI tương tác
-fob ls                    # Liệt kê các tài khoản đã lưu
+fob                       # Khởi chạy TUI tương tác (hỗ trợ --search, --privacy)
+fob ls                    # Liệt kê các tài khoản đã lưu (--json cho đầu ra có cấu trúc)
+fob mv github:work gh:w   # Đổi tên tài khoản không cần thêm lại
 fob rm github:work        # Xóa tài khoản
 fob --vault work          # Dùng kho có tên (tạo khi thêm tài khoản đầu tiên)
-fob vaults                # Liệt kê các kho hiện có
+fob vaults                # Liệt kê các kho hiện có (--json cho đầu ra có cấu trúc)
+fob config init           # Tạo tệp config.yaml mặc định
+fob config edit           # Chỉnh sửa config.yaml kèm kiểm tra sau khi lưu
+fob config path           # In đường dẫn đến config.yaml
 ```
+
+Tự động hoàn thành shell được tích hợp sẵn qua `fob completion bash|zsh|fish|powershell`.
+
+### Mở khóa bằng chuỗi khóa hệ điều hành
+
+Sau khi tạo kho, bạn có thể bật mở khóa tự động cho tài khoản hệ điều hành hiện tại. Các chương trình khác chạy dưới tài khoản của bạn có thể đọc được khóa đã lưu trong khi phiên của bạn đang mở khóa.
+
+```sh
+fob keychain enable
+fob keychain status
+fob keychain disable
+fob --password ls         # Bỏ qua chuỗi khóa cho một lệnh
+fob passwd                # Đổi mật khẩu kho
+```
+
+Dùng `fob --vault work keychain enable` cho kho có tên. Để tắt, hãy nhập mật khẩu kho hiện tại khi được hỏi hoặc cung cấp qua `FOB_PASS`. Linux yêu cầu `secret-tool` và Secret Service đang chạy.
 
 ### Nhập & xuất
 
-Nhập và xuất hỗ trợ `otpauth`, `stratum`, `aegis` (bao gồm mã hóa với `--encrypt`), `2fas`, `google` (`otpauth-migration://`), `bitwarden` và JSON của `fob`:
+Nhập và xuất hỗ trợ `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`otpauth-migration`), `bitwarden` và JSON của `fob`. Bản xuất được mã hóa mặc định đối với `fob` và `aegis`; dùng `--unencrypted` để xuất dạng văn bản thuần.
 
 ```sh
 fob import --dry-run backup.json
@@ -77,8 +97,7 @@ fob import backup.txt
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
-fob export --format aegis --encrypt --output aegis-enc.json
-fob export --format otpauth --yes --output accounts.txt
+fob export --format otpauth --unencrypted --yes --output accounts.txt
 ```
 
 ## Phím tắt TUI
@@ -86,28 +105,39 @@ fob export --format otpauth --yes --output accounts.txt
 | Phím | Hành động |
 | --- | --- |
 | `↑` / `k`, `↓` / `j` | Di chuyển vùng chọn |
+| `gg` / `home`, `G` / `end` | Nhảy lên đầu / xuống cuối |
 | `/` | Lọc tài khoản (`esc` xóa, sau đó thoát tìm kiếm) |
 | `enter` / `c` | Sao chép mã hiện tại |
+| `y` | Sao chép mã hiện tại và thoát |
 | `n` | Sao chép mã tiếp theo |
 | `p` | Ghim hoặc bỏ ghim tài khoản |
+| `J` / `K` | Sắp xếp lại tài khoản đã ghim (`1`–`9` sao chép tài khoản đã ghim) |
+| `e` | Chỉnh sửa tài khoản |
+| `v` | Chuyển kho lưu trữ (khi có nhiều kho) |
+| `h` | Bật/tắt chế độ riêng tư |
 | `l` | Khóa kho ngay lập tức |
 | `?` | Bật/tắt trợ giúp đầy đủ |
 | `q` / `ctrl+c` | Thoát |
 
-Mã đã sao chép sẽ bị xóa khỏi clipboard sau `clipboard_clear` (mặc định `60s`) nếu `fob` vẫn đang chạy và clipboard vẫn giữ mã đó.
+Mã đã sao chép sẽ bị xóa khỏi clipboard sau `clipboard_clear` (mặc định `30s`) nếu `fob` vẫn đang chạy và clipboard vẫn giữ mã đó.
 
 ## Cấu hình & lưu trữ
 
 - **Kho lưu trữ:** `$XDG_DATA_HOME/fob/` (`vault.enc` cho `default`, `vault-<name>.enc` cho các kho có tên)
-- **Cấu hình:** `$XDG_CONFIG_HOME/fob/config.yaml`
-- **Biến môi trường:** `FOB_PASS` để mở khóa không tương tác và `FOB_BACKUP_PASS` cho bản sao lưu Aegis được mã hóa
+- **Cấu hình:** `$XDG_CONFIG_HOME/fob/config.yaml` (tạo tường minh bằng `fob config init`)
+- **Chọn kho:** `--vault` > `FOB_VAULT` > `default_vault` > `default`
+- **Biến môi trường:** `FOB_VAULT`, `FOB_PASS` (ưu tiên hơn chuỗi khóa), `FOB_NEW_PASS`, `FOB_BACKUP_PASS`
 
 Ví dụ `config.yaml`:
 
 ```yaml
-auto_lock: 5m         # Khóa TUI sau thời gian không hoạt động (0 để tắt)
-clipboard_clear: 60s  # Xóa mã TOTP đã sao chép sau thời gian chờ (0 để tắt)
-icons: true           # Hiển thị biểu tượng Nerd Font trong TUI
+default_vault: default  # Kho mặc định khi chưa đặt --vault và FOB_VAULT
+auto_lock: 5m           # Khóa TUI sau thời gian không hoạt động (0 để tắt)
+clipboard_clear: 30s    # Xóa mã TOTP đã sao chép sau thời gian chờ (0 để tắt)
+min_validity: 5s        # Chờ mã tiếp theo nếu thời gian hiệu lực còn lại ngắn hơn
+icons: true             # Hiển thị biểu tượng Nerd Font trong TUI
+search_on_start: false  # Tập trung vào ô tìm kiếm khi mở TUI
+privacy_mode: false     # Ẩn các mã chưa chọn hoặc toàn bộ mã trong TUI
 ```
 
 ## Bảo mật
