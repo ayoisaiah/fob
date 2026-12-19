@@ -244,6 +244,124 @@ func TestBuildRows(t *testing.T) {
 	}
 }
 
+func TestBuildRowsSearchModes(t *testing.T) {
+	const (
+		ghWorkLabel = "GitHub:work@example.com"
+		workAccount = "work@example.com"
+		gthbQuery   = "gthb"
+		opsAccount  = "ops"
+	)
+
+	items := []vault.Item{
+		{Issuer: testGitHubName, Account: workAccount},
+		{Issuer: testGitHubName, Account: "personal@example.com"},
+		{Issuer: "GitLab", Account: workAccount},
+		{Issuer: gthbQuery, Account: "exact"},
+		{Issuer: gthbQuery},
+		{Issuer: "MyGitHub", Account: opsAccount},
+		{Issuer: "gthb-tools", Account: "cli"},
+	}
+
+	tests := []struct {
+		name  string
+		query string
+		want  []string
+	}{
+		{
+			name:  "full label match",
+			query: "github:work",
+			want:  []string{ghWorkLabel},
+		},
+		{
+			name:  "multi-word match across issuer and account",
+			query: "git work",
+			want:  []string{ghWorkLabel, "GitLab:work@example.com"},
+		},
+		{
+			name:  "fuzzy ranking puts exact, issuer, prefix, substring before fuzzy",
+			query: gthbQuery,
+			want: []string{
+				gthbQuery,
+				"gthb:exact",
+				"gthb-tools:cli",
+				"GitHub:personal@example.com",
+				ghWorkLabel,
+				"MyGitHub:ops",
+			},
+		},
+		{
+			name:  "whitespace only keeps all items",
+			query: "   ",
+			want: []string{
+				"GitHub:personal@example.com",
+				ghWorkLabel,
+				"GitLab:work@example.com",
+				gthbQuery,
+				"gthb:exact",
+				"gthb-tools:cli",
+				"MyGitHub:ops",
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := buildRows(items, tc.query, nil)
+
+			var got []string
+
+			for _, r := range rows {
+				if r.item != nil {
+					got = append(got, r.item.Label())
+				}
+			}
+
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("buildRows(%q) = %v, want %v", tc.query, got, tc.want)
+			}
+		})
+	}
+
+	t.Run("fuzzy and multi-word highlight positions", func(t *testing.T) {
+		rows := buildRows(
+			[]vault.Item{{Issuer: testGitHubName, Account: workAccount}},
+			"git work",
+			nil,
+		)
+		if len(rows) != 2 {
+			t.Fatalf("expected header + 1 row, got %d", len(rows))
+		}
+
+		r := rows[1]
+		if !slices.Equal(r.issuerMatches, []int{0, 1, 2}) ||
+			!slices.Equal(r.accountMatches, []int{0, 1, 2, 3}) {
+			t.Fatalf(
+				"unexpected match positions: issuer=%v account=%v",
+				r.issuerMatches,
+				r.accountMatches,
+			)
+		}
+
+		fuzzyRows := buildRows(
+			[]vault.Item{{Issuer: testGitHubName, Account: opsAccount}},
+			gthbQuery,
+			nil,
+		)
+		if len(fuzzyRows) != 2 {
+			t.Fatalf("expected header + 1 row, got %d", len(fuzzyRows))
+		}
+
+		fr := fuzzyRows[1]
+		if !slices.Equal(fr.issuerMatches, []int{0, 2, 3, 5}) || len(fr.accountMatches) != 0 {
+			t.Fatalf(
+				"unexpected fuzzy positions: issuer=%v account=%v",
+				fr.issuerMatches,
+				fr.accountMatches,
+			)
+		}
+	})
+}
+
 func TestCountdown(t *testing.T) {
 	for _, tt := range []struct {
 		color  color.Color

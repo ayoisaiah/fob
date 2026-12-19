@@ -5,10 +5,19 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
+)
+
+const (
+	rankExactLabel = iota
+	rankExactIssuer
+	rankPrefix
+	rankSubstring
+	rankFuzzy
 )
 
 type row struct {
@@ -16,50 +25,155 @@ type row struct {
 	header         string
 	issuerMatches  []int
 	accountMatches []int
+	rank           int
 	showIssuer     bool
 }
 
-// Match offsets for StyleRunes are rune indices, even after a multibyte prefix.
-func matchPositions(value, query string) []int {
-	if query == "" {
-		return nil
+func toLowerRunes(s string) []rune {
+	runes := []rune(s)
+	for i, r := range runes {
+		runes[i] = unicode.ToLower(r)
+	}
+
+	return runes
+}
+
+// substringPositions returns every matching rune index for term inside value.
+func substringPositions(value, term []rune) ([]int, bool) {
+	if len(term) == 0 || len(term) > len(value) {
+		return nil, false
 	}
 
 	var positions []int
 
-	offset := 0
+	for i := 0; i <= len(value)-len(term); {
+		if slices.Equal(value[i:i+len(term)], term) {
+			for j := range len(term) {
+				positions = append(positions, i+j)
+			}
 
-	rest := strings.ToLower(value)
-	for {
-		before, after, found := strings.Cut(rest, query)
-		if !found {
-			return positions
+			i += len(term)
+
+			continue
 		}
 
-		offset += utf8.RuneCountInString(before)
-		for range query {
-			positions = append(positions, offset)
-			offset++
-		}
-
-		rest = after
+		i++
 	}
+
+	return positions, len(positions) > 0
+}
+
+// fuzzyPositions returns ordered subsequence rune indices for term inside value.
+func fuzzyPositions(value, term []rune) ([]int, bool) {
+	if len(term) == 0 || len(term) > len(value) {
+		return nil, false
+	}
+
+	positions := make([]int, 0, len(term))
+	ti := 0
+
+	for i, r := range value {
+		if r == term[ti] {
+			positions = append(positions, i)
+
+			ti++
+			if ti == len(term) {
+				return positions, true
+			}
+		}
+	}
+
+	return nil, false
+}
+
+func splitLabelMatches(positions []int, issuerLen int) (issuerMatches, accountMatches []int) {
+	if len(positions) == 0 {
+		return nil, nil
+	}
+
+	slices.Sort(positions)
+	positions = slices.Compact(positions)
+
+	for _, idx := range positions {
+		if idx < issuerLen {
+			issuerMatches = append(issuerMatches, idx)
+		} else if idx > issuerLen {
+			// Skip the ':' separator between issuer and account.
+			accountMatches = append(accountMatches, idx-issuerLen-1)
+		}
+	}
+
+	return issuerMatches, accountMatches
+}
+
+func matchItem(it *vault.Item, fullQuery []rune, terms [][]rune) (row, bool) {
+	if len(terms) == 0 {
+		return row{item: it}, true
+	}
+
+	labelRunes := toLowerRunes(it.Label())
+	issuerLen := utf8.RuneCountInString(it.Issuer)
+
+	var positions []int
+
+	allSubstring := true
+
+	for _, term := range terms {
+		pos, ok := substringPositions(labelRunes, term)
+		if !ok {
+			allSubstring = false
+			pos, ok = fuzzyPositions(labelRunes, term)
+
+			if !ok {
+				return row{}, false
+			}
+		}
+
+		positions = append(positions, pos...)
+	}
+
+	rank := rankFuzzy
+
+	switch {
+	case slices.Equal(labelRunes, fullQuery):
+		rank = rankExactLabel
+	case slices.Equal(toLowerRunes(it.Issuer), fullQuery):
+		rank = rankExactIssuer
+	case len(fullQuery) <= len(labelRunes) && slices.Equal(labelRunes[:len(fullQuery)], fullQuery):
+		rank = rankPrefix
+	case allSubstring:
+		rank = rankSubstring
+	}
+
+	issuerMatches, accountMatches := splitLabelMatches(positions, issuerLen)
+
+	return row{
+		item:           it,
+		issuerMatches:  issuerMatches,
+		accountMatches: accountMatches,
+		rank:           rank,
+	}, true
 }
 
 func buildRows(accounts []vault.Item, query string, pinned map[string]bool) []row {
-	query = strings.ToLower(query)
+	trimmed := strings.TrimSpace(query)
+	fullQuery := toLowerRunes(trimmed)
+	rawTerms := strings.Fields(trimmed)
+
+	terms := make([][]rune, len(rawTerms))
+	for i, term := range rawTerms {
+		terms[i] = toLowerRunes(term)
+	}
+
+	hasQuery := len(terms) > 0
 
 	var pins, others []row
 
 	for i := range accounts {
 		it := &accounts[i]
 
-		r := row{
-			item:           it,
-			issuerMatches:  matchPositions(it.Issuer, query),
-			accountMatches: matchPositions(it.Account, query),
-		}
-		if query != "" && len(r.issuerMatches)+len(r.accountMatches) == 0 {
+		r, ok := matchItem(it, fullQuery, terms)
+		if !ok {
 			continue
 		}
 
@@ -79,6 +193,7 @@ func buildRows(accounts []vault.Item, query string, pinned map[string]bool) []ro
 
 		slices.SortFunc(group, func(a, b row) int {
 			return cmp.Or(
+				cmp.Compare(a.rank, b.rank),
 				strings.Compare(strings.ToLower(a.item.Issuer), strings.ToLower(b.item.Issuer)),
 				strings.Compare(strings.ToLower(a.item.Account), strings.ToLower(b.item.Account)),
 				strings.Compare(a.item.Label(), b.item.Label()),
@@ -90,7 +205,7 @@ func buildRows(accounts []vault.Item, query string, pinned map[string]bool) []ro
 		}
 
 		for i, r := range group {
-			r.showIssuer = query != "" || i == 0 || group[i-1].item.Issuer != r.item.Issuer
+			r.showIssuer = hasQuery || i == 0 || group[i-1].item.Issuer != r.item.Issuer
 			rows = append(rows, r)
 		}
 	}
@@ -101,7 +216,7 @@ func buildRows(accounts []vault.Item, query string, pinned map[string]bool) []ro
 	}
 
 	name := ""
-	if query != "" {
+	if hasQuery {
 		name = localize.T("tui.group.matches")
 	} else if len(pins) > 0 {
 		name = localize.T("tui.group.all")
