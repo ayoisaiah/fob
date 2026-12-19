@@ -3,18 +3,15 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/adrg/xdg"
-
-	"github.com/ayoisaiah/fob/internal/apperr"
 )
 
-var errInsecurePermissions = &apperr.Error{
-	Message: "insecure directory permissions (must be 0700)",
-}
+var errInsecurePermissions = errors.New("insecure directory permissions (must be 0700)")
 
 func resolveVaultPath() (string, error) {
 	return xdg.DataFile(filepath.Join(AppName, VaultFilename))
@@ -33,11 +30,11 @@ func ensureSecureDir(path string) error {
 
 	if os.IsNotExist(err) {
 		if mkdirErr := os.MkdirAll(path, privateDirMode); mkdirErr != nil {
-			return errCreateConfigDir.Wrap(mkdirErr)
+			return fmt.Errorf("%w: %w", errCreateConfigDir, mkdirErr)
 		}
 
 		return nil
 	}
 
-	return errCheckConfigDir.Wrap(err)
+	return fmt.Errorf("%w: %w", errCheckConfigDir, err)
 }

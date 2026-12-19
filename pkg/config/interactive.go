@@ -1,14 +1,10 @@
 package config
 
 import (
+	"errors"
+
 	"charm.land/huh/v2"
-
-	"github.com/ayoisaiah/fob/internal/apperr"
 )
-
-var errInputRequired = &apperr.Error{
-	Message: "%s is required",
-}
 
 func WithInteractiveConfig() Option {
 	return func(c *Config) error {
@@ -28,7 +24,7 @@ func newInteractiveForm(c *Config) error {
 			Title("Issuer (e.g: google)").
 			Validate(func(s string) error {
 				if s == "" {
-					return errInputRequired.Fmt("Issuer")
+					return errors.New("Issuer is required")
 				}
 
 				return ValidateLabelLength(s, "")
@@ -50,7 +46,7 @@ func newInteractiveForm(c *Config) error {
 			Title("Secret Key").
 			Validate(func(s string) error {
 				if s == "" {
-					return errInputRequired.Fmt("Secret Key")
+					return errors.New("Secret Key is required")
 				}
 
 				return nil

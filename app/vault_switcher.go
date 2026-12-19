@@ -9,7 +9,6 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/nicksnyder/go-i18n/v2/i18n"
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
@@ -225,10 +224,7 @@ func (m *tuiModel) selectVault(name string) {
 
 	targetPath := config.VaultPath(filepath.Dir(m.vaultPath), name)
 	if !vault.Exists(targetPath) {
-		sw.err = localize.TWithOpts(&i18n.LocalizeConfig{
-			MessageID:    "tui.vaults.missing",
-			TemplateData: map[string]string{templateVault: name},
-		})
+		sw.err = localize.Tf("tui.vaults.missing", map[string]any{templateVault: name})
 
 		return
 	}
@@ -304,10 +300,7 @@ func (m *tuiModel) applySwitchedVault(name, path string, v *vault.Vault) {
 	next.vaultPath = path
 	copySessionSettings(next, m)
 	next.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
-	next.notify(localize.TWithOpts(&i18n.LocalizeConfig{
-		MessageID:    "tui.vaults.switched",
-		TemplateData: map[string]string{templateVault: name},
-	}))
+	next.notify(localize.Tf("tui.vaults.switched", map[string]any{templateVault: name}))
 	*m = *next
 }
 
@@ -333,10 +326,7 @@ func (m *tuiModel) vaultSwitcherView() string {
 	if sw.needsPassword {
 		rows = []string{
 			primary.Background(panel).Render(
-				localize.TWithOpts(&i18n.LocalizeConfig{
-					MessageID:    "tui.lock.title",
-					TemplateData: map[string]string{templateVault: sw.target},
-				}),
+				localize.Tf("tui.lock.title", map[string]any{templateVault: sw.target}),
 			),
 			"",
 			sw.password.View(),

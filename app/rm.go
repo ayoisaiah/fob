@@ -44,7 +44,7 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 	}
 
 	if !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
+		return errNoVault(cfg.VaultName)
 	}
 
 	v, err := openVault(cmd, cfg.Paths.Vault)
@@ -100,13 +100,13 @@ func ambiguousMatchError(query string, matches []vault.Item) error {
 		labels[i] = matches[i].Label()
 	}
 
-	return errAmbiguousMatch.Fmt(query, strings.Join(labels, ", "))
+	return errAmbiguousMatch(query, strings.Join(labels, ", "))
 }
 
 func resolveTargetItem(v *vault.Vault, query string) (vault.Item, error) {
 	matches := v.Find(query)
 	if len(matches) == 0 {
-		return vault.Item{}, errServiceNotFound.Fmt(query)
+		return vault.Item{}, errServiceNotFound(query)
 	}
 
 	if len(matches) > 1 {

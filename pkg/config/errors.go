@@ -1,27 +1,11 @@
 package config
 
-import (
-	"github.com/ayoisaiah/fob/internal/apperr"
-)
+import "errors"
 
 var (
-	errResolvePath = &apperr.Error{
-		Message: "could not resolve path",
-	}
-
-	errCreateConfigDir = &apperr.Error{
-		Message: "failed to create config directory",
-	}
-
-	errCheckConfigDir = &apperr.Error{
-		Message: "failed to check config directory",
-	}
-
-	errWriteConfig = &apperr.Error{
-		Message: "writing default config failed",
-	}
-
-	errReadConfig = &apperr.Error{
-		Message: "reading config file failed",
-	}
+	errResolvePath     = errors.New("could not resolve path")
+	errCreateConfigDir = errors.New("failed to create config directory")
+	errCheckConfigDir  = errors.New("failed to check config directory")
+	errWriteConfig     = errors.New("writing default config failed")
+	errReadConfig      = errors.New("reading config file failed")
 )

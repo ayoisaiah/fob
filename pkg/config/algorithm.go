@@ -4,15 +4,12 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
+	"errors"
 	"hash"
 	"strings"
-
-	"github.com/ayoisaiah/fob/internal/apperr"
 )
 
-var errUnsupportedAlgorithm = &apperr.Error{
-	Message: "unsupported hashing algorithm",
-}
+var errUnsupportedAlgorithm = errors.New("unsupported hashing algorithm")
 
 // Algorithm is a type-safe wrapper for hashing algorithms.
 type Algorithm string

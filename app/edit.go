@@ -10,7 +10,6 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/nicksnyder/go-i18n/v2/i18n"
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
@@ -402,16 +401,14 @@ func (m *tuiModel) applyInMemoryEdit(oldLabel string, updated *vault.Item) error
 		}
 
 		if newLabel != oldLabel && other.Label() == newLabel {
-			return errors.New(localize.TWithOpts(&i18n.LocalizeConfig{
-				MessageID:    "tui.edit.duplicate_label",
-				TemplateData: map[string]string{templateLabel: newLabel},
+			return errors.New(localize.Tf("tui.edit.duplicate_label", map[string]any{
+				templateLabel: newLabel,
 			}))
 		}
 
 		if updated.Secret == otp.NormalizeSecret(other.Secret) {
-			return errors.New(localize.TWithOpts(&i18n.LocalizeConfig{
-				MessageID:    "tui.edit.duplicate_secret",
-				TemplateData: map[string]string{templateLabel: other.Label()},
+			return errors.New(localize.Tf("tui.edit.duplicate_secret", map[string]any{
+				templateLabel: other.Label(),
 			}))
 		}
 	}

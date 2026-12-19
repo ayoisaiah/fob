@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	_ "image/png" // Register the clipboard PNG decoder.
 	"net/url"
@@ -15,44 +16,19 @@ import (
 	"github.com/urfave/cli/v3"
 	"golang.design/x/clipboard"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
 )
 
 var (
-	errClipboardInit = &apperr.Error{
-		Message: "clipboard unavailable",
-	}
-
-	errClipboardEmpty = &apperr.Error{
-		Message: "clipboard is empty or does not contain a valid QR code/URI",
-	}
-
-	errDecodeImage = &apperr.Error{
-		Message: "failed to decode clipboard image",
-	}
-
-	errScanImage = &apperr.Error{
-		Message: "failed to convert image for scanning",
-	}
-
-	errNoQRFound = &apperr.Error{
-		Message: "no readable QR code found in image",
-	}
-
-	errInvalidURI = &apperr.Error{
-		Message: "invalid URI",
-	}
-
-	errInvalidScheme = &apperr.Error{
-		Message: "invalid scheme: must be otpauth://",
-	}
-
-	errMissingSecret = &apperr.Error{Message: "missing secret in QR code"}
-
-	errParseInt = &apperr.Error{
-		Message: "failed to parse integer parameter",
-	}
+	errClipboardInit  = errors.New("clipboard unavailable")
+	errClipboardEmpty = errors.New("clipboard is empty or does not contain a valid QR code/URI")
+	errDecodeImage    = errors.New("failed to decode clipboard image")
+	errScanImage      = errors.New("failed to convert image for scanning")
+	errNoQRFound      = errors.New("no readable QR code found in image")
+	errInvalidURI     = errors.New("invalid URI")
+	errInvalidScheme  = errors.New("invalid scheme: must be otpauth://")
+	errMissingSecret  = errors.New("missing secret in QR code")
+	errParseInt       = errors.New("failed to parse integer parameter")
 )
 
 func WithClipBoardConfig(ctx context.Context, cmd *cli.Command) Option {
@@ -118,7 +94,7 @@ func readQR(ctx context.Context, initClipboard func() error) (*NewOpts, error) {
 	imgBytes, err := clipboard.Read(ctx, clipboard.FmtImage)
 	if err != nil && !errors.Is(err, clipboard.ErrNoData) &&
 		!errors.Is(err, clipboard.ErrUnsupported) {
-		return nil, errClipboardInit.Wrap(err)
+		return nil, fmt.Errorf("%w: %w", errClipboardInit, err)
 	}
 
 	if len(imgBytes) > 0 {
@@ -129,7 +105,7 @@ func readQR(ctx context.Context, initClipboard func() error) (*NewOpts, error) {
 	textBytes, err := clipboard.Read(ctx, clipboard.FmtText)
 	if err != nil && !errors.Is(err, clipboard.ErrNoData) &&
 		!errors.Is(err, clipboard.ErrUnsupported) {
-		return nil, errClipboardInit.Wrap(err)
+		return nil, fmt.Errorf("%w: %w", errClipboardInit, err)
 	}
 
 	if len(textBytes) > 0 {
@@ -147,19 +123,19 @@ func readQR(ctx context.Context, initClipboard func() error) (*NewOpts, error) {
 func decodeQRImage(data []byte) (*NewOpts, error) {
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, errDecodeImage.Wrap(err)
+		return nil, fmt.Errorf("%w: %w", errDecodeImage, err)
 	}
 
 	bmp, err := gozxing.NewBinaryBitmapFromImage(img)
 	if err != nil {
-		return nil, errScanImage.Wrap(err)
+		return nil, fmt.Errorf("%w: %w", errScanImage, err)
 	}
 
 	reader := qrcode.NewQRCodeReader()
 
 	result, err := reader.Decode(bmp, nil)
 	if err != nil {
-		return nil, errNoQRFound.Wrap(err)
+		return nil, fmt.Errorf("%w: %w", errNoQRFound, err)
 	}
 
 	return parseOTPUri(result.String())

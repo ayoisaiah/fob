@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/nicksnyder/go-i18n/v2/i18n"
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
@@ -172,12 +171,9 @@ func (m *tuiModel) headerTimer(width int) string {
 
 func (m *tuiModel) header() string {
 	innerWidth := max(1, m.width-2*headerPadding)
-	counts := dim.Render(localize.TWithOpts(&i18n.LocalizeConfig{
-		MessageID: "tui.header.accounts",
-		TemplateData: map[string]any{
-			"Total":  len(m.accounts),
-			"Pinned": len(m.pinned),
-		},
+	counts := dim.Render(localize.Tf("tui.header.accounts", map[string]any{
+		"Total":  len(m.accounts),
+		"Pinned": len(m.pinned),
 	}))
 	identity := dim.Render(
 		localize.T("tui.header.vault"),
@@ -432,14 +428,12 @@ func (m *tuiModel) list(width, height int) string {
 
 	lines := []string{m.columns(width, -1), divider}[:listHeaderHeight(height)]
 	if len(m.rows) == 0 {
-		message := localize.TWithOpts(&i18n.LocalizeConfig{
-			MessageID:    "tui.status.no_authenticators",
-			TemplateData: map[string]string{"Cmd": enrollmentCommand(m.vaultName)},
+		message := localize.Tf("tui.status.no_authenticators", map[string]any{
+			"Cmd": enrollmentCommand(m.vaultName),
 		})
 		if m.searching {
-			message = localize.TWithOpts(&i18n.LocalizeConfig{
-				MessageID:    "tui.status.no_match",
-				TemplateData: map[string]string{"Query": fmt.Sprintf("%q", m.query.Value())},
+			message = localize.Tf("tui.status.no_match", map[string]any{
+				"Query": fmt.Sprintf("%q", m.query.Value()),
 			})
 		}
 
@@ -520,14 +514,10 @@ func (m *tuiModel) detail(height int) string {
 		digits := title.Foreground(timerColor).Width(inner).Align(lipgloss.Center).Render(code)
 		fillStyle := text.Foreground(timerColor)
 		bar := progress(left, it.Period, inner, &fillStyle, &muted)
-		next := muted.Render(localize.TWithOpts(&i18n.LocalizeConfig{
-			MessageID:    "tui.detail.next",
-			TemplateData: map[string]string{"Code": nextCode},
-		}))
-		remaining := text.Foreground(timerColor).Render(localize.TWithOpts(&i18n.LocalizeConfig{
-			MessageID:    "tui.status.seconds_left",
-			TemplateData: map[string]any{templateSeconds: left},
-		}))
+		next := muted.Render(localize.Tf("tui.detail.next", map[string]any{"Code": nextCode}))
+		remaining := text.Foreground(timerColor).Render(
+			localize.Tf("tui.status.seconds_left", map[string]any{templateSeconds: left}),
+		)
 		metadata := strings.Join([]string{
 			field(
 				localize.T("tui.detail.type"),

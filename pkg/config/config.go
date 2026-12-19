@@ -89,7 +89,7 @@ type (
 func loadPaths() (*AppPaths, error) {
 	vaultPath, err := resolveVaultPath()
 	if err != nil {
-		return nil, errResolvePath.Wrap(err)
+		return nil, fmt.Errorf("%w: %w", errResolvePath, err)
 	}
 
 	if err := ensureSecureDir(filepath.Dir(vaultPath)); err != nil {
@@ -98,7 +98,7 @@ func loadPaths() (*AppPaths, error) {
 
 	configPath, err := xdg.ConfigFile(filepath.Join(AppName, ConfigFilename))
 	if err != nil {
-		return nil, errResolvePath.Wrap(err)
+		return nil, fmt.Errorf("%w: %w", errResolvePath, err)
 	}
 
 	return &AppPaths{

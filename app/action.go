@@ -2,12 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
-	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
@@ -23,28 +23,33 @@ const (
 )
 
 var (
-	errServiceNotFound = &apperr.Error{
-		Message:  "no matching authenticator found for '%s'",
-		ExitCode: exitNoMatch,
-	}
-	errNoVault = &apperr.Error{
-		Message: "vault does not exist yet. Run '%s' to add an authenticator",
-	}
-	errFlagNeedsQuery = &apperr.Error{
-		Message: "specify an account when using --raw, --copy, --next, or --min-validity",
-	}
-	errAmbiguousMatch = &apperr.Error{
-		Message:  "ambiguous match for '%s': %s (specify issuer:account)",
-		ExitCode: exitAmbiguous,
-	}
-	errClipboardWrite     = &apperr.Error{Message: "clipboard unavailable"}
-	errInvalidMinValidity = &apperr.Error{
-		Message: "min-validity must be a non-negative duration",
-	}
-	errMinValidityExceedsPeriod = &apperr.Error{
-		Message: "min-validity (%s) exceeds account period (%ds)",
-	}
+	errFlagNeedsQuery = errors.New(
+		"specify an account when using --raw, --copy, --next, or --min-validity",
+	)
+	errClipboardWrite     = errors.New("clipboard unavailable")
+	errInvalidMinValidity = errors.New("min-validity must be a non-negative duration")
 )
+
+func errNoVault(vaultName string) error {
+	return fmt.Errorf(
+		"vault does not exist yet. Run '%s' to add an authenticator",
+		enrollmentCommand(vaultName),
+	)
+}
+
+func errServiceNotFound(query string) error {
+	return apperr.WithExitCode(
+		exitNoMatch,
+		fmt.Errorf("no matching authenticator found for '%s'", query),
+	)
+}
+
+func errAmbiguousMatch(query, labels string) error {
+	return apperr.WithExitCode(
+		exitAmbiguous,
+		fmt.Errorf("ambiguous match for '%s': %s (specify issuer:account)", query, labels),
+	)
+}
 
 var (
 	flagCopy = &cli.BoolFlag{
@@ -130,7 +135,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
+		return errNoVault(cfg.VaultName)
 	}
 
 	v, err := openVault(cmd, cfg.Paths.Vault)
@@ -140,7 +145,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 
 	items := v.Find(serviceName)
 	if len(items) == 0 {
-		return errServiceNotFound.Fmt(serviceName)
+		return errServiceNotFound(serviceName)
 	}
 
 	if (raw || copyCode) && len(items) > 1 {
@@ -208,7 +213,11 @@ func waitForMinValidity(
 
 		period := time.Duration(item.Period) * time.Second
 		if minValidity > period {
-			return now, errMinValidityExceedsPeriod.Fmt(minValidity, item.Period)
+			return now, fmt.Errorf(
+				"min-validity (%s) exceeds account period (%ds)",
+				minValidity,
+				item.Period,
+			)
 		}
 
 		rem := otp.RemainingDuration(item.Period, now)
@@ -223,9 +232,8 @@ func waitForMinValidity(
 
 	if errW != nil {
 		secs := int(max(1, (wait+time.Second-1)/time.Second))
-		fmt.Fprintln(errW, localize.TWithOpts(&i18n.LocalizeConfig{
-			MessageID:    "tui.toast.waiting_next",
-			TemplateData: map[string]any{templateSeconds: secs},
+		fmt.Fprintln(errW, localize.Tf("tui.toast.waiting_next", map[string]any{
+			templateSeconds: secs,
 		}))
 	}
 

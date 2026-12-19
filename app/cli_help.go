@@ -16,57 +16,31 @@ func cliHelpText(app *cli.Command) string {
 		fmt.Fprintf(&commands, "  %s\n\t%s\n\n", pterm.Green(cmd.Name), cmd.Usage)
 	}
 
-	flagVaultHelp := fmt.Sprintf(
-		"%s %s",
-		pterm.Green("--", "vault"),
-		localize.T("flag.vault.usage"),
-	)
+	var options strings.Builder
 
-	flagCopyHelp := fmt.Sprintf(
-		"%s, %s %s",
-		pterm.Green("-", flagCopy.Aliases[0]),
-		pterm.Green("--", flagCopy.Name),
-		flagCopy.Usage,
-	)
+	for i, flag := range app.Flags {
+		if i > 0 {
+			options.WriteByte('\n')
+		}
 
-	flagRawHelp := fmt.Sprintf(
-		"%s, %s %s",
-		pterm.Green("-", flagRaw.Aliases[0]),
-		pterm.Green("--", flagRaw.Name),
-		flagRaw.Usage,
-	)
-
-	flagNextHelp := fmt.Sprintf(
-		"%s, %s %s",
-		pterm.Green("-", flagNext.Aliases[0]),
-		pterm.Green("--", flagNext.Name),
-		flagNext.Usage,
-	)
-
-	flagMinValidityHelp := fmt.Sprintf(
-		"%s %s",
-		pterm.Green("--", flagMinValidity.Name),
-		flagMinValidity.Usage,
-	)
-
-	flagPasswordHelp := fmt.Sprintf(
-		"%s %s",
-		pterm.Green("--", flagPassword.Name),
-		flagPassword.Usage,
-	)
-
-	flagSearchHelp := fmt.Sprintf(
-		"%s, %s %s",
-		pterm.Green("-", flagSearch.Aliases[0]),
-		pterm.Green("--", flagSearch.Name),
-		flagSearch.Usage,
-	)
-
-	flagPrivacyHelp := fmt.Sprintf(
-		"%s %s",
-		pterm.Green("--", flagPrivacy.Name),
-		flagPrivacy.Usage,
-	)
+		names := flag.Names()
+		if len(names) > 1 {
+			fmt.Fprintf(
+				&options,
+				"  %s, %s %s\n",
+				pterm.Green("-", names[1]),
+				pterm.Green("--", names[0]),
+				flagUsage(flag),
+			)
+		} else {
+			fmt.Fprintf(
+				&options,
+				"  %s %s\n",
+				pterm.Green("--", names[0]),
+				flagUsage(flag),
+			)
+		}
+	}
 
 	return fmt.Sprintf(`%s %s
 %s
@@ -80,22 +54,7 @@ Project repository: https://github.com/ayoisaiah/fob
 
 %s
 %s%s
-  %s
-
-  %s
-
-  %s
-
-  %s
-
-  %s
-
-  %s
-
-  %s
-
-  %s
-
+%s
 %s
   %s
 
@@ -111,19 +70,20 @@ Project repository: https://github.com/ayoisaiah/fob
 		pterm.Bold.Sprintf("%s", localize.T("help.commands.heading")),
 		commands.String(),
 		pterm.Bold.Sprintf("%s", localize.T("help.options.heading")),
-		flagVaultHelp,
-		flagCopyHelp,
-		flagRawHelp,
-		flagNextHelp,
-		flagMinValidityHelp,
-		flagPasswordHelp,
-		flagSearchHelp,
-		flagPrivacyHelp,
+		options.String(),
 		pterm.Bold.Sprintf("%s", localize.T("help.env.heading")),
 		envHelp(),
 		pterm.Bold.Sprintf("%s", localize.T("help.learn_more.heading")),
 		localize.T("help.learn_more.text"),
 	)
+}
+
+func flagUsage(flag cli.Flag) string {
+	if df, ok := flag.(cli.DocGenerationFlag); ok {
+		return df.GetUsage()
+	}
+
+	return ""
 }
 
 func envHelp() string {

@@ -49,7 +49,7 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 	}
 
 	if !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
+		return errNoVault(cfg.VaultName)
 	}
 
 	kc := newKeychain()

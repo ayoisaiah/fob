@@ -35,11 +35,11 @@ func WithViperConfig() Option {
 
 		err := v.ReadInConfig()
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return errReadConfig.Wrap(err)
+			return fmt.Errorf("%w: %w", errReadConfig, err)
 		}
 
 		if err := v.Unmarshal(c); err != nil {
-			return errReadConfig.Wrap(err)
+			return fmt.Errorf("%w: %w", errReadConfig, err)
 		}
 
 		autoLock, err := parseDuration(v, "auto_lock", "5m")
@@ -84,11 +84,11 @@ func EnsureConfigFile(path string) (bool, error) {
 	if _, err := os.Stat(path); err == nil {
 		return false, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return false, errReadConfig.Wrap(err)
+		return false, fmt.Errorf("%w: %w", errReadConfig, err)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), privateDirMode); err != nil {
-		return false, errWriteConfig.Wrap(err)
+		return false, fmt.Errorf("%w: %w", errWriteConfig, err)
 	}
 
 	v := viper.New()
@@ -97,7 +97,7 @@ func EnsureConfigFile(path string) (bool, error) {
 	setupViper(v)
 
 	if err := v.WriteConfig(); err != nil {
-		return false, errWriteConfig.Wrap(err)
+		return false, fmt.Errorf("%w: %w", errWriteConfig, err)
 	}
 
 	return true, nil

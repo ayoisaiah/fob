@@ -76,8 +76,11 @@ func T(id string) string {
 	})
 }
 
-func TWithOpts(lc *i18n.LocalizeConfig) string {
-	return localizer.MustLocalize(lc)
+func Tf(id string, data map[string]any) string {
+	return localizer.MustLocalize(&i18n.LocalizeConfig{
+		MessageID:    id,
+		TemplateData: data,
+	})
 }
 
 // NewLocalizer returns a localizer for the given language tag.

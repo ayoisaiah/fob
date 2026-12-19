@@ -7,7 +7,6 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/nicksnyder/go-i18n/v2/i18n"
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
@@ -28,17 +27,13 @@ func (m *tuiModel) lockStatus() string {
 
 	left := max(0, m.autoLock-idle)
 	if left >= time.Minute {
-		return localize.TWithOpts(&i18n.LocalizeConfig{
-			MessageID:    "tui.lock.status_min",
-			TemplateData: map[string]any{"Minutes": int((left + time.Minute - 1) / time.Minute)},
+		return localize.Tf("tui.lock.status_min", map[string]any{
+			"Minutes": int((left + time.Minute - 1) / time.Minute),
 		})
 	}
 
-	return localize.TWithOpts(&i18n.LocalizeConfig{
-		MessageID: "tui.lock.status_sec",
-		TemplateData: map[string]any{
-			templateSeconds: int(max(1, (left+time.Second-1)/time.Second)),
-		},
+	return localize.Tf("tui.lock.status_sec", map[string]any{
+		templateSeconds: int(max(1, (left+time.Second-1)/time.Second)),
 	})
 }
 
@@ -123,10 +118,7 @@ func (m *tuiModel) lockedKey(k tea.KeyPressMsg) tea.Cmd {
 
 func (m *tuiModel) lockView() string {
 	prompt := primary.Render(
-		localize.TWithOpts(&i18n.LocalizeConfig{
-			MessageID:    "tui.lock.title",
-			TemplateData: map[string]string{templateVault: m.vaultName},
-		}),
+		localize.Tf("tui.lock.title", map[string]any{templateVault: m.vaultName}),
 	) + "\n\n" + m.password.View() + "\n\n" + dim.Render(
 		localize.T("tui.lock.hint"),
 	)

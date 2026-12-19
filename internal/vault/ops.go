@@ -9,22 +9,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/pkg/config"
 )
 
-var (
-	errDuplicateSecret = &apperr.Error{
-		Message: "an authenticator with this secret key already exists: %s",
-	}
+var ErrItemNotFound = errors.New("authenticator not found in vault")
 
-	errDuplicateAuth = &apperr.Error{
-		Message: "authenticator '%s' already exists; use --force to overwrite",
-	}
+func errDuplicateSecret(label string) error {
+	return fmt.Errorf("an authenticator with this secret key already exists: %s", label)
+}
 
-	ErrItemNotFound = errors.New("authenticator not found in vault")
-)
+func errDuplicateAuth(label string) error {
+	return fmt.Errorf("authenticator '%s' already exists; use --force to overwrite", label)
+}
 
 // Add validates, normalizes, and stores a TOTP item in the vault, then saves to disk.
 func (v *Vault) Add(newCfg *config.NewOpts) error {
@@ -113,7 +110,7 @@ func (v *Vault) stage(newCfg *config.NewOpts) error {
 	key := newCfg.Label()
 
 	if _, exists := v.Items[key]; exists && !newCfg.Force {
-		return duplicateError{err: errDuplicateAuth.Fmt(key)}
+		return duplicateError{err: errDuplicateAuth(key)}
 	}
 
 	for existingKey := range v.Items {
@@ -123,7 +120,7 @@ func (v *Vault) stage(newCfg *config.NewOpts) error {
 
 		if normalizedSecret == otp.NormalizeSecret(v.Items[existingKey].Secret) {
 			existingItem := v.Items[existingKey]
-			return duplicateError{err: errDuplicateSecret.Fmt(existingItem.Label())}
+			return duplicateError{err: errDuplicateSecret(existingItem.Label())}
 		}
 	}
 
@@ -230,7 +227,7 @@ func (v *Vault) UpdateItem(oldKey string, updated *Item) (Item, error) {
 
 		if next.Secret == otp.NormalizeSecret(v.Items[existingKey].Secret) {
 			existingItem := v.Items[existingKey]
-			return Item{}, duplicateError{err: errDuplicateSecret.Fmt(existingItem.Label())}
+			return Item{}, duplicateError{err: errDuplicateSecret(existingItem.Label())}
 		}
 	}
 

@@ -7,7 +7,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/localize"
@@ -167,7 +166,7 @@ func (m *tuiModel) recomputePeriods() {
 
 func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 	if !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
+		return errNoVault(cfg.VaultName)
 	}
 
 	if _, err := config.EnsureConfigFile(cfg.Paths.Config); err != nil {
@@ -296,12 +295,9 @@ func (m *tuiModel) updateCopiedToast() {
 	}
 
 	secs := int(max(1, (left+time.Second-1)/time.Second))
-	m.toast = localize.TWithOpts(&i18n.LocalizeConfig{
-		MessageID: msgID,
-		TemplateData: map[string]any{
-			templateLabel:   m.copied.label,
-			templateSeconds: secs,
-		},
+	m.toast = localize.Tf(msgID, map[string]any{
+		templateLabel:   m.copied.label,
+		templateSeconds: secs,
 	})
 }
 
@@ -316,10 +312,7 @@ func generateCode(it *vault.Item, now time.Time, next bool) (string, error) {
 func (m *tuiModel) updateWaitingToast(left time.Duration) {
 	secs := int(max(1, (left+time.Second-1)/time.Second))
 	m.copied = nil
-	m.toast = localize.TWithOpts(&i18n.LocalizeConfig{
-		MessageID:    "tui.toast.waiting_next",
-		TemplateData: map[string]any{templateSeconds: secs},
-	})
+	m.toast = localize.Tf("tui.toast.waiting_next", map[string]any{templateSeconds: secs})
 	m.toastUntil = m.now.Add(left + time.Second)
 }
 

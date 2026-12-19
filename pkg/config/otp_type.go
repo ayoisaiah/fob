@@ -1,10 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/ayoisaiah/fob/internal/apperr"
 )
 
 // OTPType represents the OTP generation standard.
@@ -14,9 +13,7 @@ const (
 	TypeTOTP OTPType = "totp" // Standard Time-based (RFC 6238)
 )
 
-var errUnsupportedType = &apperr.Error{
-	Message: "unsupported OTP type (only totp is supported)",
-}
+var errUnsupportedType = errors.New("unsupported OTP type (only totp is supported)")
 
 // ParseType normalizes input strings and rejects non-TOTP types.
 func ParseType(s string) (OTPType, error) {

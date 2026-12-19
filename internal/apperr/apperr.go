@@ -1,50 +1,24 @@
 package apperr
 
-import (
-	"errors"
-	"fmt"
-)
+import "errors"
 
-type Error struct {
-	Cause    error
-	Message  string
-	ExitCode int
+type exitError struct {
+	err  error
+	code int
 }
 
-func (e *Error) Error() string {
-	if e.Cause == nil {
-		return e.Message
-	}
+func (e exitError) Error() string { return e.err.Error() }
+func (e exitError) Unwrap() error { return e.err }
 
-	return fmt.Sprintf("%s: %v", e.Message, e.Cause)
+// WithExitCode attaches a non-zero process exit code to err.
+func WithExitCode(code int, err error) error {
+	return exitError{code: code, err: err}
 }
 
-// Unwrap is used to make it work with errors.Is, errors.As.
-func (e *Error) Unwrap() error {
-	// Return the inner error.
-	return e.Cause
-}
-
-// Wrap returns a copy of the error with the cause set.
-func (e *Error) Wrap(err error) *Error {
-	newE := *e
-	newE.Cause = err
-
-	return &newE
-}
-
-// Fmt returns a copy of the error with the message formatted.
-func (e *Error) Fmt(str ...any) *Error {
-	newE := *e
-	newE.Message = fmt.Sprintf(e.Message, str...)
-
-	return &newE
-}
-
-// ExitCodeOf returns the error's exit code if it wraps an *Error with one set, otherwise 1.
+// ExitCodeOf returns the error's exit code if one was attached, otherwise 1.
 func ExitCodeOf(err error) int {
-	if ae, ok := errors.AsType[*Error](err); ok && ae.ExitCode > 0 {
-		return ae.ExitCode
+	if ee, ok := errors.AsType[exitError](err); ok && ee.code > 0 {
+		return ee.code
 	}
 
 	return 1
