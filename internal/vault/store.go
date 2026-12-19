@@ -18,7 +18,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ayoisaiah/fob/pkg/config"
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 const (
@@ -47,10 +47,10 @@ var (
 )
 
 // update applies fn to copies of Items and slots and commits them only after a successful save.
-func (v *Vault) update(fn func(items map[string]Item, slots *[]Slot) error) error {
+func (v *Vault) update(fn func(items map[string]account.Entry, slots *[]Slot) error) error {
 	items, slots := maps.Clone(v.Items), slices.Clone(v.slots)
 	if items == nil {
-		items = make(map[string]Item)
+		items = make(map[string]account.Entry)
 	}
 
 	if err := fn(items, &slots); err != nil {
@@ -67,7 +67,7 @@ func (v *Vault) update(fn func(items map[string]Item, slots *[]Slot) error) erro
 }
 
 // save encrypts and writes items and slots to disk atomically under a file lock.
-func (v *Vault) save(items map[string]Item, slots []Slot) error {
+func (v *Vault) save(items map[string]account.Entry, slots []Slot) error {
 	const vaultDirMode = 0o700
 
 	dir := filepath.Dir(v.filePath)
@@ -135,14 +135,18 @@ func (v *Vault) save(items map[string]Item, slots []Slot) error {
 	return nil
 }
 
-func (v *Vault) seal(items map[string]Item, slots []Slot, updatedAt time.Time) ([]byte, error) {
+func (v *Vault) seal(
+	items map[string]account.Entry,
+	slots []Slot,
+	updatedAt time.Time,
+) ([]byte, error) {
 	if len(v.dek) != dekLen || len(slots) == 0 {
 		return nil, errors.New("vault encryption key is not initialized")
 	}
 
 	snapshot := struct {
-		UpdatedAt time.Time       `json:"updated_at"`
-		Items     map[string]Item `json:"items"`
+		UpdatedAt time.Time                `json:"updated_at"`
+		Items     map[string]account.Entry `json:"items"`
 	}{
 		UpdatedAt: updatedAt,
 		Items:     items,
@@ -235,7 +239,7 @@ func keychainDEK(kc Keychain, fileID [idLen]byte, slot *Slot) ([]byte, error) {
 }
 
 // MarshalEncryptedBackup serializes entries into a v3 vault file with a single password slot.
-func MarshalEncryptedBackup(entries []config.NewOpts, password string) ([]byte, error) {
+func MarshalEncryptedBackup(entries []account.Entry, password string) ([]byte, error) {
 	if password == "" {
 		return nil, errors.New("backup password cannot be empty")
 	}
@@ -257,7 +261,7 @@ func MarshalEncryptedBackup(entries []config.NewOpts, password string) ([]byte, 
 func UnmarshalEncryptedBackup(
 	raw []byte,
 	passwordFn func() (string, error),
-) ([]config.NewOpts, int, error) {
+) ([]account.Entry, int, error) {
 	if _, _, _, _, err := decodeHeader(raw); err != nil {
 		return nil, 0, err
 	}
@@ -286,22 +290,13 @@ func UnmarshalEncryptedBackup(
 		return nil, 0, errors.New("no TOTP accounts found in encrypted backup")
 	}
 
-	entries := make([]config.NewOpts, len(items))
 	for i := range items {
-		entries[i] = config.NewOpts{
-			Issuer:    items[i].Issuer,
-			Account:   items[i].Account,
-			Secret:    items[i].Secret,
-			Algorithm: items[i].Algorithm,
-			Type:      items[i].Type,
-			Digits:    items[i].Digits,
-			Period:    items[i].Period,
-			Pinned:    items[i].Pinned,
-			CreatedAt: items[i].CreatedAt,
+		if err := items[i].Normalize(); err != nil {
+			return nil, 0, fmt.Errorf("TOTP entry %d: %w", i+1, err)
 		}
 	}
 
-	return config.ParseFobEntries(entries)
+	return items, 0, nil
 }
 
 func openBytesWithPassword(path string, raw []byte, password string) (*Vault, error) {
@@ -349,23 +344,54 @@ func openWithDEK(
 		return nil, ErrUnlockFailed
 	}
 
-	var v Vault
-	if err := json.Unmarshal(plaintext, &v); err != nil {
+	type legacyItem struct {
+		account.Entry
+		Pinned bool `json:"pinned,omitempty"`
+	}
+
+	var decoded struct {
+		UpdatedAt time.Time             `json:"updated_at"`
+		Items     map[string]legacyItem `json:"items"`
+	}
+	if err := json.Unmarshal(plaintext, &decoded); err != nil {
 		clear(dek)
 		return nil, fmt.Errorf("%w: %w", ErrCorruptVault, err)
 	}
 
-	v.filePath = path
-	v.revision = sha256.Sum256(raw)
-	v.fileID = fileID
-	v.slots = slots
-	v.dek = dek
+	items := make(map[string]account.Entry, len(decoded.Items))
+	maxOrder := 0
 
-	if v.Items == nil {
-		v.Items = make(map[string]Item)
+	var legacyPinned []string
+
+	for key, it := range decoded.Items {
+		if it.PinOrder > maxOrder {
+			maxOrder = it.PinOrder
+		} else if it.Pinned && it.PinOrder == 0 {
+			legacyPinned = append(legacyPinned, key)
+		}
+
+		items[key] = it.Entry
 	}
 
-	return &v, nil
+	// Preserve v0.2.0 vaults that stored pinned=true without an explicit pin_order.
+	slices.Sort(legacyPinned)
+
+	for _, key := range legacyPinned {
+		maxOrder++
+		it := items[key]
+		it.PinOrder = maxOrder
+		items[key] = it
+	}
+
+	return &Vault{
+		UpdatedAt: decoded.UpdatedAt,
+		Items:     items,
+		filePath:  path,
+		revision:  sha256.Sum256(raw),
+		fileID:    fileID,
+		slots:     slots,
+		dek:       dek,
+	}, nil
 }
 
 func encodeHeader(fileID [idLen]byte, slots []Slot) []byte {

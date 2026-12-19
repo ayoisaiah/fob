@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/spf13/viper"
+
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 const (
 	keyDigits    = "defaults.digits"
 	keyAlgorithm = "defaults.algorithm"
 	keyPeriod    = "defaults.period"
-	keyType      = "defaults.type"
 )
 
 const (
@@ -122,11 +123,10 @@ func setupViper(v *viper.Viper) {
 	v.SetDefault("smart_copy", DefaultSmartCopy.String())
 	v.SetDefault(keyDigits, defaultDigits)
 	v.SetDefault(keyPeriod, defaultPeriod)
-	v.SetDefault(keyAlgorithm, AlgoSHA1)
-	v.SetDefault(keyType, TypeTOTP)
+	v.SetDefault(keyAlgorithm, account.AlgoSHA1)
 }
 
-func validateDefaults(o *NewOpts) error {
+func validateDefaults(o *account.Entry) error {
 	if o == nil {
 		return nil
 	}
@@ -139,19 +139,12 @@ func validateDefaults(o *NewOpts) error {
 		return fmt.Errorf("invalid config defaults.period (%d): must be greater than 0", o.Period)
 	}
 
-	algo, err := parseAlgorithm(string(o.Algorithm))
+	algo, err := account.ParseAlgorithm(string(o.Algorithm))
 	if err != nil {
 		return fmt.Errorf("invalid config defaults.algorithm: %w", err)
 	}
 
 	o.Algorithm = algo
-
-	t, err := ParseType(string(o.Type))
-	if err != nil {
-		return fmt.Errorf("invalid config defaults.type: %w", err)
-	}
-
-	o.Type = t
 
 	return nil
 }

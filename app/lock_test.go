@@ -8,17 +8,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 func TestIdleLock(t *testing.T) {
 	now := time.Unix(120, 0)
 	m := newTUIAt(
-		[]vault.Item{{Issuer: "private issuer"}},
+		[]account.Entry{{Issuer: "private issuer"}},
 		func() time.Time { return now },
 	)
 	check := func(status string) {
@@ -87,12 +88,13 @@ func TestManualLockAndUnlock(t *testing.T) {
 	}
 
 	if err := v.Add(
-		&config.NewOpts{
+		account.Entry{
 			Issuer: "Example",
 			Secret: lockSecret,
 			Period: 30,
 			Digits: 6,
 		},
+		false,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +170,7 @@ func TestManualLockAndUnlock(t *testing.T) {
 
 	press("p")
 
-	if !m.pinned["Example"] {
+	if !m.isPinned("Example") {
 		t.Fatal("pinning failed after unlock")
 	}
 
@@ -198,7 +200,7 @@ func TestLockStatusStability(t *testing.T) {
 	base := time.Unix(120, 900*int64(time.Millisecond))
 	now := base
 	m := newTUIAt(
-		[]vault.Item{{Issuer: "Acme"}},
+		[]account.Entry{{Issuer: "Acme"}},
 		func() time.Time { return now },
 	)
 

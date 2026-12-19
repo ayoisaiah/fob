@@ -4,11 +4,13 @@ import (
 	"errors"
 
 	"charm.land/huh/v2"
+
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 func WithInteractiveConfig() Option {
 	return func(c *Config) error {
-		if c.New.NeedsInteraction() {
+		if c.New.Issuer == "" || c.New.Secret == "" {
 			return newInteractiveForm(c)
 		}
 
@@ -27,7 +29,7 @@ func newInteractiveForm(c *Config) error {
 					return errors.New("Issuer is required")
 				}
 
-				return ValidateLabelLength(s, "")
+				return account.ValidateLabelLength(s, "")
 			}).
 			Value(&c.New.Issuer),
 		)
@@ -36,7 +38,7 @@ func newInteractiveForm(c *Config) error {
 	if c.New.Account == "" {
 		basicFields = append(basicFields, huh.NewInput().
 			Title("Account (e.g: john@example.com)").
-			Validate(func(s string) error { return ValidateLabelLength("", s) }).
+			Validate(func(s string) error { return account.ValidateLabelLength("", s) }).
 			Value(&c.New.Account),
 		)
 	}

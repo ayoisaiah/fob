@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -14,7 +16,6 @@ import (
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 const (
@@ -40,14 +41,14 @@ const (
 )
 
 var (
-	editAlgorithms = []config.Algorithm{config.AlgoSHA1, config.AlgoSHA256, config.AlgoSHA512}
+	editAlgorithms = []account.Algorithm{account.AlgoSHA1, account.AlgoSHA256, account.AlgoSHA512}
 	editDigits     = []int{6, 7, 8}
 )
 
 type editState struct {
 	target           string
 	origSecret       string
-	origAlgo         config.Algorithm
+	origAlgo         account.Algorithm
 	err              string
 	issuer           textinput.Model
 	account          textinput.Model
@@ -282,7 +283,7 @@ func (m *tuiModel) submitEdit() {
 	}
 
 	issuer := strings.TrimSpace(ed.issuer.Value())
-	account := strings.TrimSpace(ed.account.Value())
+	acct := strings.TrimSpace(ed.account.Value())
 	secret := ed.secret.Value()
 
 	if issuer == "" {
@@ -292,7 +293,7 @@ func (m *tuiModel) submitEdit() {
 		return
 	}
 
-	if err := config.ValidateLabelLength(issuer, account); err != nil {
+	if err := account.ValidateLabelLength(issuer, acct); err != nil {
 		ed.err = err.Error()
 		return
 	}
@@ -320,7 +321,7 @@ func (m *tuiModel) submitEdit() {
 
 	normalizedSecret := otp.NormalizeSecret(secret)
 
-	var updated vault.Item
+	var updated account.Entry
 
 	if m.unlocked != nil {
 		oldItem, ok := m.unlocked.Get(ed.target)
@@ -331,13 +332,13 @@ func (m *tuiModel) submitEdit() {
 
 		candidate := oldItem
 		candidate.Issuer = issuer
-		candidate.Account = account
+		candidate.Account = acct
 		candidate.Secret = normalizedSecret
 		candidate.Algorithm = algo
 		candidate.Digits = digits
 		candidate.Period = period
 
-		saved, err := m.unlocked.Update(ed.target, &candidate)
+		saved, err := m.unlocked.Update(ed.target, candidate)
 		if err != nil {
 			ed.err = err.Error()
 			ed.confirmSensitive = false
@@ -357,16 +358,14 @@ func (m *tuiModel) submitEdit() {
 			}
 		}
 
-		candidate := vault.Item{
+		candidate := account.Entry{
 			Issuer:    issuer,
-			Account:   account,
+			Account:   acct,
 			Secret:    normalizedSecret,
 			Algorithm: algo,
-			Type:      config.TypeTOTP,
 			Digits:    digits,
 			Period:    period,
 			PinOrder:  pinOrder,
-			Pinned:    m.pinned[ed.target],
 		}
 		if err := m.applyInMemoryEdit(ed.target, &candidate); err != nil {
 			ed.err = err.Error()
@@ -379,10 +378,6 @@ func (m *tuiModel) submitEdit() {
 	}
 
 	newLabel := updated.Label()
-	if m.pinned[ed.target] && newLabel != ed.target {
-		delete(m.pinned, ed.target)
-		m.pinned[newLabel] = true
-	}
 
 	m.recomputePeriods()
 	m.editing = false
@@ -391,7 +386,7 @@ func (m *tuiModel) submitEdit() {
 	m.notify("✓ Updated " + newLabel)
 }
 
-func (m *tuiModel) applyInMemoryEdit(oldLabel string, updated *vault.Item) error {
+func (m *tuiModel) applyInMemoryEdit(oldLabel string, updated *account.Entry) error {
 	newLabel := updated.Label()
 
 	for i := range m.accounts {

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
 )
@@ -36,8 +38,7 @@ func TestParseOTPUri(t *testing.T) {
 			t.Errorf("unexpected secret: %q", opts.Secret)
 		}
 
-		if opts.Algorithm != AlgoSHA256 || opts.Digits != 8 || opts.Period != 60 ||
-			opts.Type != TypeTOTP {
+		if opts.Algorithm != account.AlgoSHA256 || opts.Digits != 8 || opts.Period != 60 {
 			t.Errorf("unexpected params: %+v", opts)
 		}
 	})
@@ -113,20 +114,12 @@ func TestDecodeQRImage(t *testing.T) {
 func TestParseAlgorithmAndType(t *testing.T) {
 	t.Parallel()
 
-	if a, err := parseAlgorithm("sha-256"); err != nil || a != AlgoSHA256 {
+	if a, err := account.ParseAlgorithm("sha-256"); err != nil || a != account.AlgoSHA256 {
 		t.Errorf("got (%q, %v), want SHA256", a, err)
 	}
 
-	if _, err := parseAlgorithm("MD5"); err == nil {
+	if _, err := account.ParseAlgorithm("MD5"); err == nil {
 		t.Error("expected error for MD5")
-	}
-
-	if typ, err := ParseType("TOTP"); err != nil || typ != TypeTOTP {
-		t.Errorf("got (%q, %v), want totp", typ, err)
-	}
-
-	if _, err := ParseType("steam"); err == nil {
-		t.Error("expected error for steam")
 	}
 }
 
@@ -141,7 +134,7 @@ func TestViperConfig(t *testing.T) {
 			Vault:  filepath.Join(dir, "vault.enc"),
 			Config: cfgPath,
 		},
-		New: &NewOpts{},
+		New: &account.Entry{},
 	}
 
 	if err := WithViperConfig()(c); err != nil {
@@ -166,8 +159,7 @@ func TestViperConfig(t *testing.T) {
 		t.Fatalf("EnsureConfigFile second call should be a no-op: created=%v err=%v", created, err)
 	}
 
-	if c.New.Digits != 6 || c.New.Period != 30 || c.New.Algorithm != AlgoSHA1 ||
-		c.New.Type != TypeTOTP {
+	if c.New.Digits != 6 || c.New.Period != 30 || c.New.Algorithm != account.AlgoSHA1 {
 		t.Fatalf("unexpected defaults: %+v", c.New)
 	}
 
@@ -360,7 +352,8 @@ func TestStratumBackup(t *testing.T) {
 	}
 
 	o := entries[0]
-	if o.Label() != "Acme:home" || o.Algorithm != AlgoSHA512 || o.Digits != 8 || o.Period != 60 {
+	if o.Label() != "Acme:home" || o.Algorithm != account.AlgoSHA512 || o.Digits != 8 ||
+		o.Period != 60 {
 		t.Fatal("incorrect Stratum field mapping")
 	}
 }

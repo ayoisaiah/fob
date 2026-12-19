@@ -9,9 +9,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 
+	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
-	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 type MatchOutput struct {
@@ -53,14 +53,14 @@ func reportWriter(w io.Writer) *colorprofile.Writer {
 }
 
 // PrintSuccess displays the confirmation and the immediate TOTP code.
-func PrintSuccess(w io.Writer, item *vault.Item, code string) {
+func PrintSuccess(w io.Writer, item *account.Entry, code string) {
 	w = reportWriter(w)
 	check := styleSuccess.Render("✓ Added")
 	name := styleSuccess.Render(item.Issuer)
 
 	if item.Account != "" {
-		account := styleSubtle.Render(fmt.Sprintf("(%s)", item.Account))
-		fmt.Fprintf(w, "%s %s %s\n", check, name, account)
+		acct := styleSubtle.Render(fmt.Sprintf("(%s)", item.Account))
+		fmt.Fprintf(w, "%s %s %s\n", check, name, acct)
 	} else {
 		fmt.Fprintf(w, "%s %s\n", check, name)
 	}
@@ -122,7 +122,7 @@ func PrintMatches(w io.Writer, matches []MatchOutput) {
 }
 
 // PrintList writes each stored account label on its own line.
-func PrintList(w io.Writer, items []vault.Item) {
+func PrintList(w io.Writer, items []account.Entry) {
 	for i := range items {
 		fmt.Fprintln(w, items[i].Label())
 	}

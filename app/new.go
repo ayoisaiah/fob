@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 	"golang.org/x/term"
@@ -82,7 +84,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return validateErr
 	}
 
-	if cfg.New.ImportedFromClipboard && isTerminal(os.Stdin) {
+	if cfg.ImportedFromClipboard && isTerminal(os.Stdin) {
 		ok, confirmErr := confirmImportedAccount(cfg.New)
 		if confirmErr != nil {
 			return confirmErr
@@ -98,7 +100,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if addErr := v.Add(cfg.New); addErr != nil {
+	if addErr := v.Add(*cfg.New, cfg.Force); addErr != nil {
 		return addErr
 	}
 
@@ -129,7 +131,7 @@ func isTerminal(f *os.File) bool {
 	return term.IsTerminal(int(f.Fd()))
 }
 
-func confirmImportedAccount(o *config.NewOpts) (bool, error) {
+func confirmImportedAccount(o *account.Entry) (bool, error) {
 	confirmed := true
 
 	summary := fmt.Sprintf(

@@ -8,7 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
+
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 const stratumTOTP = 2
@@ -26,7 +27,7 @@ func ParseBackup(
 	data []byte,
 	format BackupFormat,
 	opts BackupParseOpts,
-) ([]NewOpts, int, error) {
+) ([]account.Entry, int, error) {
 	data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
 	if len(data) == 0 {
 		return nil, 0, errors.New("no TOTP accounts found in plaintext backup")
@@ -42,7 +43,7 @@ func ParseBackup(
 	}
 
 	var (
-		entries []NewOpts
+		entries []account.Entry
 		skipped int
 		err     error
 	)
@@ -73,34 +74,27 @@ func ParseBackup(
 	return validateBackupEntries(entries, skipped)
 }
 
-func validateBackupEntries(entries []NewOpts, skipped int) ([]NewOpts, int, error) {
+func validateBackupEntries(entries []account.Entry, skipped int) ([]account.Entry, int, error) {
 	if len(entries) == 0 {
 		return nil, skipped, errors.New("no TOTP accounts found in backup")
 	}
 
 	for i := range entries {
-		normalizeImportedEntry(&entries[i])
-
-		if err := ValidateLabelLength(entries[i].Issuer, entries[i].Account); err != nil {
-			return nil, 0, fmt.Errorf("TOTP entry %d: %w", i+1, err)
+		if entries[i].Issuer == "" {
+			entries[i].Issuer, entries[i].Account = entries[i].Account, ""
 		}
 
-		if entries[i].Issuer == "" ||
-			strings.IndexFunc(entries[i].Label(), unicode.IsControl) >= 0 {
-			return nil, 0, fmt.Errorf("TOTP entry %d: invalid label", i+1)
+		// Explicit 0 in a backup file must be rejected rather than defaulted.
+		if entries[i].Digits == 0 || entries[i].Period == 0 {
+			return nil, 0, fmt.Errorf("TOTP entry %d: invalid digits or period", i+1)
+		}
+
+		if err := entries[i].Normalize(); err != nil {
+			return nil, 0, fmt.Errorf("TOTP entry %d: %w", i+1, err)
 		}
 	}
 
 	return entries, skipped, nil
-}
-
-func normalizeImportedEntry(e *NewOpts) {
-	if e.Issuer == "" {
-		e.Issuer, e.Account = e.Account, ""
-	}
-
-	e.Type = TypeTOTP
-	e.Algorithm = cmp.Or(e.Algorithm, AlgoSHA1)
 }
 
 func detectBackupFormat(data []byte) (BackupFormat, error) {
@@ -141,8 +135,8 @@ func detectBackupFormat(data []byte) (BackupFormat, error) {
 	}
 }
 
-func parseLineBackup(data []byte, format BackupFormat) ([]NewOpts, int, error) {
-	var entries []NewOpts
+func parseLineBackup(data []byte, format BackupFormat) ([]account.Entry, int, error) {
+	var entries []account.Entry
 
 	batches := make(map[uint64]migrationBatch)
 	skipped := 0
@@ -202,7 +196,7 @@ func parseLineBackup(data []byte, format BackupFormat) ([]NewOpts, int, error) {
 	return entries, skipped, nil
 }
 
-func parseStratumBackup(data []byte) ([]NewOpts, int, error) {
+func parseStratumBackup(data []byte) ([]account.Entry, int, error) {
 	var backup struct {
 		Authenticators []struct {
 			Issuer    string
@@ -218,9 +212,9 @@ func parseStratumBackup(data []byte) ([]NewOpts, int, error) {
 		return nil, 0, errors.New("invalid Authenticator Pro JSON backup")
 	}
 
-	algorithms := [...]Algorithm{AlgoSHA1, AlgoSHA256, AlgoSHA512}
+	algorithms := [...]account.Algorithm{account.AlgoSHA1, account.AlgoSHA256, account.AlgoSHA512}
 
-	var entries []NewOpts
+	var entries []account.Entry
 
 	skipped := 0
 
@@ -234,11 +228,10 @@ func parseStratumBackup(data []byte) ([]NewOpts, int, error) {
 			return nil, 0, fmt.Errorf("entry %d: unsupported algorithm", i+1)
 		}
 
-		entries = append(entries, NewOpts{
+		entries = append(entries, account.Entry{
 			Issuer:    strings.TrimSpace(a.Issuer),
 			Account:   strings.TrimSpace(a.Username),
 			Secret:    a.Secret,
-			Type:      TypeTOTP,
 			Algorithm: algorithms[a.Algorithm],
 			Digits:    a.Digits,
 			Period:    a.Period,
@@ -248,7 +241,10 @@ func parseStratumBackup(data []byte) ([]NewOpts, int, error) {
 	return entries, skipped, nil
 }
 
-func parseAegisBackup(data []byte, passwordFn func() (string, error)) ([]NewOpts, int, error) {
+func parseAegisBackup(
+	data []byte,
+	passwordFn func() (string, error),
+) ([]account.Entry, int, error) {
 	type aegisDB struct {
 		Version int `json:"version"`
 		Entries []struct {
@@ -316,7 +312,7 @@ func parseAegisBackup(data []byte, passwordFn func() (string, error)) ([]NewOpts
 		return nil, 0, errors.New("invalid Aegis JSON backup")
 	}
 
-	var entries []NewOpts
+	var entries []account.Entry
 
 	skipped := 0
 
@@ -326,33 +322,32 @@ func parseAegisBackup(data []byte, passwordFn func() (string, error)) ([]NewOpts
 			continue
 		}
 
-		var algo Algorithm
+		var algo account.Algorithm
 
 		if e.Info.Algo != "" {
 			var err error
 
-			algo, err = parseAlgorithm(e.Info.Algo)
+			algo, err = account.ParseAlgorithm(e.Info.Algo)
 			if err != nil {
 				return nil, 0, fmt.Errorf("entry %d: %w", i+1, err)
 			}
 		}
 
-		entries = append(entries, NewOpts{
+		entries = append(entries, account.Entry{
 			Issuer:    strings.TrimSpace(e.Issuer),
 			Account:   strings.TrimSpace(e.Name),
 			Secret:    e.Info.Secret,
-			Type:      TypeTOTP,
 			Algorithm: algo,
 			Digits:    optionalParam(e.Info.Digits, defaultDigits),
 			Period:    optionalParam(e.Info.Period, defaultPeriod),
-			Pinned:    e.Favorite,
+			PinOrder:  boolToPinOrder(e.Favorite),
 		})
 	}
 
 	return entries, skipped, nil
 }
 
-func parse2FASBackup(data []byte) ([]NewOpts, int, error) {
+func parse2FASBackup(data []byte) ([]account.Entry, int, error) {
 	//nolint:tagliatelle // 2FAS uses camelCase keys.
 	var backup struct {
 		ServicesEncrypted string `json:"servicesEncrypted"`
@@ -381,7 +376,7 @@ func parse2FASBackup(data []byte) ([]NewOpts, int, error) {
 		return nil, 0, errors.New("invalid 2FAS JSON backup")
 	}
 
-	var entries []NewOpts
+	var entries []account.Entry
 
 	skipped := 0
 
@@ -391,22 +386,21 @@ func parse2FASBackup(data []byte) ([]NewOpts, int, error) {
 			continue
 		}
 
-		var algo Algorithm
+		var algo account.Algorithm
 
 		if s.OTP.Algorithm != "" {
 			var err error
 
-			algo, err = parseAlgorithm(s.OTP.Algorithm)
+			algo, err = account.ParseAlgorithm(s.OTP.Algorithm)
 			if err != nil {
 				return nil, 0, fmt.Errorf("entry %d: %w", i+1, err)
 			}
 		}
 
-		entries = append(entries, NewOpts{
+		entries = append(entries, account.Entry{
 			Issuer:    cmp.Or(strings.TrimSpace(s.OTP.Issuer), strings.TrimSpace(s.Name)),
 			Account:   strings.TrimSpace(s.OTP.Account),
 			Secret:    s.Secret,
-			Type:      TypeTOTP,
 			Algorithm: algo,
 			Digits:    optionalParam(s.OTP.Digits, defaultDigits),
 			Period:    optionalParam(s.OTP.Period, defaultPeriod),
@@ -416,7 +410,7 @@ func parse2FASBackup(data []byte) ([]NewOpts, int, error) {
 	return entries, skipped, nil
 }
 
-func parseBitwardenBackup(data []byte) ([]NewOpts, int, error) {
+func parseBitwardenBackup(data []byte) ([]account.Entry, int, error) {
 	var backup struct {
 		Encrypted bool `json:"encrypted"`
 		Items     []struct {
@@ -442,7 +436,7 @@ func parseBitwardenBackup(data []byte) ([]NewOpts, int, error) {
 
 	const bitwardenLoginType = 1
 
-	var entries []NewOpts
+	var entries []account.Entry
 
 	skipped := 0
 
@@ -480,21 +474,20 @@ func parseBitwardenBackup(data []byte) ([]NewOpts, int, error) {
 			continue
 		}
 
-		entries = append(entries, NewOpts{
+		entries = append(entries, account.Entry{
 			Issuer:    strings.TrimSpace(item.Name),
 			Account:   strings.TrimSpace(item.Login.Username),
 			Secret:    totp,
-			Type:      TypeTOTP,
 			Digits:    defaultDigits,
 			Period:    defaultPeriod,
-			Algorithm: AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 		})
 	}
 
 	return entries, skipped, nil
 }
 
-func parseFobBackup(data []byte) ([]NewOpts, int, error) {
+func parseFobBackup(data []byte) ([]account.Entry, int, error) {
 	var envelope struct {
 		Encrypted bool `json:"encrypted"`
 	}
@@ -516,6 +509,7 @@ func parseFobBackup(data []byte) ([]NewOpts, int, error) {
 			Type      string    `json:"type"`
 			Digits    *int      `json:"digits"`
 			Period    *int      `json:"period"`
+			PinOrder  int       `json:"pin_order"`
 			Pinned    bool      `json:"pinned"`
 			CreatedAt time.Time `json:"created_at"`
 		} `json:"items"`
@@ -524,49 +518,38 @@ func parseFobBackup(data []byte) ([]NewOpts, int, error) {
 		return nil, 0, errors.New("invalid fob JSON backup")
 	}
 
-	entries := make([]NewOpts, len(backup.Items))
+	var filtered []account.Entry
+
+	skipped := 0
+
 	for i := range backup.Items {
 		item := &backup.Items[i]
-		entries[i] = NewOpts{
-			Issuer:    item.Issuer,
-			Account:   item.Account,
-			Secret:    item.Secret,
-			Type:      OTPType(item.Type),
-			Algorithm: Algorithm(item.Algorithm),
-			Digits:    optionalParam(item.Digits, defaultDigits),
-			Period:    optionalParam(item.Period, defaultPeriod),
-			Pinned:    item.Pinned,
-			CreatedAt: item.CreatedAt,
-		}
-	}
-
-	return ParseFobEntries(entries)
-}
-
-// ParseFobEntries filters and normalizes decoded JSON or binary fob entries in place.
-func ParseFobEntries(items []NewOpts) ([]NewOpts, int, error) {
-	entries := items[:0]
-	for i := range items {
-		item := &items[i]
-		if item.Type != "" && !strings.EqualFold(string(item.Type), string(TypeTOTP)) {
+		if item.Type != "" && !strings.EqualFold(item.Type, "totp") {
+			skipped++
 			continue
 		}
 
-		algo, err := parseAlgorithm(string(item.Algorithm))
-		if err != nil {
-			return nil, 0, fmt.Errorf("entry %d: %w", i+1, err)
+		pinOrder := item.PinOrder
+		if pinOrder == 0 && item.Pinned {
+			pinOrder = 1
 		}
 
-		item.Algorithm = algo
-		item.Issuer = strings.TrimSpace(item.Issuer)
-		item.Account = strings.TrimSpace(item.Account)
-		entries = append(entries, *item)
+		filtered = append(filtered, account.Entry{
+			Issuer:    item.Issuer,
+			Account:   item.Account,
+			Secret:    item.Secret,
+			Algorithm: account.Algorithm(item.Algorithm),
+			Digits:    optionalParam(item.Digits, defaultDigits),
+			Period:    optionalParam(item.Period, defaultPeriod),
+			PinOrder:  pinOrder,
+			CreatedAt: item.CreatedAt,
+		})
 	}
 
-	return validateBackupEntries(entries, len(items)-len(entries))
+	return validateBackupEntries(filtered, skipped)
 }
 
-func parseBackupURI(uri string) (*NewOpts, error) {
+func parseBackupURI(uri string) (*account.Entry, error) {
 	entry, err := parseOTPUri(uri)
 	if err != nil {
 		return nil, err
@@ -584,4 +567,12 @@ func optionalParam(value *int, fallback int) int {
 	}
 
 	return *value
+}
+
+func boolToPinOrder(pinned bool) int {
+	if pinned {
+		return 1
+	}
+
+	return 0
 }

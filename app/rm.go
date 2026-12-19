@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
@@ -94,7 +96,7 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-func ambiguousMatchError(query string, matches []vault.Item) error {
+func ambiguousMatchError(query string, matches []account.Entry) error {
 	labels := make([]string, len(matches))
 	for i := range matches {
 		labels[i] = matches[i].Label()
@@ -103,14 +105,14 @@ func ambiguousMatchError(query string, matches []vault.Item) error {
 	return errAmbiguousMatch(query, strings.Join(labels, ", "))
 }
 
-func resolveTargetItem(v *vault.Vault, query string) (vault.Item, error) {
+func resolveTargetItem(v *vault.Vault, query string) (account.Entry, error) {
 	matches := v.Find(query)
 	if len(matches) == 0 {
-		return vault.Item{}, errServiceNotFound(query)
+		return account.Entry{}, errServiceNotFound(query)
 	}
 
 	if len(matches) > 1 {
-		return vault.Item{}, ambiguousMatchError(query, matches)
+		return account.Entry{}, ambiguousMatchError(query, matches)
 	}
 
 	return matches[0], nil

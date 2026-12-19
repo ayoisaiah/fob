@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ayoisaiah/fob/pkg/config"
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 const (
@@ -34,14 +34,14 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 		t.Fatalf("Load new vault failed: %v", err)
 	}
 
-	err = v.Add(&config.NewOpts{
+	err = v.Add(account.Entry{
 		Issuer:    testIssuer,
 		Account:   testAccount,
 		Secret:    "jbsw y3dp ehp k3px p===",
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA256,
-	})
+		Algorithm: account.AlgoSHA256,
+	}, false)
 	if err != nil {
 		t.Fatalf("Add failed: %v", err)
 	}
@@ -75,11 +75,11 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 		t.Errorf("expected normalized secret, got %q", item.Secret)
 	}
 
-	if item.Algorithm != config.AlgoSHA256 {
+	if item.Algorithm != account.AlgoSHA256 {
 		t.Errorf("expected SHA256, got %q", item.Algorithm)
 	}
 
-	if item.Pinned {
+	if item.IsPinned() {
 		t.Fatal("missing pin should default to false")
 	}
 
@@ -93,8 +93,6 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 	}
 
 	saved, ok := reopened.Get(item.Label())
-
-	item.Pinned = true
 
 	item.PinOrder = 1
 	if !ok || saved != item {
@@ -188,12 +186,12 @@ func TestVault_Operations(t *testing.T) {
 	// Invalid secret rejected and not leaked
 	secretBad := "!!!!!BADSECRET"
 
-	err = v.Add(&config.NewOpts{
+	err = v.Add(account.Entry{
 		Issuer: "test",
 		Secret: secretBad,
 		Digits: 6,
 		Period: 30,
-	})
+	}, false)
 	if err == nil {
 		t.Fatal("expected error for invalid secret")
 	}
@@ -203,59 +201,58 @@ func TestVault_Operations(t *testing.T) {
 	}
 
 	// Add two accounts under github
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:  testIssuer,
 		Account: testAccount,
 		Secret:  testSecret,
 		Digits:  6,
 		Period:  30,
-	}); err != nil {
+	}, false); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:  testIssuer,
 		Account: "personal",
 		Secret:  testSecret2,
 		Digits:  6,
 		Period:  30,
-	}); err != nil {
+	}, false); err != nil {
 		t.Fatal(err)
 	}
 
 	// Duplicate label without --force
-	err = v.Add(&config.NewOpts{
+	err = v.Add(account.Entry{
 		Issuer:  testIssuer,
 		Account: testAccount,
 		Secret:  "MFRGGZDFMZTWQ2LK",
 		Digits:  6,
 		Period:  30,
-	})
+	}, false)
 	if err == nil {
 		t.Fatal("expected duplicate auth error")
 	}
 
 	// Duplicate secret under different label
-	err = v.Add(&config.NewOpts{
+	err = v.Add(account.Entry{
 		Issuer:  testGitLab,
 		Account: testAccount,
 		Secret:  "jbswy3dpehpk3pxp",
 		Digits:  6,
 		Period:  30,
-	})
+	}, false)
 	if err == nil {
 		t.Fatal("expected duplicate secret error")
 	}
 
 	// Overwrite with --force
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:  testIssuer,
 		Account: testAccount,
 		Secret:  "MFRGGZDFMZTWQ2LK",
 		Digits:  6,
 		Period:  30,
-		Force:   true,
-	}); err != nil {
+	}, true); err != nil {
 		t.Fatalf("force overwrite failed: %v", err)
 	}
 
@@ -289,7 +286,7 @@ func TestFindTieredExact(t *testing.T) {
 	)
 
 	v := &Vault{
-		Items: map[string]Item{
+		Items: map[string]account.Entry{
 			ghMixed:       {Issuer: ghMixed},
 			ghPersonalLow: {Issuer: testIssuer, Account: "personal"},
 			ghWorkMixed:   {Issuer: ghMixed, Account: testAccount},
@@ -357,7 +354,7 @@ func TestStaleVault(t *testing.T) {
 	}
 	first, second := load(), load()
 
-	first.Items["one"] = Item{Issuer: "one"}
+	first.Items["one"] = account.Entry{Issuer: "one"}
 	if err := first.save(first.Items, first.slots); err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +365,7 @@ func TestStaleVault(t *testing.T) {
 
 	stale := load()
 
-	first.Items["two"] = Item{Issuer: "two"}
+	first.Items["two"] = account.Entry{Issuer: "two"}
 	if err := first.save(first.Items, first.slots); err != nil {
 		t.Fatal(err)
 	}
@@ -450,33 +447,32 @@ func TestRejectUnsupportedKDF(t *testing.T) {
 func TestLabelLimits(t *testing.T) {
 	t.Parallel()
 
-	issuer, account := strings.Repeat("界", 32), strings.Repeat("é", 64)
-	entry := config.NewOpts{
+	issuer, acct := strings.Repeat("界", 32), strings.Repeat("é", 64)
+	entry := account.Entry{
 		Issuer:  issuer,
-		Account: account,
+		Account: acct,
 		Secret:  testSecret,
 		Period:  30,
 		Digits:  6,
 	}
 
-	v := Vault{Items: make(map[string]Item)}
-	if _, err := stageImport(v.Items, []config.NewOpts{entry}, false); err != nil {
+	v := Vault{Items: make(map[string]account.Entry)}
+	if _, err := stageImport(v.Items, []account.Entry{entry}, false); err != nil {
 		t.Fatalf("at limits: %v", err)
 	}
 
 	for _, tc := range []struct{ field, issuer, account string }{
-		{"issuer", issuer + "x", account},
-		{"account", issuer, account + "x"},
+		{"issuer", issuer + "x", acct},
+		{"account", issuer, acct + "x"},
 	} {
 		invalid := entry
 		invalid.Issuer, invalid.Account = tc.issuer, tc.account
 
-		invalid.Force = true
-		if err := v.Add(&invalid); err == nil || !strings.Contains(err.Error(), tc.field) {
+		if err := v.Add(invalid, true); err == nil || !strings.Contains(err.Error(), tc.field) {
 			t.Fatalf("add with long %s: %v", tc.field, err)
 		}
 
-		if _, err := PreviewImport([]config.NewOpts{invalid}, false); err == nil ||
+		if _, err := PreviewImport([]account.Entry{invalid}, false); err == nil ||
 			!strings.Contains(err.Error(), tc.field) {
 			t.Fatalf("import with long %s: %v", tc.field, err)
 		}
@@ -484,7 +480,7 @@ func TestLabelLimits(t *testing.T) {
 		renamed := v.Items[entry.Label()]
 		renamed.Issuer, renamed.Account = tc.issuer, tc.account
 
-		if _, err := v.Update(entry.Label(), &renamed); err == nil ||
+		if _, err := v.Update(entry.Label(), renamed); err == nil ||
 			!strings.Contains(err.Error(), tc.field) {
 			t.Fatalf("rename with long %s: %v", tc.field, err)
 		}
@@ -494,18 +490,18 @@ func TestLabelLimits(t *testing.T) {
 func TestStageImportAtomic(t *testing.T) {
 	t.Parallel()
 
-	v := Vault{Items: map[string]Item{oldIssuer: {Issuer: oldIssuer, Secret: testSecret3}}}
+	v := Vault{Items: map[string]account.Entry{oldIssuer: {Issuer: oldIssuer, Secret: testSecret3}}}
 
-	entries := []config.NewOpts{
+	entries := []account.Entry{
 		{Issuer: "new", Secret: testSecret, Period: 30, Digits: 6},
-		{Issuer: oldIssuer, Secret: testSecret2, Period: 30, Digits: 6, Force: true},
+		{Issuer: oldIssuer, Secret: testSecret2, Period: 30, Digits: 6},
 	}
 	if _, err := v.Import(entries, false); err == nil || len(v.Items) != 1 ||
 		v.Items[oldIssuer].Secret != testSecret3 {
 		t.Fatal("conflicting import changed vault")
 	}
 
-	v2 := map[string]Item{oldIssuer: {Issuer: oldIssuer, Secret: testSecret3}}
+	v2 := map[string]account.Entry{oldIssuer: {Issuer: oldIssuer, Secret: testSecret3}}
 	if _, err := stageImport(v2, entries[:1], false); err != nil || len(v2) != 2 {
 		t.Fatalf("stage: %v", err)
 	}
@@ -514,12 +510,12 @@ func TestStageImportAtomic(t *testing.T) {
 func TestStageImportSkipDuplicates(t *testing.T) {
 	t.Parallel()
 
-	v := Vault{Items: map[string]Item{
+	v := Vault{Items: map[string]account.Entry{
 		oldIssuer: {Issuer: oldIssuer, Secret: testSecret3},
 	}}
 
 	created := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
-	entries := []config.NewOpts{
+	entries := []account.Entry{
 		{
 			Issuer: oldIssuer,
 			Secret: testSecret2,
@@ -537,7 +533,7 @@ func TestStageImportSkipDuplicates(t *testing.T) {
 			Secret:    testSecret,
 			Period:    30,
 			Digits:    6,
-			Pinned:    true,
+			PinOrder:  1,
 			CreatedAt: created,
 		}, // new
 	}
@@ -552,7 +548,7 @@ func TestStageImportSkipDuplicates(t *testing.T) {
 	}
 
 	item, ok := v.Items["fresh"]
-	if !ok || !item.Pinned || !item.CreatedAt.Equal(created) {
+	if !ok || !item.IsPinned() || !item.CreatedAt.Equal(created) {
 		t.Fatalf("expected pinned and createdAt preserved, got %+v", item)
 	}
 }
@@ -568,40 +564,40 @@ func TestVault_Rename(t *testing.T) {
 	}
 
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:    testIssuer,
 		Account:   testAccount,
 		Secret:    testSecret,
 		Digits:    8,
 		Period:    60,
-		Algorithm: config.AlgoSHA256,
-		Pinned:    true,
+		Algorithm: account.AlgoSHA256,
+		PinOrder:  1,
 		CreatedAt: created,
-	}); err != nil {
+	}, false); err != nil {
 		t.Fatalf("Add primary: %v", err)
 	}
 
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:    "other",
 		Account:   "user",
 		Secret:    testSecret2,
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
-	}); err != nil {
+		Algorithm: account.AlgoSHA1,
+	}, false); err != nil {
 		t.Fatalf("Add secondary: %v", err)
 	}
 
-	rename := func(oldKey, issuer, account string) (Item, error) {
+	rename := func(oldKey, issuer, acct string) (account.Entry, error) {
 		it, ok := v.Get(oldKey)
 		if !ok {
-			return Item{}, ErrItemNotFound
+			return account.Entry{}, ErrItemNotFound
 		}
 
 		it.Issuer = issuer
-		it.Account = account
+		it.Account = acct
 
-		return v.Update(oldKey, &it)
+		return v.Update(oldKey, it)
 	}
 
 	// Rename issuer and account
@@ -612,7 +608,7 @@ func TestVault_Rename(t *testing.T) {
 
 	if renamed.Label() != "gitlab:personal" || renamed.Secret != testSecret ||
 		renamed.Digits != 8 || renamed.Period != 60 ||
-		renamed.Algorithm != config.AlgoSHA256 || !renamed.Pinned ||
+		renamed.Algorithm != account.AlgoSHA256 || !renamed.IsPinned() ||
 		!renamed.CreatedAt.Equal(created) {
 		t.Fatalf("renamed item did not preserve fields: %+v", renamed)
 	}
@@ -674,38 +670,38 @@ func TestVault_UpdateItem(t *testing.T) {
 	}
 
 	created := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:    testIssuer,
 		Account:   testAccount,
 		Secret:    testSecret,
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
-		Pinned:    true,
+		Algorithm: account.AlgoSHA1,
+		PinOrder:  1,
 		CreatedAt: created,
-	}); err != nil {
+	}, false); err != nil {
 		t.Fatalf("Add primary: %v", err)
 	}
 
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:    "other",
 		Account:   "user",
 		Secret:    testSecret2,
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
-	}); err != nil {
+		Algorithm: account.AlgoSHA1,
+	}, false); err != nil {
 		t.Fatalf("Add secondary: %v", err)
 	}
 
-	updated, err := v.Update("github:work", &Item{
+	updated, err := v.Update("github:work", account.Entry{
 		Issuer:    testGitLab,
 		Account:   testAccount,
 		Secret:    "mzxw 6ytb",
 		Digits:    8,
 		Period:    60,
-		Algorithm: config.AlgoSHA512,
-		Pinned:    true,
+		Algorithm: account.AlgoSHA512,
+		PinOrder:  1,
 	})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
@@ -713,30 +709,30 @@ func TestVault_UpdateItem(t *testing.T) {
 
 	if updated.Label() != "gitlab:work" || updated.Secret != testSecret3 ||
 		updated.Digits != 8 || updated.Period != 60 ||
-		updated.Algorithm != config.AlgoSHA512 || !updated.CreatedAt.Equal(created) {
+		updated.Algorithm != account.AlgoSHA512 || !updated.CreatedAt.Equal(created) {
 		t.Fatalf("unexpected updated item: %+v", updated)
 	}
 
 	// Duplicate secret from another item must be rejected.
-	if _, err := v.Update("gitlab:work", &Item{
+	if _, err := v.Update("gitlab:work", account.Entry{
 		Issuer:    testGitLab,
 		Account:   testAccount,
 		Secret:    testSecret2,
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
+		Algorithm: account.AlgoSHA1,
 	}); err == nil {
 		t.Fatal("expected error when updating secret to match another account")
 	}
 
 	// Invalid digits must be rejected.
-	if _, err := v.Update("gitlab:work", &Item{
+	if _, err := v.Update("gitlab:work", account.Entry{
 		Issuer:    testGitLab,
 		Account:   testAccount,
 		Secret:    testSecret3,
 		Digits:    9,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
+		Algorithm: account.AlgoSHA1,
 	}); err == nil {
 		t.Fatal("expected error for invalid digits")
 	}
@@ -752,15 +748,15 @@ func TestVault_ChangePassword(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:    testIssuer,
 		Account:   testAccount,
 		Secret:    testSecret,
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
-		Pinned:    true,
-	}); err != nil {
+		Algorithm: account.AlgoSHA1,
+		PinOrder:  1,
+	}, false); err != nil {
 		t.Fatalf("Add: %v", err)
 	}
 
@@ -808,7 +804,7 @@ func TestVault_ChangePassword(t *testing.T) {
 	}
 
 	item, ok := reopened.Get("github:work")
-	if !ok || item.Secret != testSecret || !item.Pinned {
+	if !ok || item.Secret != testSecret || !item.IsPinned() {
 		t.Fatalf("account data lost after password change: ok=%v item=%+v", ok, item)
 	}
 
@@ -832,14 +828,14 @@ func TestVault_ChangePassword(t *testing.T) {
 		t.Fatalf("OpenExisting for lock test: %v", err)
 	}
 
-	if err := locked.Add(&config.NewOpts{
+	if err := locked.Add(account.Entry{
 		Issuer:    testIssuer,
 		Account:   testAccount,
 		Secret:    testSecret,
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
-	}); err != nil {
+		Algorithm: account.AlgoSHA1,
+	}, false); err != nil {
 		t.Fatalf("Add before Lock: %v", err)
 	}
 
@@ -869,15 +865,15 @@ func TestPinOrderPersistence(t *testing.T) {
 		t.Fatalf("NewVault: %v", err)
 	}
 
-	items := []config.NewOpts{
+	items := []account.Entry{
 		{
 			Issuer:    "Alpha",
 			Account:   "one",
 			Secret:    testSecret,
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
-			Pinned:    true,
+			Algorithm: account.AlgoSHA1,
+			PinOrder:  1,
 		},
 		{
 			Issuer:    "Beta",
@@ -885,8 +881,8 @@ func TestPinOrderPersistence(t *testing.T) {
 			Secret:    "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U",
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
-			Pinned:    true,
+			Algorithm: account.AlgoSHA1,
+			PinOrder:  1,
 		},
 		{
 			Issuer:    "Gamma",
@@ -894,12 +890,12 @@ func TestPinOrderPersistence(t *testing.T) {
 			Secret:    "KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ",
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 		},
 	}
 
 	for i := range items {
-		if err := v.Add(&items[i]); err != nil {
+		if err := v.Add(items[i], false); err != nil {
 			t.Fatalf("Add(%s): %v", items[i].Label(), err)
 		}
 	}
@@ -945,9 +941,9 @@ func TestPinOrderPersistence(t *testing.T) {
 			t.Fatalf("missing item %q", tc.label)
 		}
 
-		if it.Pinned != tc.wantPin || it.PinOrder != tc.wantOrder {
+		if it.IsPinned() != tc.wantPin || it.PinOrder != tc.wantOrder {
 			t.Fatalf("%s: got pinned=%v order=%d, want pinned=%v order=%d",
-				tc.label, it.Pinned, it.PinOrder, tc.wantPin, tc.wantOrder)
+				tc.label, it.IsPinned(), it.PinOrder, tc.wantPin, tc.wantOrder)
 		}
 	}
 }
@@ -973,15 +969,15 @@ func TestUpdateLeavesMemoryUnchangedOnSaveFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	initial := &config.NewOpts{
+	initial := &account.Entry{
 		Issuer:    "GitHub",
 		Account:   "work",
 		Secret:    testSecret,
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
+		Algorithm: account.AlgoSHA1,
 	}
-	if err := v.Add(initial); err != nil {
+	if err := v.Add(*initial, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -991,23 +987,23 @@ func TestUpdateLeavesMemoryUnchangedOnSaveFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := other.Add(&config.NewOpts{
+	if err := other.Add(account.Entry{
 		Issuer:    "External",
 		Secret:    testSecret2,
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
-	}); err != nil {
+		Algorithm: account.AlgoSHA1,
+	}, false); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:    "New",
 		Secret:    testSecret3,
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
-	}); !errors.Is(err, ErrVaultChanged) {
+		Algorithm: account.AlgoSHA1,
+	}, false); !errors.Is(err, ErrVaultChanged) {
 		t.Fatalf("Add: got %v, want ErrVaultChanged", err)
 	}
 
@@ -1018,7 +1014,7 @@ func TestUpdateLeavesMemoryUnchangedOnSaveFailure(t *testing.T) {
 	renamed := v.Items["GitHub:work"]
 	renamed.Issuer = "Renamed"
 
-	if _, err := v.Update("GitHub:work", &renamed); !errors.Is(err, ErrVaultChanged) {
+	if _, err := v.Update("GitHub:work", renamed); !errors.Is(err, ErrVaultChanged) {
 		t.Fatalf("Update: got %v, want ErrVaultChanged", err)
 	}
 
@@ -1031,7 +1027,83 @@ func TestUpdateLeavesMemoryUnchangedOnSaveFailure(t *testing.T) {
 	}
 
 	got, ok := v.Items["GitHub:work"]
-	if !ok || got.Issuer != "GitHub" || got.Pinned || got.PinOrder != 0 {
+	if !ok || got.Issuer != "GitHub" || got.IsPinned() || got.PinOrder != 0 {
 		t.Fatalf("in-memory item was mutated after failed saves: %+v", got)
+	}
+}
+
+func TestLoadLegacyV020Vault(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "vault.enc")
+
+	v, err := NewVault(path, "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	payload := []byte(`{
+		"updated_at": "2026-01-01T00:00:00Z",
+		"slot_created": {"deadbeef": "2026-01-01T00:00:00Z"},
+		"items": {
+			"Ordered:one": {
+				"issuer": "Ordered",
+				"account": "one",
+				"secret": "` + testSecret + `",
+				"algorithm": "SHA1",
+				"type": "totp",
+				"digits": 6,
+				"period": 30,
+				"pinned": true,
+				"pin_order": 2
+			},
+			"Legacy:alpha": {
+				"issuer": "Legacy",
+				"account": "alpha",
+				"secret": "` + testSecret2 + `",
+				"algorithm": "SHA1",
+				"type": "totp",
+				"digits": 6,
+				"period": 30,
+				"pinned": true
+			},
+			"Plain:item": {
+				"issuer": "Plain",
+				"account": "item",
+				"secret": "` + testSecret3 + `",
+				"algorithm": "SHA1",
+				"type": "totp",
+				"digits": 6,
+				"period": 30
+			}
+		}
+	}`)
+
+	header := encodeHeader(v.fileID, v.slots)
+
+	ciphertext, err := encrypt(payload, v.dek, header)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(path, append(header, ciphertext...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenExisting(path, "pass")
+	if err != nil {
+		t.Fatalf("OpenExisting legacy v0.2.0 vault: %v", err)
+	}
+
+	if got := reopened.Items["Ordered:one"].PinOrder; got != 2 {
+		t.Errorf("Ordered:one PinOrder = %d, want 2", got)
+	}
+
+	if got := reopened.Items["Legacy:alpha"].PinOrder; got != 3 {
+		t.Errorf("Legacy:alpha PinOrder = %d, want 3", got)
+	}
+
+	if got := reopened.Items["Plain:item"].PinOrder; got != 0 {
+		t.Errorf("Plain:item PinOrder = %d, want 0", got)
 	}
 }

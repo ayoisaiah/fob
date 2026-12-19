@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ayoisaiah/fob/pkg/config"
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 type memKeychain struct {
@@ -23,20 +23,20 @@ func newMemKeychain() *memKeychain {
 	return &memKeychain{keys: make(map[string][]byte)}
 }
 
-func (m *memKeychain) Set(account string, key []byte) error {
+func (m *memKeychain) Set(kcAccount string, key []byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	m.keys[account] = bytes.Clone(key)
+	m.keys[kcAccount] = bytes.Clone(key)
 
 	return nil
 }
 
-func (m *memKeychain) Get(account string) ([]byte, error) {
+func (m *memKeychain) Get(kcAccount string) ([]byte, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	k, ok := m.keys[account]
+	k, ok := m.keys[kcAccount]
 	if !ok {
 		return nil, os.ErrNotExist
 	}
@@ -44,11 +44,11 @@ func (m *memKeychain) Get(account string) ([]byte, error) {
 	return bytes.Clone(k), nil
 }
 
-func (m *memKeychain) Delete(account string) error {
+func (m *memKeychain) Delete(kcAccount string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	delete(m.keys, account)
+	delete(m.keys, kcAccount)
 
 	return nil
 }
@@ -72,14 +72,14 @@ func TestVault_SlotsOpenAndRemove(t *testing.T) {
 		t.Fatalf("NewVault: %v", err)
 	}
 
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:    testIssuer,
 		Account:   testAccount,
 		Secret:    testSecret,
 		Digits:    6,
 		Period:    30,
-		Algorithm: config.AlgoSHA1,
-	}); err != nil {
+		Algorithm: account.AlgoSHA1,
+	}, false); err != nil {
 		t.Fatalf("Add: %v", err)
 	}
 
@@ -263,14 +263,14 @@ func TestVault_NoVersionFieldInJSON(t *testing.T) {
 func TestVault_EncryptedBackupRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	entries := []config.NewOpts{
+	entries := []account.Entry{
 		{
 			Issuer:    testIssuer,
 			Account:   testAccount,
 			Secret:    testSecret,
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 		},
 	}
 
@@ -461,17 +461,15 @@ func TestEncryptedBackupValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	v.Items["skip"] = Item{Type: "hotp", Algorithm: "unknown"}
-
 	for _, tc := range []struct {
 		name  string
-		item  Item
+		item  account.Entry
 		valid bool
 	}{
-		{"empty label", Item{Issuer: " "}, false},
-		{"control character", Item{Issuer: "a\nb"}, false},
-		{"algorithm", Item{Issuer: testIssuer, Algorithm: "unknown"}, false},
-		{"normalized", Item{Issuer: " " + testIssuer + " ", Algorithm: "sha-256"}, true},
+		{"empty label", account.Entry{Issuer: " "}, false},
+		{"control character", account.Entry{Issuer: "a\nb"}, false},
+		{"algorithm", account.Entry{Issuer: testIssuer, Algorithm: "unknown"}, false},
+		{"normalized", account.Entry{Issuer: " " + testIssuer + " ", Secret: "JBSWY3DPEHPK3PXP", Algorithm: "sha-256"}, true},
 	} {
 		v.Items[testIssuer] = tc.item
 
@@ -489,8 +487,8 @@ func TestEncryptedBackupValidation(t *testing.T) {
 		}
 
 		if tc.valid &&
-			(len(got) != 1 || skipped != 1 || got[0].Issuer != testIssuer || got[0].Algorithm != config.AlgoSHA256) {
-			t.Fatal("expected one normalized TOTP entry and one skipped HOTP entry")
+			(len(got) != 1 || skipped != 0 || got[0].Issuer != testIssuer || got[0].Algorithm != account.AlgoSHA256) {
+			t.Fatal("expected one normalized TOTP entry")
 		}
 	}
 }

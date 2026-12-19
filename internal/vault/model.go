@@ -2,10 +2,9 @@ package vault
 
 import (
 	"crypto/sha256"
-	"fmt"
 	"time"
 
-	"github.com/ayoisaiah/fob/pkg/config"
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 // SlotType identifies how a key slot wraps the vault data key.
@@ -30,37 +29,14 @@ type Slot struct {
 
 // Vault represents the in-memory state of the application.
 type Vault struct {
-	UpdatedAt      time.Time       `json:"updated_at"`
-	Items          map[string]Item `json:"items"`
+	UpdatedAt      time.Time                `json:"updated_at"`
+	Items          map[string]account.Entry `json:"items"`
 	passwordSlotID *[idLen]byte
 	filePath       string
 	dek            []byte
 	slots          []Slot
 	fileID         [idLen]byte
 	revision       [sha256.Size]byte
-}
-
-// Item represents a single 2FA service.
-type Item struct {
-	CreatedAt time.Time        `json:"created_at"`
-	Issuer    string           `json:"issuer"`
-	Account   string           `json:"account"`
-	Secret    string           `json:"secret"`
-	Algorithm config.Algorithm `json:"algorithm"`
-	Type      config.OTPType   `json:"type"`
-	Digits    int              `json:"digits"`
-	Period    int              `json:"period"`
-	PinOrder  int              `json:"pin_order,omitempty"`
-	Pinned    bool             `json:"pinned,omitempty"`
-}
-
-// Label returns the formatted identifier (issuer or issuer:account).
-func (i *Item) Label() string {
-	if i.Account == "" {
-		return i.Issuer
-	}
-
-	return fmt.Sprintf("%s:%s", i.Issuer, i.Account)
 }
 
 // NewVault creates a fresh, empty v3 vault with a random file ID, DEK, and password slot.
@@ -82,7 +58,7 @@ func NewVault(path, password string) (*Vault, error) {
 	}
 
 	return &Vault{
-		Items:          make(map[string]Item),
+		Items:          make(map[string]account.Entry),
 		filePath:       path,
 		fileID:         fileID,
 		dek:            dek,

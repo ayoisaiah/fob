@@ -16,19 +16,21 @@ import (
 	"github.com/urfave/cli/v3"
 	"golang.design/x/clipboard"
 
+	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/otp"
 )
 
 var (
-	errClipboardInit  = errors.New("clipboard unavailable")
-	errClipboardEmpty = errors.New("clipboard is empty or does not contain a valid QR code/URI")
-	errDecodeImage    = errors.New("failed to decode clipboard image")
-	errScanImage      = errors.New("failed to convert image for scanning")
-	errNoQRFound      = errors.New("no readable QR code found in image")
-	errInvalidURI     = errors.New("invalid URI")
-	errInvalidScheme  = errors.New("invalid scheme: must be otpauth://")
-	errMissingSecret  = errors.New("missing secret in QR code")
-	errParseInt       = errors.New("failed to parse integer parameter")
+	errClipboardInit   = errors.New("clipboard unavailable")
+	errClipboardEmpty  = errors.New("clipboard is empty or does not contain a valid QR code/URI")
+	errDecodeImage     = errors.New("failed to decode clipboard image")
+	errScanImage       = errors.New("failed to convert image for scanning")
+	errNoQRFound       = errors.New("no readable QR code found in image")
+	errInvalidURI      = errors.New("invalid URI")
+	errInvalidScheme   = errors.New("invalid scheme: must be otpauth://")
+	errMissingSecret   = errors.New("missing secret in QR code")
+	errParseInt        = errors.New("failed to parse integer parameter")
+	errUnsupportedType = errors.New("unsupported OTP type (only totp is supported)")
 )
 
 func WithClipBoardConfig(ctx context.Context, cmd *cli.Command) Option {
@@ -50,7 +52,7 @@ func WithClipBoardConfig(ctx context.Context, cmd *cli.Command) Option {
 			return nil
 		}
 
-		c.New.ImportedFromClipboard = true
+		c.ImportedFromClipboard = true
 
 		if newOpts.Issuer != "" {
 			c.New.Issuer = newOpts.Issuer
@@ -58,10 +60,6 @@ func WithClipBoardConfig(ctx context.Context, cmd *cli.Command) Option {
 
 		if newOpts.Account != "" {
 			c.New.Account = newOpts.Account
-		}
-
-		if newOpts.Type != "" {
-			c.New.Type = newOpts.Type
 		}
 
 		if newOpts.Secret != "" {
@@ -85,7 +83,7 @@ func WithClipBoardConfig(ctx context.Context, cmd *cli.Command) Option {
 }
 
 // readQR attempts to read an image or text from the clipboard and parse it.
-func readQR(ctx context.Context, initClipboard func() error) (*NewOpts, error) {
+func readQR(ctx context.Context, initClipboard func() error) (*account.Entry, error) {
 	if err := initClipboard(); err != nil {
 		return nil, errClipboardInit
 	}
@@ -120,7 +118,7 @@ func readQR(ctx context.Context, initClipboard func() error) (*NewOpts, error) {
 }
 
 // decodeQRImage decodes PNG bytes -> Image -> String.
-func decodeQRImage(data []byte) (*NewOpts, error) {
+func decodeQRImage(data []byte) (*account.Entry, error) {
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errDecodeImage, err)
@@ -143,7 +141,7 @@ func decodeQRImage(data []byte) (*NewOpts, error) {
 
 // parseOTPUri converts a standard OTP URI into our struct.
 // Format: otpauth://totp/label?parameters
-func parseOTPUri(uriString string) (*NewOpts, error) {
+func parseOTPUri(uriString string) (*account.Entry, error) {
 	u, err := url.Parse(strings.TrimSpace(uriString))
 	if err != nil {
 		return nil, errInvalidURI
@@ -172,9 +170,7 @@ func parseOTPUri(uriString string) (*NewOpts, error) {
 		return nil, errUnsupportedType
 	}
 
-	ret := &NewOpts{
-		Type: TypeTOTP,
-	}
+	ret := &account.Entry{}
 
 	// Path often comes as "/Issuer:Account" or "/Account"
 	path := strings.TrimPrefix(u.Path, "/")
@@ -196,7 +192,7 @@ func parseOTPUri(uriString string) (*NewOpts, error) {
 	}
 
 	if algo := q.Get("algorithm"); algo != "" {
-		ret.Algorithm, err = parseAlgorithm(algo)
+		ret.Algorithm, err = account.ParseAlgorithm(algo)
 		if err != nil {
 			return nil, err
 		}

@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/localize"
@@ -66,7 +68,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	password := func() (string, error) { return vault.GetBackupPassword(false) }
 
 	var (
-		entries []config.NewOpts
+		entries []account.Entry
 		skipped int
 	)
 

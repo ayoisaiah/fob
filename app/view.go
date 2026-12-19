@@ -6,13 +6,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
-	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 const (
@@ -173,7 +174,7 @@ func (m *tuiModel) header() string {
 	innerWidth := max(1, m.width-2*headerPadding)
 	counts := dim.Render(localize.Tf("tui.header.accounts", map[string]any{
 		"Total":  len(m.accounts),
-		"Pinned": len(m.pinned),
+		"Pinned": m.pinnedCount(),
 	}))
 	identity := dim.Render(
 		localize.T("tui.header.vault"),
@@ -292,7 +293,7 @@ func (m *tuiModel) searchBox() string {
 		Render(prompt + body.Background(panel).Render(strings.Repeat(" ", gap)) + count)
 }
 
-func formatted(it *vault.Item, now time.Time, next bool) string {
+func formatted(it *account.Entry, now time.Time, next bool) string {
 	code, err := generateCode(it, now, next)
 	if err != nil {
 		return "─── ───"
@@ -521,7 +522,7 @@ func (m *tuiModel) detail(height int) string {
 		metadata := strings.Join([]string{
 			field(
 				localize.T("tui.detail.type"),
-				strings.ToUpper(string(it.Type)),
+				"TOTP",
 			), field(localize.T("tui.detail.period"), fmt.Sprintf("%ds", it.Period)),
 			field(localize.T("tui.detail.digits"), it.Digits),
 			field(localize.T("tui.detail.algorithm"), it.Algorithm),

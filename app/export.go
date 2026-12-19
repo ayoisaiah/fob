@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
@@ -94,22 +96,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		return errors.New("vault contains no accounts to export")
 	}
 
-	entries := make([]config.NewOpts, len(items))
-	for i := range items {
-		entries[i] = config.NewOpts{
-			Issuer:    items[i].Issuer,
-			Account:   items[i].Account,
-			Type:      items[i].Type,
-			Secret:    items[i].Secret,
-			Algorithm: items[i].Algorithm,
-			Digits:    items[i].Digits,
-			Period:    items[i].Period,
-			Pinned:    items[i].Pinned,
-			CreatedAt: items[i].CreatedAt,
-		}
-	}
-
-	data, err := serializeExport(entries, format, encrypt)
+	data, err := serializeExport(items, format, encrypt)
 	if err != nil {
 		return err
 	}
@@ -127,7 +114,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 	}
 
 	if !force && (overwrite || (!encrypt && !cmd.Bool("yes"))) {
-		confirmed, err := confirmExport(cmd, outPath, len(entries), format, overwrite, encrypt)
+		confirmed, err := confirmExport(cmd, outPath, len(items), format, overwrite, encrypt)
 		if err != nil {
 			return err
 		}
@@ -145,7 +132,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		fmt.Fprintf(
 			cmd.Writer,
 			"Exported %d TOTP accounts to %s (%s).\n",
-			len(entries),
+			len(items),
 			outPath,
 			format,
 		)
@@ -179,7 +166,7 @@ func writeExport(path string, data []byte, overwrite bool) error {
 }
 
 func serializeExport(
-	entries []config.NewOpts,
+	entries []account.Entry,
 	format config.BackupFormat,
 	encrypt bool,
 ) ([]byte, error) {

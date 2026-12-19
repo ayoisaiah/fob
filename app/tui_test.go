@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/teatest/v2"
@@ -17,9 +19,6 @@ import (
 	"github.com/ayoisaiah/fob/internal/otp"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 const (
@@ -34,15 +33,25 @@ const (
 	testMissing      = "missing"
 )
 
+func (m *tuiModel) isPinned(label string) bool {
+	for i := range m.accounts {
+		if m.accounts[i].Label() == label {
+			return m.accounts[i].IsPinned()
+		}
+	}
+
+	return false
+}
+
 func TestTUIModel_Behavior(t *testing.T) {
-	items := []vault.Item{
+	items := []account.Entry{
 		{
 			Issuer:    "aws",
 			Account:   "root",
 			Secret:    testCopySecret,
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 		},
 		{
 			Issuer:    testGitHubIssuer,
@@ -50,7 +59,7 @@ func TestTUIModel_Behavior(t *testing.T) {
 			Secret:    "GEZDGNBVGY3TQOJQ",
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 		},
 	}
 
@@ -137,9 +146,9 @@ func TestTUIModel_Behavior(t *testing.T) {
 }
 
 func TestScrollAndCopyFailure(t *testing.T) {
-	items := make([]vault.Item, 22)
+	items := make([]account.Entry, 22)
 	for i := range items {
-		items[i] = vault.Item{
+		items[i] = account.Entry{
 			Issuer: fmt.Sprintf("item%02d", i),
 			Secret: testTUISecret,
 			Digits: 6,
@@ -176,7 +185,7 @@ func TestUnicodeLabel(t *testing.T) {
 	t.Parallel()
 
 	m := newTUIModel(
-		[]vault.Item{
+		[]account.Entry{
 			{Issuer: strings.Repeat("日", 20), Secret: testTUISecret, Period: 30, Digits: 6},
 		},
 	)
@@ -187,9 +196,9 @@ func TestUnicodeLabel(t *testing.T) {
 }
 
 func TestBuildRows(t *testing.T) {
-	items := []vault.Item{
-		{Issuer: "Zoo", Account: "abc"},
-		{Issuer: testGitIssuer, Account: "z"},
+	items := []account.Entry{
+		{Issuer: "Zoo", Account: "abc", PinOrder: 2},
+		{Issuer: testGitIssuer, Account: "z", PinOrder: 1},
 		{Issuer: testGitIssuer, Account: "A"},
 		{Issuer: testGitIssuer, Account: "b"},
 		{Issuer: "Ábc", Account: "日Git"},
@@ -204,11 +213,7 @@ func TestBuildRows(t *testing.T) {
 		{"none", testMissing, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			rows := buildRows(
-				items,
-				tt.query,
-				map[string]bool{testGitZLabel: true, "Zoo:abc": true},
-			)
+			rows := buildRows(items, tt.query)
 
 			var got []string
 
@@ -252,7 +257,7 @@ func TestBuildRowsSearchModes(t *testing.T) {
 		opsAccount  = "ops"
 	)
 
-	items := []vault.Item{
+	items := []account.Entry{
 		{Issuer: testGitHubName, Account: workAccount},
 		{Issuer: testGitHubName, Account: "personal@example.com"},
 		{Issuer: "GitLab", Account: workAccount},
@@ -306,7 +311,7 @@ func TestBuildRowsSearchModes(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rows := buildRows(items, tc.query, nil)
+			rows := buildRows(items, tc.query)
 
 			var got []string
 
@@ -324,9 +329,8 @@ func TestBuildRowsSearchModes(t *testing.T) {
 
 	t.Run("fuzzy and multi-word highlight positions", func(t *testing.T) {
 		rows := buildRows(
-			[]vault.Item{{Issuer: testGitHubName, Account: workAccount}},
+			[]account.Entry{{Issuer: testGitHubName, Account: workAccount}},
 			"git work",
-			nil,
 		)
 		if len(rows) != 2 {
 			t.Fatalf("expected header + 1 row, got %d", len(rows))
@@ -343,9 +347,8 @@ func TestBuildRowsSearchModes(t *testing.T) {
 		}
 
 		fuzzyRows := buildRows(
-			[]vault.Item{{Issuer: testGitHubName, Account: opsAccount}},
+			[]account.Entry{{Issuer: testGitHubName, Account: opsAccount}},
 			gthbQuery,
-			nil,
 		)
 		if len(fuzzyRows) != 2 {
 			t.Fatalf("expected header + 1 row, got %d", len(fuzzyRows))
@@ -363,7 +366,7 @@ func TestBuildRowsSearchModes(t *testing.T) {
 }
 
 func TestStartInSearchMode(t *testing.T) {
-	items := []vault.Item{
+	items := []account.Entry{
 		{Issuer: testGitHubName, Account: "work", Secret: testTUISecret, Digits: 6, Period: 30},
 		{Issuer: "Stripe", Account: "ops", Secret: testTUISecret, Digits: 6, Period: 30},
 	}
@@ -431,8 +434,8 @@ func TestClipboard(t *testing.T) {
 	old := writeClipboard
 	defer func() { writeClipboard = old }()
 
-	it := vault.Item{Issuer: "example", Period: 60, Digits: 8, Secret: testTUISecret}
-	m := newTUIAt([]vault.Item{it}, func() time.Time { return time.Unix(25, 0) })
+	it := account.Entry{Issuer: "example", Period: 60, Digits: 8, Secret: testTUISecret}
+	m := newTUIAt([]account.Entry{it}, func() time.Time { return time.Unix(25, 0) })
 
 	var clip string
 
@@ -493,11 +496,11 @@ func TestFooterWrapsShortcuts(t *testing.T) {
 }
 
 func TestMainView(t *testing.T) {
-	items := []vault.Item{
+	items := []account.Entry{
 		{
-			Issuer:  testGitHubName,
-			Account: "alexandra@example-with-a-very-long-domain.test",
-			Pinned:  true,
+			Issuer:   testGitHubName,
+			Account:  "alexandra@example-with-a-very-long-domain.test",
+			PinOrder: 1,
 		},
 		{Issuer: testGitHubName, Account: testWorkAccount},
 		{Issuer: testGitHubName, Account: "personal"},
@@ -505,8 +508,7 @@ func TestMainView(t *testing.T) {
 	}
 	for i := range items {
 		it := &items[i]
-		it.Type = config.TypeTOTP
-		it.Algorithm = config.AlgoSHA1
+		it.Algorithm = account.AlgoSHA1
 
 		it.Secret = testTUISecret
 		if it.Period == 0 {
@@ -551,7 +553,7 @@ func TestMainView(t *testing.T) {
 }
 
 func TestPinAndNavigation(t *testing.T) {
-	m := newTUIModel([]vault.Item{{Issuer: "A"}, {Issuer: "B"}, {Issuer: "C"}})
+	m := newTUIModel([]account.Entry{{Issuer: "A"}, {Issuer: "B"}, {Issuer: "C"}})
 	press := func(k string) {
 		for _, r := range k {
 			m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -572,7 +574,7 @@ func TestPinAndNavigation(t *testing.T) {
 	press("p")
 	check("B")
 
-	if !m.pinned["B"] {
+	if !m.isPinned("B") {
 		t.Fatal("pin missing")
 	}
 
@@ -587,7 +589,7 @@ func TestPinAndNavigation(t *testing.T) {
 		t.Fatal("unexpected group header after last unpin")
 	}
 
-	if m.pinned["B"] {
+	if m.isPinned("B") {
 		t.Fatal("unpin failed")
 	}
 
@@ -603,8 +605,8 @@ func TestPinAndNavigation(t *testing.T) {
 }
 
 func TestJumpNavigation(t *testing.T) {
-	items := []vault.Item{
-		{Issuer: "A", Pinned: true},
+	items := []account.Entry{
+		{Issuer: "A", PinOrder: 1},
 		{Issuer: "B"},
 		{Issuer: "C"},
 		{Issuer: "D"},
@@ -674,9 +676,9 @@ func TestSharedCountdown(t *testing.T) {
 		{periods: []int{60, 30}, timer: "12s", ttl: true},
 		{periods: []int{60, 90}, timer: "", ttl: true},
 	} {
-		items := make([]vault.Item, len(tc.periods))
+		items := make([]account.Entry, len(tc.periods))
 		for i, p := range tc.periods {
-			items[i] = vault.Item{Issuer: fmt.Sprint(i), Period: p}
+			items[i] = account.Entry{Issuer: fmt.Sprint(i), Period: p}
 		}
 
 		m := newTUIAt(items, func() time.Time { return time.Unix(18, 0) })
@@ -720,7 +722,7 @@ func TestContinuousProgress(t *testing.T) {
 
 func TestIssuerIcons(t *testing.T) {
 	m := newTUIModel(
-		[]vault.Item{
+		[]account.Entry{
 			{Issuer: testGitHubName, Account: "a"},
 			{Issuer: testGitHubName, Account: "b"},
 		},
@@ -760,16 +762,15 @@ func TestIssuerIcons(t *testing.T) {
 
 func TestCompactDetail(t *testing.T) {
 	for _, digits := range []int{6, 8} {
-		it := vault.Item{
+		it := account.Entry{
 			Issuer:    "Example",
 			Account:   strings.Repeat("a", 45),
 			Digits:    digits,
 			Period:    60,
 			Secret:    testTUISecret,
-			Algorithm: config.AlgoSHA1,
-			Type:      config.TypeTOTP,
+			Algorithm: account.AlgoSHA1,
 		}
-		m := newTUIAt([]vault.Item{it}, func() time.Time { return time.Unix(55, 0) })
+		m := newTUIAt([]account.Entry{it}, func() time.Time { return time.Unix(55, 0) })
 		m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 
 		pane := ansi.Strip(m.detail(m.listHeight(m.bottom())))
@@ -793,7 +794,7 @@ func TestCompactDetail(t *testing.T) {
 }
 
 func TestHeaderTimerPlacement(t *testing.T) {
-	m := newTUIAt([]vault.Item{{Period: 30}}, func() time.Time { return time.Unix(18, 0) })
+	m := newTUIAt([]account.Entry{{Period: 30}}, func() time.Time { return time.Unix(18, 0) })
 
 	for _, height := range []int{20, 24} {
 		for _, width := range []int{80, 99, 100, 120} {
@@ -819,11 +820,11 @@ func TestHeaderTimerPlacement(t *testing.T) {
 }
 
 func TestTUIEditLabelLimits(t *testing.T) {
-	item := vault.Item{
+	item := account.Entry{
 		Issuer: strings.Repeat("x", 33), Account: strings.Repeat("y", 65),
-		Secret: testTUISecret, Digits: 6, Period: 1234567, Algorithm: config.AlgoSHA1,
+		Secret: testTUISecret, Digits: 6, Period: 1234567, Algorithm: account.AlgoSHA1,
 	}
-	m := newTUIModel([]vault.Item{item})
+	m := newTUIModel([]account.Entry{item})
 	m.startEdit()
 	m.submitEdit()
 
@@ -847,15 +848,15 @@ func TestTUIEditLabelLimits(t *testing.T) {
 }
 
 func TestTUIEditView(t *testing.T) {
-	items := []vault.Item{
+	items := []account.Entry{
 		{
 			Issuer:    testGitHubIssuer,
 			Account:   testWorkAccount,
 			Secret:    testTUISecret,
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
-			Pinned:    true,
+			Algorithm: account.AlgoSHA1,
+			PinOrder:  1,
 		},
 		{
 			Issuer:    "aws",
@@ -863,7 +864,7 @@ func TestTUIEditView(t *testing.T) {
 			Secret:    testCopySecret,
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 		},
 	}
 
@@ -970,8 +971,8 @@ func TestTUIEditView(t *testing.T) {
 		t.Fatal("expected edit view to close after confirmation")
 	}
 
-	if !m.pinned["gitlab:personal"] || m.pinned[testGitHubWork] {
-		t.Fatalf("expected pin to follow edited account, pinned=%v", m.pinned)
+	if !m.isPinned("gitlab:personal") || m.isPinned(testGitHubWork) {
+		t.Fatal("expected pin to follow edited account")
 	}
 
 	if !m.showTTL {
@@ -980,20 +981,20 @@ func TestTUIEditView(t *testing.T) {
 
 	sel := m.rows[m.cursor].item
 	if sel == nil || sel.Label() != "gitlab:personal" || sel.Secret != "GEZDGNBVGY3TQOJQ" ||
-		sel.Algorithm != config.AlgoSHA256 || sel.Digits != 8 || sel.Period != 60 {
+		sel.Algorithm != account.AlgoSHA256 || sel.Digits != 8 || sel.Period != 60 {
 		t.Fatalf("expected all edited fields to be saved, got %+v", sel)
 	}
 }
 
 func TestTUICopyAndQuit(t *testing.T) {
-	items := []vault.Item{
+	items := []account.Entry{
 		{
 			Issuer:    testGitHubIssuer,
 			Account:   testWorkAccount,
 			Secret:    testCopySecret,
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 		},
 	}
 
@@ -1038,14 +1039,14 @@ func TestTUICopyAndQuit(t *testing.T) {
 }
 
 func TestTUISmartCopy(t *testing.T) {
-	items := []vault.Item{
+	items := []account.Entry{
 		{
 			Issuer:    testGitHubIssuer,
 			Account:   testWorkAccount,
 			Secret:    testCopySecret,
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 		},
 	}
 
@@ -1150,14 +1151,14 @@ const (
 )
 
 func TestTUIPrivacyMode(t *testing.T) {
-	items := []vault.Item{
+	items := []account.Entry{
 		{
 			Issuer:    testTUIPrivacyIssuer,
 			Account:   testTUIPrivacyAccount,
 			Secret:    testCopySecret,
 			Digits:    6,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 		},
 		{
 			Issuer:    testGitHubIssuer,
@@ -1165,7 +1166,7 @@ func TestTUIPrivacyMode(t *testing.T) {
 			Secret:    testTUIPrivacySecret,
 			Digits:    8,
 			Period:    30,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 		},
 	}
 
@@ -1270,30 +1271,30 @@ func TestPinnedReorderAndNumberShortcuts(t *testing.T) {
 	}
 
 	fixedNow := time.Unix(1_700_000_010, 0).UTC()
-	items := []vault.Item{
+	items := []account.Entry{
 		{
 			Issuer:    "Alpha",
 			Account:   "a",
 			Secret:    "JBSWY3DPEHPK3PXP",
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 			Digits:    6,
 			Period:    30,
-			Pinned:    true,
+			PinOrder:  1,
 		},
 		{
 			Issuer:    "Beta",
 			Account:   "b",
 			Secret:    "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U",
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 			Digits:    6,
 			Period:    30,
-			Pinned:    true,
+			PinOrder:  1,
 		},
 		{
 			Issuer:    "Gamma",
 			Account:   "c",
 			Secret:    "KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ",
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 			Digits:    6,
 			Period:    30,
 		},
@@ -1396,16 +1397,15 @@ func TestCopyFeedbackAndHeaderNotice(t *testing.T) {
 	writeClipboard = func(string) error { return nil }
 
 	fixedNow := time.Unix(6, 0) // 24s remaining in 30s window
-	items := []vault.Item{
+	items := []account.Entry{
 		{
 			Issuer:    testGitHubName,
 			Account:   "ci",
 			Secret:    testTUISecret,
-			Algorithm: config.AlgoSHA1,
-			Type:      config.TypeTOTP,
+			Algorithm: account.AlgoSHA1,
 			Digits:    6,
 			Period:    30,
-			Pinned:    true,
+			PinOrder:  1,
 		},
 	}
 

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
@@ -202,7 +204,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 func waitForMinValidity(
 	ctx context.Context,
 	errW io.Writer,
-	items []vault.Item,
+	items []account.Entry,
 	now time.Time,
 	minValidity time.Duration,
 ) (time.Time, error) {

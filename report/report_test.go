@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
-	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/report"
 )
 
@@ -25,7 +25,7 @@ func TestPlainReports(t *testing.T) {
 			t.Setenv("NO_COLOR", tc.noColor)
 
 			var out strings.Builder
-			report.PrintSuccess(&out, &vault.Item{Issuer: "Work", Account: "me"}, "123456")
+			report.PrintSuccess(&out, &account.Entry{Issuer: "Work", Account: "me"}, "123456")
 			report.PrintCopied(&out, "Work")
 			report.PrintRemoved(&out, "Work")
 			report.PrintMatches(

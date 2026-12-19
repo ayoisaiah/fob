@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/urfave/cli/v3"
+
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 // WithCLIConfig returns an Option that loads configuration from CLI flags and arguments.
@@ -18,7 +20,7 @@ func WithCLIConfig(cmd *cli.Command) Option {
 // applyNewOpts applies CLI options to the config, overriding defaults and imported values.
 func applyNewOpts(cmd *cli.Command, c *Config) error {
 	if c.New == nil {
-		c.New = &NewOpts{}
+		c.New = &account.Entry{}
 	}
 
 	if rawName := strings.TrimSpace(cmd.Args().First()); rawName != "" {
@@ -30,7 +32,7 @@ func applyNewOpts(cmd *cli.Command, c *Config) error {
 		}
 	}
 
-	if err := ValidateLabelLength(c.New.Issuer, c.New.Account); err != nil {
+	if err := account.ValidateLabelLength(c.New.Issuer, c.New.Account); err != nil {
 		return err
 	}
 
@@ -54,7 +56,7 @@ func applyNewOpts(cmd *cli.Command, c *Config) error {
 	}
 
 	if cmd.IsSet("algo") {
-		algo, err := parseAlgorithm(cmd.String("algo"))
+		algo, err := account.ParseAlgorithm(cmd.String("algo"))
 		if err != nil {
 			return err
 		}
@@ -62,7 +64,7 @@ func applyNewOpts(cmd *cli.Command, c *Config) error {
 		c.New.Algorithm = algo
 	}
 
-	c.New.Force = cmd.Bool("force")
+	c.Force = cmd.Bool("force")
 
 	return nil
 }

@@ -8,8 +8,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"github.com/ayoisaiah/fob/internal/localize"
-	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 const (
@@ -21,7 +22,7 @@ const (
 )
 
 type row struct {
-	item           *vault.Item
+	item           *account.Entry
 	header         string
 	issuerMatches  []int
 	accountMatches []int
@@ -107,7 +108,7 @@ func splitLabelMatches(positions []int, issuerLen int) (issuerMatches, accountMa
 	return issuerMatches, accountMatches
 }
 
-func matchItem(it *vault.Item, fullQuery []rune, terms [][]rune) (row, bool) {
+func matchItem(it *account.Entry, fullQuery []rune, terms [][]rune) (row, bool) {
 	if len(terms) == 0 {
 		return row{item: it}, true
 	}
@@ -156,7 +157,7 @@ func matchItem(it *vault.Item, fullQuery []rune, terms [][]rune) (row, bool) {
 	}, true
 }
 
-func buildRows(accounts []vault.Item, query string, pinned map[string]bool) []row {
+func buildRows(accounts []account.Entry, query string) []row {
 	trimmed := strings.TrimSpace(query)
 	fullQuery := toLowerRunes(trimmed)
 	rawTerms := strings.Fields(trimmed)
@@ -178,7 +179,7 @@ func buildRows(accounts []vault.Item, query string, pinned map[string]bool) []ro
 			continue
 		}
 
-		if pinned[it.Label()] {
+		if it.IsPinned() {
 			pins = append(pins, r)
 		} else {
 			others = append(others, r)

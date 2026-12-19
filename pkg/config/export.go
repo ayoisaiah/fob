@@ -1,7 +1,6 @@
 package config
 
 import (
-	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -9,10 +8,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 // FormatBackup serializes entries into the requested plaintext backup format.
-func FormatBackup(entries []NewOpts, format BackupFormat) ([]byte, error) {
+func FormatBackup(entries []account.Entry, format BackupFormat) ([]byte, error) {
 	switch format {
 	case FormatOTPAuth:
 		return formatOTPAuthBackup(entries), nil
@@ -36,7 +37,7 @@ func FormatBackup(entries []NewOpts, format BackupFormat) ([]byte, error) {
 }
 
 // FormatEncryptedAegisBackup serializes entries into an encrypted Aegis JSON backup.
-func FormatEncryptedAegisBackup(entries []NewOpts, password string) ([]byte, error) {
+func FormatEncryptedAegisBackup(entries []account.Entry, password string) ([]byte, error) {
 	dbJSON, err := json.Marshal(buildAegisDB(entries))
 	if err != nil {
 		return nil, err
@@ -46,11 +47,11 @@ func FormatEncryptedAegisBackup(entries []NewOpts, password string) ([]byte, err
 }
 
 // FormatOTPUri builds a standard otpauth://totp/ URI for a single entry.
-func FormatOTPUri(entry *NewOpts) string {
+func FormatOTPUri(entry *account.Entry) string {
 	label := entry.Issuer + ":" + entry.Account
-	algo := cmp.Or(entry.Algorithm, AlgoSHA1)
-	digits := cmp.Or(entry.Digits, defaultDigits)
-	period := cmp.Or(entry.Period, defaultPeriod)
+	algo := entry.Algorithm
+	digits := entry.Digits
+	period := entry.Period
 
 	q := url.Values{}
 	q.Set("secret", entry.Secret)
@@ -61,7 +62,7 @@ func FormatOTPUri(entry *NewOpts) string {
 
 	u := url.URL{
 		Scheme:   string(FormatOTPAuth),
-		Host:     string(TypeTOTP),
+		Host:     "totp",
 		Path:     "/" + label,
 		RawQuery: q.Encode(),
 	}
@@ -69,7 +70,7 @@ func FormatOTPUri(entry *NewOpts) string {
 	return u.String()
 }
 
-func formatOTPAuthBackup(entries []NewOpts) []byte {
+func formatOTPAuthBackup(entries []account.Entry) []byte {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -82,7 +83,7 @@ func formatOTPAuthBackup(entries []NewOpts) []byte {
 	return []byte(strings.Join(lines, "\n") + "\n")
 }
 
-func formatStratumBackup(entries []NewOpts) ([]byte, error) {
+func formatStratumBackup(entries []account.Entry) ([]byte, error) {
 	//nolint:tagliatelle // Stratum / Authenticator Pro uses PascalCase keys.
 	type stratumAuth struct {
 		Issuer    string `json:"Issuer"`
@@ -107,11 +108,11 @@ func formatStratumBackup(entries []NewOpts) ([]byte, error) {
 		algoIdx := 0
 
 		switch e.Algorithm {
-		case AlgoSHA1, "":
+		case account.AlgoSHA1, "":
 			algoIdx = 0
-		case AlgoSHA256:
+		case account.AlgoSHA256:
 			algoIdx = 1
-		case AlgoSHA512:
+		case account.AlgoSHA512:
 			algoIdx = 2
 		}
 
@@ -121,29 +122,29 @@ func formatStratumBackup(entries []NewOpts) ([]byte, error) {
 			Username:  e.Account,
 			Secret:    e.Secret,
 			Algorithm: algoIdx,
-			Digits:    cmp.Or(e.Digits, defaultDigits),
-			Period:    cmp.Or(e.Period, defaultPeriod),
+			Digits:    e.Digits,
+			Period:    e.Period,
 		}
 	}
 
 	return marshalIndentedJSON(out)
 }
 
-func buildAegisDB(entries []NewOpts) aegisExportDB {
+func buildAegisDB(entries []account.Entry) aegisExportDB {
 	aegisEntries := make([]aegisExportEntry, len(entries))
 	for i := range entries {
 		e := &entries[i]
 		aegisEntries[i] = aegisExportEntry{
-			Type:     string(TypeTOTP),
+			Type:     "totp",
 			UUID:     newUUIDv4(),
 			Name:     e.Account,
 			Issuer:   e.Issuer,
-			Favorite: e.Pinned,
+			Favorite: e.IsPinned(),
 			Info: aegisInfo{
 				Secret: e.Secret,
-				Algo:   string(cmp.Or(e.Algorithm, AlgoSHA1)),
-				Digits: cmp.Or(e.Digits, defaultDigits),
-				Period: cmp.Or(e.Period, defaultPeriod),
+				Algo:   string(e.Algorithm),
+				Digits: e.Digits,
+				Period: e.Period,
 			},
 		}
 	}
@@ -154,7 +155,7 @@ func buildAegisDB(entries []NewOpts) aegisExportDB {
 	}
 }
 
-func formatAegisBackup(entries []NewOpts) ([]byte, error) {
+func formatAegisBackup(entries []account.Entry) ([]byte, error) {
 	out := struct {
 		Header struct {
 			Slots  any `json:"slots"`
@@ -170,7 +171,7 @@ func formatAegisBackup(entries []NewOpts) ([]byte, error) {
 	return marshalIndentedJSON(out)
 }
 
-func format2FASBackup(entries []NewOpts) ([]byte, error) {
+func format2FASBackup(entries []account.Entry) ([]byte, error) {
 	//nolint:tagliatelle // 2FAS uses camelCase keys.
 	type twoFASOTP struct {
 		Label     string `json:"label"`
@@ -198,9 +199,9 @@ func format2FASBackup(entries []NewOpts) ([]byte, error) {
 				Label:     e.Label(),
 				Account:   e.Account,
 				Issuer:    e.Issuer,
-				Digits:    cmp.Or(e.Digits, defaultDigits),
-				Period:    cmp.Or(e.Period, defaultPeriod),
-				Algorithm: string(cmp.Or(e.Algorithm, AlgoSHA1)),
+				Digits:    e.Digits,
+				Period:    e.Period,
+				Algorithm: string(e.Algorithm),
 				TokenType: "TOTP",
 			},
 		}
@@ -222,7 +223,7 @@ func format2FASBackup(entries []NewOpts) ([]byte, error) {
 	return marshalIndentedJSON(out)
 }
 
-func formatBitwardenBackup(entries []NewOpts) ([]byte, error) {
+func formatBitwardenBackup(entries []account.Entry) ([]byte, error) {
 	type bwLogin struct {
 		Username string `json:"username,omitempty"`
 		TOTP     string `json:"totp"`
@@ -260,17 +261,16 @@ func formatBitwardenBackup(entries []NewOpts) ([]byte, error) {
 	return marshalIndentedJSON(out)
 }
 
-func formatFobBackup(entries []NewOpts) ([]byte, error) {
+func formatFobBackup(entries []account.Entry) ([]byte, error) {
 	type fobItem struct {
-		CreatedAt time.Time `json:"created_at,omitzero"`
-		Issuer    string    `json:"issuer"`
-		Account   string    `json:"account,omitempty"`
-		Secret    string    `json:"secret"`
-		Algorithm Algorithm `json:"algorithm"`
-		Type      OTPType   `json:"type"`
-		Digits    int       `json:"digits"`
-		Period    int       `json:"period"`
-		Pinned    bool      `json:"pinned,omitempty"`
+		CreatedAt time.Time         `json:"created_at,omitzero"`
+		Issuer    string            `json:"issuer"`
+		Account   string            `json:"account,omitempty"`
+		Secret    string            `json:"secret"`
+		Algorithm account.Algorithm `json:"algorithm"`
+		Digits    int               `json:"digits"`
+		Period    int               `json:"period"`
+		PinOrder  int               `json:"pin_order,omitempty"`
 	}
 
 	items := make([]fobItem, len(entries))
@@ -280,11 +280,10 @@ func formatFobBackup(entries []NewOpts) ([]byte, error) {
 			Issuer:    e.Issuer,
 			Account:   e.Account,
 			Secret:    e.Secret,
-			Algorithm: cmp.Or(e.Algorithm, AlgoSHA1),
-			Type:      TypeTOTP,
-			Digits:    cmp.Or(e.Digits, defaultDigits),
-			Period:    cmp.Or(e.Period, defaultPeriod),
-			Pinned:    e.Pinned,
+			Algorithm: e.Algorithm,
+			Digits:    e.Digits,
+			Period:    e.Period,
+			PinOrder:  e.PinOrder,
 			CreatedAt: e.CreatedAt,
 		}
 	}

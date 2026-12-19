@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/adrg/xdg"
 	"github.com/charmbracelet/x/ansi"
@@ -31,15 +33,14 @@ func createTestVault(t *testing.T, dir, name, password, issuer string) (string, 
 		t.Fatalf("create vault %s: %v", name, err)
 	}
 
-	if err := v.Add(&config.NewOpts{
+	if err := v.Add(account.Entry{
 		Issuer:    issuer,
 		Account:   name + "@example.com",
 		Secret:    "JBSWY3DPEHPK3PXP",
-		Algorithm: config.AlgoSHA1,
-		Type:      config.TypeTOTP,
+		Algorithm: account.AlgoSHA1,
 		Digits:    6,
 		Period:    30,
-	}); err != nil {
+	}, false); err != nil {
 		t.Fatalf("add item to vault %s: %v", name, err)
 	}
 

@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"github.com/adrg/xdg"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
-	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 func TestWaitForMinValidity(t *testing.T) {
@@ -24,7 +25,7 @@ func TestWaitForMinValidity(t *testing.T) {
 		nowFunc, sleepFunc = origNow, origSleep
 	}()
 
-	items := []vault.Item{
+	items := []account.Entry{
 		{Issuer: testGitHubIssuer, Period: 30},
 	}
 
@@ -68,7 +69,7 @@ func TestWaitForMinValidity(t *testing.T) {
 	})
 
 	t.Run("waits longest across multiple items", func(t *testing.T) {
-		multi := []vault.Item{
+		multi := []account.Entry{
 			{Issuer: "short", Period: 30}, // at t=26, 4s left (< 10s)
 			{Issuer: "long", Period: 60},  // at t=52, wait t=52 -> 8s left (< 10s)
 		}

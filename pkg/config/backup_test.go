@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"github.com/ayoisaiah/fob/pkg/config"
 )
 
@@ -64,27 +66,25 @@ func TestFormatAndParseBackupRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	entries := []config.NewOpts{
+	entries := []account.Entry{
 		{
 			Issuer:    testGitHubIssuer,
 			Account:   "work@example.com",
 			Secret:    testBackupSecret,
-			Type:      config.TypeTOTP,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 			Digits:    6,
 			Period:    30,
-			Pinned:    true,
+			PinOrder:  1,
 			CreatedAt: created,
 		},
 		{
 			Issuer:    "Cloudflare",
 			Account:   "ops@example.com",
 			Secret:    "GEZDGNBVGY3TQOJQ",
-			Type:      config.TypeTOTP,
-			Algorithm: config.AlgoSHA256,
+			Algorithm: account.AlgoSHA256,
 			Digits:    8,
 			Period:    30,
-			Pinned:    false,
+			PinOrder:  0,
 			CreatedAt: created,
 		},
 	}
@@ -147,13 +147,13 @@ func TestFormatAndParseBackupRoundTrip(t *testing.T) {
 				}
 
 				if (format == config.FormatFob || format == config.FormatAegis) &&
-					got.Pinned != want.Pinned {
+					got.IsPinned() != want.IsPinned() {
 					t.Errorf(
 						"[%s] entry %d pinned = %v, want %v",
 						format,
 						i,
-						got.Pinned,
-						want.Pinned,
+						got.IsPinned(),
+						want.IsPinned(),
 					)
 				}
 
@@ -174,14 +174,13 @@ func TestFormatAndParseBackupRoundTrip(t *testing.T) {
 func TestGoogleMigrationMultiBatch(t *testing.T) {
 	t.Parallel()
 
-	entries := make([]config.NewOpts, 12)
+	entries := make([]account.Entry, 12)
 	for i := range entries {
-		entries[i] = config.NewOpts{
+		entries[i] = account.Entry{
 			Issuer:    fmt.Sprintf("Service%02d", i),
 			Account:   fmt.Sprintf("user%02d@example.com", i),
 			Secret:    testBackupSecret,
-			Type:      config.TypeTOTP,
-			Algorithm: config.AlgoSHA1,
+			Algorithm: account.AlgoSHA1,
 			Digits:    6,
 			Period:    30,
 		}
@@ -218,7 +217,7 @@ func TestGoogleMigrationMultiBatch(t *testing.T) {
 	}
 
 	// 7-digit entries are unsupported by Google Authenticator migration.
-	invalid := []config.NewOpts{{
+	invalid := []account.Entry{{
 		Issuer: "Seven",
 		Secret: testBackupSecret,
 		Digits: 7,
@@ -309,8 +308,8 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if skipped != 1 || len(entries) != 1 || !entries[0].Pinned ||
-			entries[0].Algorithm != config.AlgoSHA512 {
+		if skipped != 1 || len(entries) != 1 || !entries[0].IsPinned() ||
+			entries[0].Algorithm != account.AlgoSHA512 {
 			t.Fatalf("unexpected result: entries=%+v skipped=%d", entries, skipped)
 		}
 	})
@@ -345,9 +344,22 @@ func TestImportFormatEdgeCases(t *testing.T) {
 func TestIssuerOnlyRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	entries := []config.NewOpts{
-		{Issuer: testGitHubIssuer, Secret: "MZXW6YTB"},
-		{Issuer: testGitHubIssuer, Account: testGitHubIssuer, Secret: testBackupSecret},
+	entries := []account.Entry{
+		{
+			Issuer:    testGitHubIssuer,
+			Secret:    "MZXW6YTB",
+			Algorithm: account.AlgoSHA1,
+			Digits:    6,
+			Period:    30,
+		},
+		{
+			Issuer:    testGitHubIssuer,
+			Account:   testGitHubIssuer,
+			Secret:    testBackupSecret,
+			Algorithm: account.AlgoSHA1,
+			Digits:    6,
+			Period:    30,
+		},
 	}
 	for _, format := range []config.BackupFormat{config.FormatOTPAuth, config.FormatBitwarden} {
 		data, err := config.FormatBackup(entries, format)
@@ -366,15 +378,15 @@ func TestIssuerOnlyRoundTrip(t *testing.T) {
 func TestEncryptedAegisBackup(t *testing.T) {
 	t.Parallel()
 
-	entries := []config.NewOpts{
+	entries := []account.Entry{
 		{
 			Issuer:    testGitHubIssuer,
 			Account:   "user@example.com",
 			Secret:    testBackupSecret,
-			Algorithm: config.AlgoSHA256,
+			Algorithm: account.AlgoSHA256,
 			Digits:    8,
 			Period:    30,
-			Pinned:    true,
+			PinOrder:  1,
 		},
 		{
 			Issuer:  testCloudflareIssuer,
@@ -414,8 +426,8 @@ func TestEncryptedAegisBackup(t *testing.T) {
 			)
 		}
 
-		if got[0].Secret != testBackupSecret || !got[0].Pinned ||
-			got[0].Algorithm != config.AlgoSHA256 ||
+		if got[0].Secret != testBackupSecret || !got[0].IsPinned() ||
+			got[0].Algorithm != account.AlgoSHA256 ||
 			got[0].Digits != 8 {
 			t.Fatalf("entry 0 mismatch: %+v", got[0])
 		}

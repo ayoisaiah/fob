@@ -4,6 +4,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/ayoisaiah/fob/internal/account"
+
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
@@ -58,7 +60,6 @@ type tuiModel struct {
 	pendingCopyAt     time.Time
 	now               time.Time
 	lastActivity      time.Time
-	pinned            map[string]bool
 	readClip          func() string
 	nowFunc           func() time.Time
 	listVaults        func() ([]string, error)
@@ -73,7 +74,7 @@ type tuiModel struct {
 	unlockError       string
 	vaultPath         string
 	rows              []row
-	accounts          []vault.Item
+	accounts          []account.Entry
 	password          textinput.Model
 	query             textinput.Model
 	cursor            int
@@ -112,14 +113,13 @@ func newPanelInput(placeholder string) textinput.Model {
 	return in
 }
 
-func newTUIModel(items []vault.Item) *tuiModel { return newTUIAt(items, time.Now) }
+func newTUIModel(items []account.Entry) *tuiModel { return newTUIAt(items, time.Now) }
 
-func newTUIAt(items []vault.Item, now func() time.Time) *tuiModel {
+func newTUIAt(items []account.Entry, now func() time.Time) *tuiModel {
 	q := newPanelInput(localize.T("tui.search.placeholder"))
 	m := &tuiModel{
 		vaultName: config.DefaultVault, accounts: items, icons: true, query: q,
 		width: defaultTermWidth, height: defaultTermHeight, now: now(), nowFunc: now,
-		pinned:   make(map[string]bool),
 		readClip: readPlatformClipboard,
 		help:     newHelp(),
 	}
@@ -127,12 +127,6 @@ func newTUIAt(items []vault.Item, now func() time.Time) *tuiModel {
 	m.autoLock = config.DefaultAutoLock
 	m.clipboardClear = config.DefaultClipboardClear
 	m.smartCopy = config.DefaultSmartCopy
-
-	for i := range items {
-		if items[i].Pinned {
-			m.pinned[items[i].Label()] = true
-		}
-	}
 
 	m.recomputePeriods()
 	m.rebuild("")
@@ -222,7 +216,7 @@ func (m *tuiModel) Init() tea.Cmd {
 }
 
 func (m *tuiModel) rebuild(keep string) {
-	m.rows = buildRows(m.accounts, m.query.Value(), m.pinned)
+	m.rows = buildRows(m.accounts, m.query.Value())
 
 	m.cursor = 0
 	for i, r := range m.rows {
@@ -302,7 +296,7 @@ func (m *tuiModel) updateCopiedToast() {
 	})
 }
 
-func generateCode(it *vault.Item, now time.Time, next bool) (string, error) {
+func generateCode(it *account.Entry, now time.Time, next bool) (string, error) {
 	if next {
 		now = now.Add(time.Duration(it.Period) * time.Second)
 	}
@@ -335,7 +329,7 @@ func (m *tuiModel) copyPinned(slot int) tea.Cmd {
 	return nil
 }
 
-func (m *tuiModel) copyItem(it *vault.Item, next, quit bool) tea.Cmd {
+func (m *tuiModel) copyItem(it *account.Entry, next, quit bool) tea.Cmd {
 	if !next && m.smartCopy > 0 && m.smartCopy <= time.Duration(it.Period)*time.Second {
 		rem := otp.RemainingDuration(it.Period, m.now)
 		if rem < m.smartCopy {
@@ -353,7 +347,7 @@ func (m *tuiModel) copyItem(it *vault.Item, next, quit bool) tea.Cmd {
 	return m.finishCopy(it, next, quit)
 }
 
-func (m *tuiModel) finishCopy(it *vault.Item, next, quit bool) tea.Cmd {
+func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 	m.pendingCopyAt = time.Time{}
 
 	code, err := generateCode(it, m.now, next)
@@ -438,7 +432,7 @@ func (m *tuiModel) togglePin() {
 	}
 
 	label := m.rows[m.cursor].item.Label()
-	pin := !m.pinned[label]
+	pin := !m.rows[m.cursor].item.IsPinned()
 
 	labels := m.pinnedLabels()
 	if pin {
@@ -450,12 +444,6 @@ func (m *tuiModel) togglePin() {
 	if m.unlocked != nil && m.unlocked.SetPins(labels) != nil {
 		m.notify(localize.T("tui.toast.pin_error"))
 		return
-	}
-
-	if pin {
-		m.pinned[label] = true
-	} else {
-		delete(m.pinned, label)
 	}
 
 	m.applyPinOrder(labels)
@@ -470,7 +458,6 @@ func (m *tuiModel) applyPinOrder(labels []string) {
 
 	for i := range m.accounts {
 		order := orders[m.accounts[i].Label()]
-		m.accounts[i].Pinned = order > 0
 		m.accounts[i].PinOrder = order
 	}
 }
@@ -732,4 +719,16 @@ func (m *tuiModel) input(msg tea.Msg) tea.Cmd {
 	}
 
 	return cmd
+}
+
+func (m *tuiModel) pinnedCount() int {
+	n := 0
+
+	for i := range m.accounts {
+		if m.accounts[i].IsPinned() {
+			n++
+		}
+	}
+
+	return n
 }

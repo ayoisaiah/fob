@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"slices"
+
+	"github.com/ayoisaiah/fob/internal/account"
 )
 
 // localKeys verifies which credentials in this keychain unlock the current vault.
@@ -79,8 +81,8 @@ func (v *Vault) addKeychainSlot(kc Keychain) error {
 		return err
 	}
 
-	account := keychainAccount(v.fileID, slotID)
-	if err := kc.Set(account, kek); err != nil {
+	kcAccount := keychainAccount(v.fileID, slotID)
+	if err := kc.Set(kcAccount, kek); err != nil {
 		return fmt.Errorf("failed to store vault key in keychain: %w", err)
 	}
 
@@ -91,12 +93,12 @@ func (v *Vault) addKeychainSlot(kc Keychain) error {
 		WrappedDEK: wrapped,
 	}
 
-	err = v.update(func(_ map[string]Item, slots *[]Slot) error {
+	err = v.update(func(_ map[string]account.Entry, slots *[]Slot) error {
 		*slots = append(*slots, slot)
 		return nil
 	})
 	if err != nil {
-		return errors.Join(err, deleteKeychainKey(kc, account))
+		return errors.Join(err, deleteKeychainKey(kc, kcAccount))
 	}
 
 	return nil
@@ -116,7 +118,7 @@ func (v *Vault) DisableKeychain(kc Keychain) (bool, error) {
 		return false, err
 	}
 
-	err = v.update(func(_ map[string]Item, slots *[]Slot) error {
+	err = v.update(func(_ map[string]account.Entry, slots *[]Slot) error {
 		*slots = slices.DeleteFunc(*slots, func(s Slot) bool {
 			_, local := keys[s.ID]
 			return local
@@ -129,16 +131,16 @@ func (v *Vault) DisableKeychain(kc Keychain) (bool, error) {
 	}
 
 	var cleanupErr error
-	for _, account := range keys {
-		cleanupErr = errors.Join(cleanupErr, deleteKeychainKey(kc, account))
+	for _, kcAccount := range keys {
+		cleanupErr = errors.Join(cleanupErr, deleteKeychainKey(kc, kcAccount))
 	}
 
 	return true, cleanupErr
 }
 
-func deleteKeychainKey(kc Keychain, account string) error {
-	if err := kc.Delete(account); err != nil {
-		return fmt.Errorf("keychain cleanup failed: %w. Remove %s manually", err, account)
+func deleteKeychainKey(kc Keychain, kcAccount string) error {
+	if err := kc.Delete(kcAccount); err != nil {
+		return fmt.Errorf("keychain cleanup failed: %w. Remove %s manually", err, kcAccount)
 	}
 
 	return nil
