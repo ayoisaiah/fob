@@ -349,6 +349,15 @@ func (m *tuiModel) submitEdit() {
 		updated = saved
 		m.accounts = m.unlocked.List()
 	} else {
+		pinOrder := 0
+
+		for i := range m.accounts {
+			if m.accounts[i].Label() == ed.target {
+				pinOrder = m.accounts[i].PinOrder
+				break
+			}
+		}
+
 		candidate := vault.Item{
 			Issuer:    issuer,
 			Account:   account,
@@ -357,6 +366,7 @@ func (m *tuiModel) submitEdit() {
 			Type:      config.TypeTOTP,
 			Digits:    digits,
 			Period:    period,
+			PinOrder:  pinOrder,
 			Pinned:    m.pinned[ed.target],
 		}
 		if err := m.applyInMemoryEdit(ed.target, &candidate); err != nil {

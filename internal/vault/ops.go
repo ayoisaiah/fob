@@ -140,6 +140,7 @@ func (v *Vault) stage(newCfg *config.NewOpts) error {
 	v.Items[key] = Item{
 		Issuer:    newCfg.Issuer,
 		Pinned:    v.Items[key].Pinned || newCfg.Pinned,
+		PinOrder:  v.Items[key].PinOrder,
 		Account:   newCfg.Account,
 		Secret:    normalizedSecret,
 		Digits:    newCfg.Digits,
@@ -376,9 +377,49 @@ func (v *Vault) SetPinned(label string, pinned bool) error {
 	updated := old
 	updated.Pinned = pinned
 
+	if !pinned {
+		updated.PinOrder = 0
+	} else if !old.Pinned {
+		maxOrder := 0
+		for key := range v.Items {
+			if it := v.Items[key]; it.Pinned && it.PinOrder > maxOrder {
+				maxOrder = it.PinOrder
+			}
+		}
+
+		if maxOrder > 0 {
+			updated.PinOrder = maxOrder + 1
+		}
+	}
+
 	v.Items[label] = updated
 	if err := v.Save(); err != nil {
 		v.Items[label] = old
+		return err
+	}
+
+	return nil
+}
+
+// SetPinOrder persists explicit 1-based positions for pinned items.
+func (v *Vault) SetPinOrder(orderedLabels []string) error {
+	prev := make(map[string]Item, len(orderedLabels))
+	for i, label := range orderedLabels {
+		it, ok := v.Items[label]
+		if !ok || !it.Pinned {
+			continue
+		}
+
+		prev[label] = it
+		it.PinOrder = i + 1
+		v.Items[label] = it
+	}
+
+	if err := v.Save(); err != nil {
+		for label := range prev {
+			v.Items[label] = prev[label]
+		}
+
 		return err
 	}
 

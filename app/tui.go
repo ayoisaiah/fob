@@ -259,8 +259,20 @@ func (m *tuiModel) copySelected(next, quit bool) tea.Cmd {
 		return nil
 	}
 
-	it := m.rows[m.cursor].item
+	return m.copyItem(m.rows[m.cursor].item, next, quit)
+}
 
+func (m *tuiModel) copyPinned(slot int) tea.Cmd {
+	for i := range m.rows {
+		if m.rows[i].pinIndex == slot && m.rows[i].item != nil {
+			return m.copyItem(m.rows[i].item, false, false)
+		}
+	}
+
+	return nil
+}
+
+func (m *tuiModel) copyItem(it *vault.Item, next, quit bool) tea.Cmd {
 	if !next && m.smartCopy > 0 && m.smartCopy <= time.Duration(it.Period)*time.Second {
 		rem := otp.RemainingDuration(it.Period, m.now)
 		if rem < m.smartCopy {
@@ -358,11 +370,85 @@ func (m *tuiModel) togglePin() {
 
 	if pin {
 		m.pinned[label] = true
+		maxOrder := 0
+
+		for i := range m.accounts {
+			if m.accounts[i].Pinned && m.accounts[i].PinOrder > maxOrder {
+				maxOrder = m.accounts[i].PinOrder
+			}
+		}
+
+		for i := range m.accounts {
+			if m.accounts[i].Label() == label {
+				m.accounts[i].Pinned = true
+				if maxOrder > 0 {
+					m.accounts[i].PinOrder = maxOrder + 1
+				}
+
+				break
+			}
+		}
 	} else {
 		delete(m.pinned, label)
+
+		for i := range m.accounts {
+			if m.accounts[i].Label() == label {
+				m.accounts[i].Pinned = false
+				m.accounts[i].PinOrder = 0
+
+				break
+			}
+		}
 	}
 
 	m.rebuild(label)
+}
+
+func (m *tuiModel) movePin(delta int) {
+	if len(m.rows) == 0 || m.rows[m.cursor].item == nil || m.rows[m.cursor].pinIndex == 0 {
+		return
+	}
+
+	var labels []string
+
+	curIdx := -1
+
+	for i := range m.rows {
+		if m.rows[i].pinIndex == 0 || m.rows[i].item == nil {
+			continue
+		}
+
+		if i == m.cursor {
+			curIdx = len(labels)
+		}
+
+		labels = append(labels, m.rows[i].item.Label())
+	}
+
+	target := curIdx + delta
+	if curIdx < 0 || target < 0 || target >= len(labels) {
+		return
+	}
+
+	labels[curIdx], labels[target] = labels[target], labels[curIdx]
+
+	if m.unlocked != nil && m.unlocked.SetPinOrder(labels) != nil {
+		m.notify(localize.T("tui.toast.pin_error"))
+		return
+	}
+
+	orders := make(map[string]int, len(labels))
+	for i, label := range labels {
+		orders[label] = i + 1
+	}
+
+	for i := range m.accounts {
+		if order, ok := orders[m.accounts[i].Label()]; ok {
+			m.accounts[i].PinOrder = order
+		}
+	}
+
+	m.rebuild(labels[target])
 }
 
 //nolint:ireturn // Implements tea.Model.
@@ -514,6 +600,10 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 		return m.copySelected(true, false)
 	case key.Matches(msg, keys.pin):
 		m.togglePin()
+	case key.Matches(msg, keys.pinUp):
+		m.movePin(-1)
+	case key.Matches(msg, keys.pinDown):
+		m.movePin(1)
 	case key.Matches(msg, keys.privacy):
 		m.cyclePrivacy()
 	case key.Matches(msg, keys.help):
@@ -522,6 +612,16 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 		return m.startEdit()
 	case key.Matches(msg, keys.add):
 		m.notify(localize.T("tui.toast.coming_soon"))
+	default:
+		return m.handlePinShortcut(msg.String())
+	}
+
+	return nil
+}
+
+func (m *tuiModel) handlePinShortcut(s string) tea.Cmd {
+	if len(s) == 1 && s[0] >= '1' && s[0] <= '9' {
+		return m.copyPinned(int(s[0] - '0'))
 	}
 
 	return nil

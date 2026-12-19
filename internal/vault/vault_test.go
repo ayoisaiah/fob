@@ -837,3 +837,90 @@ func TestVault_ChangePassword(t *testing.T) {
 		t.Fatal("locked ChangePassword erased vault accounts on disk")
 	}
 }
+
+func TestPinOrderPersistence(t *testing.T) {
+	t.Parallel()
+
+	vaultPath := filepath.Join(t.TempDir(), "vault.enc")
+
+	v, err := NewVault(vaultPath, "correct-horse-battery")
+	if err != nil {
+		t.Fatalf("NewVault: %v", err)
+	}
+
+	items := []config.NewOpts{
+		{
+			Issuer:    "Alpha",
+			Account:   "one",
+			Secret:    testSecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+			Pinned:    true,
+		},
+		{
+			Issuer:    "Beta",
+			Account:   "two",
+			Secret:    "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U",
+			Digits:    6,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+			Pinned:    true,
+		},
+		{
+			Issuer:    "Gamma",
+			Account:   "three",
+			Secret:    "KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ",
+			Digits:    6,
+			Period:    30,
+			Algorithm: config.AlgoSHA1,
+		},
+	}
+
+	for i := range items {
+		if err := v.Add(&items[i]); err != nil {
+			t.Fatalf("Add(%s): %v", items[i].Label(), err)
+		}
+	}
+
+	if err := v.SetPinOrder([]string{"Beta:two", "Alpha:one"}); err != nil {
+		t.Fatalf("SetPinOrder: %v", err)
+	}
+
+	// Pinning a new account after explicit ordering appends at maxOrder + 1.
+	if err := v.SetPinned("Gamma:three", true); err != nil {
+		t.Fatalf("SetPinned(Gamma): %v", err)
+	}
+
+	// Unpinning clears PinOrder.
+	if err := v.SetPinned("Alpha:one", false); err != nil {
+		t.Fatalf("SetPinned(Alpha, false): %v", err)
+	}
+
+	reopened, err := Load(vaultPath, "correct-horse-battery")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	cases := []struct {
+		label     string
+		wantPin   bool
+		wantOrder int
+	}{
+		{"Beta:two", true, 1},
+		{"Gamma:three", true, 3},
+		{"Alpha:one", false, 0},
+	}
+
+	for _, tc := range cases {
+		it, ok := reopened.Get(tc.label)
+		if !ok {
+			t.Fatalf("missing item %q", tc.label)
+		}
+
+		if it.Pinned != tc.wantPin || it.PinOrder != tc.wantOrder {
+			t.Fatalf("%s: got pinned=%v order=%d, want pinned=%v order=%d",
+				tc.label, it.Pinned, it.PinOrder, tc.wantPin, tc.wantOrder)
+		}
+	}
+}

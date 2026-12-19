@@ -7,15 +7,15 @@
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ / search issuer or account                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-   ISSUER             ACCOUNT                         CODE      NEXT      TTL
+    ISSUER             ACCOUNT                        CODE      NEXT      TTL
  ──────────────────────────────────────────────────────────────────────────────
    PINNED 1
- ▌   GitHub          alexandra@example-with-a-very-… xxx xxx   xxx xxx
+ ▌1   GitHub          alexandra@example-with-a-very… xxx xxx   xxx xxx
  ──────────────────────────────────────────────────────────────────────────────
    ALL 3
-     Cloud           ops                             xxxx xxxx xxxx xxxx 42s
-     GitHub          personal                        xxx xxx   xxx xxx
-                      work                            xxx xxx   xxx xxx
+      Cloud           ops                            xxxx xxxx xxxx xxxx 42s
+      GitHub          personal                       xxx xxx   xxx xxx
+                       work                           xxx xxx   xxx xxx
 
 
 

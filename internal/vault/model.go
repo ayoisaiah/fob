@@ -52,6 +52,7 @@ type Item struct {
 	Type      config.OTPType   `json:"type"`
 	Digits    int              `json:"digits"`
 	Period    int              `json:"period"`
+	PinOrder  int              `json:"pin_order,omitempty"`
 	Pinned    bool             `json:"pinned,omitempty"`
 }
 

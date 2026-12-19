@@ -310,7 +310,7 @@ func (m *tuiModel) columns(width, index int) string {
 	// Gutter, issuer, account, current, next and TTL. Reserve room for eight digits.
 	const inset = 1
 
-	widths := []int{2, 19, max(1, width-46-2*inset), 10, 10, 5}
+	widths := []int{3, 19, max(1, width-47-2*inset), 10, 10, 5}
 	if !m.showTTL {
 		widths[2] += widths[5]
 		widths = widths[:5]
@@ -357,13 +357,23 @@ func (m *tuiModel) columns(width, index int) string {
 			values[5] = fmt.Sprintf("%ds", left)
 		}
 
+		const maxPinShortcut = 9
+
+		pinBadge := ""
+		if !m.searching && r.pinIndex >= 1 && r.pinIndex <= maxPinShortcut {
+			pinBadge = fmt.Sprintf("%d", r.pinIndex)
+		}
+
 		if index == m.cursor {
-			values[0] = "▌"
+			values[0] = "▌" + pinBadge
 
 			match = match.Background(selected)
 			for i := range styles {
 				styles[i] = styles[i].Background(selected)
 			}
+		} else if pinBadge != "" {
+			values[0] = " " + pinBadge
+			styles[0] = dim
 		}
 	}
 

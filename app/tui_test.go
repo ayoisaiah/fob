@@ -1253,3 +1253,134 @@ func TestTUIPrivacyMode(t *testing.T) {
 		t.Fatalf("expected privacyOff, got mode=%v toast=%q", m.privacy, m.toast)
 	}
 }
+
+func TestPinnedReorderAndNumberShortcuts(t *testing.T) {
+	origClip := writeClipboard
+	defer func() { writeClipboard = origClip }()
+
+	var copied string
+
+	writeClipboard = func(text string) error {
+		copied = text
+		return nil
+	}
+
+	fixedNow := time.Unix(1_700_000_010, 0).UTC()
+	items := []vault.Item{
+		{
+			Issuer:    "Alpha",
+			Account:   "a",
+			Secret:    "JBSWY3DPEHPK3PXP",
+			Algorithm: config.AlgoSHA1,
+			Digits:    6,
+			Period:    30,
+			Pinned:    true,
+		},
+		{
+			Issuer:    "Beta",
+			Account:   "b",
+			Secret:    "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U",
+			Algorithm: config.AlgoSHA1,
+			Digits:    6,
+			Period:    30,
+			Pinned:    true,
+		},
+		{
+			Issuer:    "Gamma",
+			Account:   "c",
+			Secret:    "KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ",
+			Algorithm: config.AlgoSHA1,
+			Digits:    6,
+			Period:    30,
+		},
+	}
+
+	m := newTUIAt(items, func() time.Time { return fixedNow })
+
+	pinnedLabels := func() []string {
+		var out []string
+
+		for _, r := range m.rows {
+			if r.pinIndex > 0 && r.item != nil {
+				out = append(out, r.item.Label())
+			}
+		}
+
+		return out
+	}
+
+	const (
+		alphaLabel = "Alpha:a"
+		betaLabel  = "Beta:b"
+	)
+
+	if got := pinnedLabels(); !slices.Equal(got, []string{alphaLabel, betaLabel}) {
+		t.Fatalf("initial pinned order = %v", got)
+	}
+
+	// Move Alpha down below Beta with J; cursor follows Alpha.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'J', Text: "J"})
+
+	if got := pinnedLabels(); !slices.Equal(got, []string{betaLabel, alphaLabel}) {
+		t.Fatalf("after J pinned order = %v", got)
+	}
+
+	if m.rows[m.cursor].item == nil || m.rows[m.cursor].item.Label() != alphaLabel {
+		t.Fatalf("expected cursor to follow %s, got %+v", alphaLabel, m.rows[m.cursor].item)
+	}
+
+	// Pressing 1 copies Beta (slot 1), pressing 2 copies Alpha (slot 2).
+	wantBeta, err := otp.GenerateTOTPAt(
+		items[1].Secret,
+		30,
+		6,
+		items[1].Algorithm.HashFunc(),
+		fixedNow,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantAlpha, err := otp.GenerateTOTPAt(
+		items[0].Secret,
+		30,
+		6,
+		items[0].Algorithm.HashFunc(),
+		fixedNow,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: '1', Text: "1"})
+
+	if copied != wantBeta {
+		t.Fatalf("slot 1 copied %q, want Beta %q", copied, wantBeta)
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: '2', Text: "2"})
+
+	if copied != wantAlpha {
+		t.Fatalf("slot 2 copied %q, want Alpha %q", copied, wantAlpha)
+	}
+
+	// Move Alpha back up with K.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'K', Text: "K"})
+
+	if got := pinnedLabels(); !slices.Equal(got, []string{"Alpha:a", "Beta:b"}) {
+		t.Fatalf("after K pinned order = %v", got)
+	}
+
+	// In search mode, digits type into the query instead of copying.
+	copied = ""
+	_, _ = m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	_, _ = m.Update(tea.KeyPressMsg{Code: '1', Text: "1"})
+
+	if m.query.Value() != "1" || copied != "" {
+		t.Fatalf(
+			"in search mode expected query='1' copied='', got query=%q copied=%q",
+			m.query.Value(),
+			copied,
+		)
+	}
+}
