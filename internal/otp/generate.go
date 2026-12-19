@@ -138,31 +138,12 @@ func GenerateTOTPAt(
 	hashFunc func() hash.Hash,
 	t time.Time,
 ) (string, error) {
-	if period <= 0 {
-		return "", ErrInvalidPeriod
-	}
-
-	if digits < MinDigits || digits > MaxDigits {
-		return "", ErrInvalidDigits
-	}
-
-	unixTime := t.Unix()
-	if unixTime < 0 {
-		return "", ErrInvalidTime
-	}
-
 	key, err := DecodeSecret(secret)
 	if err != nil {
 		return "", err
 	}
 
-	if hashFunc == nil {
-		hashFunc = sha1.New
-	}
-
-	counter := uint64(unixTime) / uint64(period)
-
-	return generateHOTP(key, counter, digits, hashFunc), nil
+	return GenerateTOTPWithKey(key, period, digits, hashFunc, t)
 }
 
 // GenerateTOTPWithKey calculates a TOTP code using a pre-decoded secret key.

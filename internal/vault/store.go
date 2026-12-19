@@ -194,37 +194,18 @@ func KeychainEnabled(path string, kc Keychain) (bool, error) {
 		return false, err
 	}
 
-	if kc == nil {
-		return false, ErrKeychainUnavailable
+	dek, err := unwrapKeychainDEK(kc, fileID, slots)
+	if errors.Is(err, ErrKeychainDisabled) {
+		return false, nil
 	}
 
-	var lookupErr error
-
-	for i := range slots {
-		if slots[i].Type != SlotTypeKeychain {
-			continue
-		}
-
-		dek, err := keychainDEK(kc, fileID, &slots[i])
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-
-		if err != nil {
-			lookupErr = err
-			continue
-		}
-
-		clear(dek)
-
-		return true, nil
+	if err != nil {
+		return false, err
 	}
 
-	if lookupErr != nil {
-		return false, lookupErr
-	}
+	clear(dek)
 
-	return false, nil
+	return true, nil
 }
 
 // OpenWithKeychain unlocks a saved v3 vault using a keychain slot.
@@ -239,6 +220,15 @@ func OpenWithKeychain(path string, kc Keychain) (*Vault, error) {
 		return nil, err
 	}
 
+	dek, err := unwrapKeychainDEK(kc, fileID, slots)
+	if err != nil {
+		return nil, err
+	}
+
+	return openWithDEK(path, raw, header, fileID, slots, ciphertext, dek)
+}
+
+func unwrapKeychainDEK(kc Keychain, fileID [idLen]byte, slots []Slot) ([]byte, error) {
 	if kc == nil {
 		return nil, ErrKeychainUnavailable
 	}
@@ -260,7 +250,7 @@ func OpenWithKeychain(path string, kc Keychain) (*Vault, error) {
 			continue
 		}
 
-		return openWithDEK(path, raw, header, fileID, slots, ciphertext, dek)
+		return dek, nil
 	}
 
 	if lookupErr != nil {

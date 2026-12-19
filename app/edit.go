@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -319,63 +318,34 @@ func (m *tuiModel) submitEdit() {
 		return
 	}
 
-	normalizedSecret := otp.NormalizeSecret(secret)
-
-	var updated account.Entry
-
-	if m.unlocked != nil {
-		oldItem, ok := m.unlocked.Get(ed.target)
-		if !ok {
-			ed.err = vault.ErrItemNotFound.Error()
-			return
-		}
-
-		candidate := oldItem
-		candidate.Issuer = issuer
-		candidate.Account = acct
-		candidate.Secret = normalizedSecret
-		candidate.Algorithm = algo
-		candidate.Digits = digits
-		candidate.Period = period
-
-		saved, err := m.unlocked.Update(ed.target, candidate)
-		if err != nil {
-			ed.err = err.Error()
-			ed.confirmSensitive = false
-
-			return
-		}
-
-		updated = saved
-		m.accounts = m.unlocked.List()
-	} else {
-		pinOrder := 0
-
-		for i := range m.accounts {
-			if m.accounts[i].Label() == ed.target {
-				pinOrder = m.accounts[i].PinOrder
-				break
-			}
-		}
-
-		candidate := account.Entry{
-			Issuer:    issuer,
-			Account:   acct,
-			Secret:    normalizedSecret,
-			Algorithm: algo,
-			Digits:    digits,
-			Period:    period,
-			PinOrder:  pinOrder,
-		}
-		if err := m.applyInMemoryEdit(ed.target, &candidate); err != nil {
-			ed.err = err.Error()
-			ed.confirmSensitive = false
-
-			return
-		}
-
-		updated = candidate
+	if m.unlocked == nil {
+		ed.err = vault.ErrItemNotFound.Error()
+		return
 	}
+
+	oldItem, ok := m.unlocked.Get(ed.target)
+	if !ok {
+		ed.err = vault.ErrItemNotFound.Error()
+		return
+	}
+
+	candidate := oldItem
+	candidate.Issuer = issuer
+	candidate.Account = acct
+	candidate.Secret = otp.NormalizeSecret(secret)
+	candidate.Algorithm = algo
+	candidate.Digits = digits
+	candidate.Period = period
+
+	updated, err := m.unlocked.Update(ed.target, candidate)
+	if err != nil {
+		ed.err = err.Error()
+		ed.confirmSensitive = false
+
+		return
+	}
+
+	m.accounts = m.unlocked.List()
 
 	newLabel := updated.Label()
 
@@ -385,40 +355,6 @@ func (m *tuiModel) submitEdit() {
 	m.edit = nil
 	m.rebuild(newLabel)
 	m.notify("✓ Updated " + newLabel)
-}
-
-func (m *tuiModel) applyInMemoryEdit(oldLabel string, updated *account.Entry) error {
-	newLabel := updated.Label()
-
-	for i := range m.accounts {
-		other := &m.accounts[i]
-		if other.Label() == oldLabel {
-			continue
-		}
-
-		if newLabel != oldLabel && other.Label() == newLabel {
-			return errors.New(localize.Tf("tui.edit.duplicate_label", map[string]any{
-				templateLabel: newLabel,
-			}))
-		}
-
-		if updated.Secret == otp.NormalizeSecret(other.Secret) {
-			return errors.New(localize.Tf("tui.edit.duplicate_secret", map[string]any{
-				templateLabel: other.Label(),
-			}))
-		}
-	}
-
-	for i := range m.accounts {
-		if m.accounts[i].Label() == oldLabel {
-			updated.CreatedAt = m.accounts[i].CreatedAt
-			m.accounts[i] = *updated
-
-			return nil
-		}
-	}
-
-	return vault.ErrItemNotFound
 }
 
 func (m *tuiModel) editView() string {

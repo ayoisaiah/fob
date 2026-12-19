@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/vault"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -64,7 +65,7 @@ func TestTUIModel_Behavior(t *testing.T) {
 	}
 
 	fixedNow := time.Unix(6, 0) // 24s remaining
-	m := newTUIModel(items)
+	m := newEditTestModel(t, items)
 	m.nowFunc = func() time.Time { return fixedNow }
 	m.now = fixedNow
 
@@ -819,13 +820,35 @@ func TestHeaderTimerPlacement(t *testing.T) {
 	}
 }
 
+func newEditTestModel(t *testing.T, items []account.Entry) *tuiModel {
+	t.Helper()
+
+	v, err := vault.NewVault(t.TempDir()+"/vault.enc", "test-pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i := range items {
+		if err := v.Add(items[i], false); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	m := newTUIModel(v.List())
+	m.unlocked = v
+
+	return m
+}
+
 func TestTUIEditLabelLimits(t *testing.T) {
 	item := account.Entry{
-		Issuer: strings.Repeat("x", 33), Account: strings.Repeat("y", 65),
+		Issuer: strings.Repeat("x", 32), Account: strings.Repeat("y", 64),
 		Secret: testTUISecret, Digits: 6, Period: 1234567, Algorithm: account.AlgoSHA1,
 	}
-	m := newTUIModel([]account.Entry{item})
+	m := newEditTestModel(t, []account.Entry{item})
 	m.startEdit()
+	m.edit.issuer.SetValue(strings.Repeat("x", 33))
+	m.edit.account.SetValue(strings.Repeat("y", 65))
 	m.submitEdit()
 
 	if m.screen != screenEdit || !strings.Contains(m.edit.err, "issuer") {
@@ -868,7 +891,7 @@ func TestTUIEditView(t *testing.T) {
 		},
 	}
 
-	m := newTUIModel(items)
+	m := newEditTestModel(t, items)
 
 	// Press 'e' to open the full edit view for the selected pinned item ("github:work").
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
