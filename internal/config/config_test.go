@@ -34,7 +34,7 @@ func TestLoadAndEnsureConfigFile(t *testing.T) {
 	}
 
 	if c.AutoLock != 5*time.Minute || c.ClipboardClear != 30*time.Second ||
-		c.SmartCopy != 5*time.Second {
+		c.MinValidity != 5*time.Second {
 		t.Fatalf("unexpected durations: %+v", c)
 	}
 
@@ -81,7 +81,7 @@ defaults:
 
 	if loaded.VaultName != "work" || loaded.DefaultVaultName != "work" ||
 		loaded.AutoLock != 2*time.Minute || loaded.ClipboardClear != 15*time.Second ||
-		loaded.SmartCopy != 7*time.Second || loaded.Icons || !loaded.SearchOnStart ||
+		loaded.MinValidity != 7*time.Second || loaded.Icons || !loaded.SearchOnStart ||
 		!loaded.PrivacyMode || loaded.Defaults.Digits != 8 || loaded.Defaults.Period != 60 ||
 		loaded.Defaults.Algorithm != account.AlgoSHA256 {
 		t.Fatalf("custom config mismatch: %+v", loaded)

@@ -134,7 +134,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 
 	return withVault(cmd, false, func(cfg *config.Config, v *vault.Vault) error {
 		if !minValiditySet && copyCode && !next {
-			minValidity = cfg.SmartCopy
+			minValidity = cfg.MinValidity
 		}
 
 		items := v.Find(serviceName)

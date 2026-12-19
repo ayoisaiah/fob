@@ -144,7 +144,7 @@ func newTUIAt(items []account.Entry, now func() time.Time) *tuiModel {
 			icons:          true,
 			autoLock:       config.DefaultAutoLock,
 			clipboardClear: config.DefaultClipboardClear,
-			smartCopy:      config.DefaultSmartCopy,
+			smartCopy:      config.DefaultMinValidity,
 		},
 	}
 	m.lastActivity = m.now
@@ -202,7 +202,7 @@ func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 		icons:          cfg.Icons,
 		autoLock:       cfg.AutoLock,
 		clipboardClear: cfg.ClipboardClear,
-		smartCopy:      cfg.SmartCopy,
+		smartCopy:      cfg.MinValidity,
 		usePassword:    cmd.Bool("password"),
 	}
 
