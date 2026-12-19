@@ -17,20 +17,36 @@ const (
 
 var validVaultName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
+// VaultPath returns the encrypted vault file path for name inside dir.
+func VaultPath(dir, name string) string {
+	if name == DefaultVault {
+		return filepath.Join(dir, VaultFilename)
+	}
+
+	return filepath.Join(dir, vaultPrefix+name+".enc")
+}
+
+func normalizeVaultName(name string) (string, error) {
+	name = strings.ToLower(name)
+	if !validVaultName.MatchString(name) {
+		return "", errors.New(
+			"vault names must start with a letter or digit and contain up to 64 ASCII letters, digits, underscores or hyphens",
+		)
+	}
+
+	return name, nil
+}
+
 // WithVault keeps the original vault path for the default vault.
 func WithVault(name string) Option {
 	return func(c *Config) error {
-		name = strings.ToLower(name)
-		if !validVaultName.MatchString(name) {
-			return errors.New(
-				"vault names must start with a letter or digit and contain up to 64 ASCII letters, digits, underscores or hyphens",
-			)
+		normalized, err := normalizeVaultName(name)
+		if err != nil {
+			return err
 		}
 
-		c.VaultName = name
-		if name != DefaultVault {
-			c.Paths.Vault = filepath.Join(filepath.Dir(c.Paths.Vault), vaultPrefix+name+".enc")
-		}
+		c.VaultName = normalized
+		c.Paths.Vault = VaultPath(filepath.Dir(c.Paths.Vault), normalized)
 
 		return nil
 	}

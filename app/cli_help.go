@@ -137,7 +137,12 @@ func envHelp() string {
 	%s
 
   %s
+	%s
+
+  %s
 	%s`,
+		pterm.Green("FOB_VAULT"),
+		localize.T("help.env.vault"),
 		pterm.Green("FOB_PASS"),
 		localize.T("help.env.pass"),
 		pterm.Green("FOB_NEW_PASS"),

@@ -173,6 +173,65 @@ func TestViperConfig(t *testing.T) {
 		t.Fatal("privacy_mode should default to disabled")
 	}
 
+	if c.DefaultVaultName != DefaultVault || c.VaultName != DefaultVault {
+		t.Fatalf(
+			"default_vault should default to %q, got %q/%q",
+			DefaultVault,
+			c.DefaultVaultName,
+			c.VaultName,
+		)
+	}
+
+	if err := os.WriteFile(cfgPath, []byte("default_vault: Personal\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WithViperConfig()(c); err != nil {
+		t.Fatalf("unexpected error for valid default_vault: %v", err)
+	}
+
+	if c.DefaultVaultName != "personal" || c.VaultName != "personal" ||
+		filepath.Base(c.Paths.Vault) != "vault-personal.enc" {
+		t.Fatalf(
+			"unexpected default_vault resolution: default=%q active=%q path=%q",
+			c.DefaultVaultName,
+			c.VaultName,
+			c.Paths.Vault,
+		)
+	}
+
+	if err := WithVault(DefaultVault)(c); err != nil || c.VaultName != DefaultVault ||
+		filepath.Base(c.Paths.Vault) != VaultFilename {
+		t.Fatalf(
+			"WithVault(default) did not reset vault path: name=%q path=%q err=%v",
+			c.VaultName,
+			c.Paths.Vault,
+			err,
+		)
+	}
+
+	if err := os.WriteFile(cfgPath, []byte("default_vault: \"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WithViperConfig()(c); err != nil || c.DefaultVaultName != DefaultVault ||
+		filepath.Base(c.Paths.Vault) != VaultFilename {
+		t.Fatalf(
+			"empty default_vault should fall back to default: name=%q path=%q err=%v",
+			c.DefaultVaultName,
+			c.Paths.Vault,
+			err,
+		)
+	}
+
+	if err := os.WriteFile(cfgPath, []byte("default_vault: \"bad name!\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WithViperConfig()(c); err == nil {
+		t.Fatal("expected error for invalid default_vault")
+	}
+
 	if err := os.WriteFile(cfgPath, []byte("icons: false\nprivacy_mode: true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

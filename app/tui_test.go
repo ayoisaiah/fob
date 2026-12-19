@@ -1182,7 +1182,7 @@ func TestTUIPrivacyMode(t *testing.T) {
 	}
 
 	// Cycle: off -> selected only.
-	_, _ = m.Update(tea.KeyPressMsg{Code: 'v', Text: "v"})
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
 	if m.privacy != privacySelectedOnly || !strings.Contains(m.toast, "selected account only") {
 		t.Fatalf("expected privacySelectedOnly, got mode=%v toast=%q", m.privacy, m.toast)
 	}
@@ -1213,7 +1213,7 @@ func TestTUIPrivacyMode(t *testing.T) {
 	}
 
 	// Cycle: selected only -> hide all.
-	_, _ = m.Update(tea.KeyPressMsg{Code: 'v', Text: "v"})
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
 	if m.privacy != privacyHideAll || !strings.Contains(m.toast, "all codes hidden") {
 		t.Fatalf("expected privacyHideAll, got mode=%v toast=%q", m.privacy, m.toast)
 	}
@@ -1248,7 +1248,7 @@ func TestTUIPrivacyMode(t *testing.T) {
 	}
 
 	// Cycle: hide all -> off.
-	_, _ = m.Update(tea.KeyPressMsg{Code: 'v', Text: "v"})
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
 	if m.privacy != privacyOff || !strings.Contains(m.toast, "all codes visible") {
 		t.Fatalf("expected privacyOff, got mode=%v toast=%q", m.privacy, m.toast)
 	}

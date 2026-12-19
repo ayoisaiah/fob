@@ -201,13 +201,13 @@ func (m *tuiModel) editKey(msg tea.KeyPressMsg) tea.Cmd {
 	case keyEnter:
 		m.submitEdit()
 		return nil
-	case "tab", "down", "ctrl+n":
+	case "tab", keyDown, "ctrl+n":
 		ed.err = ""
 		ed.confirmSensitive = false
 		ed.setFocus((ed.focus + 1) % editFieldCount)
 
 		return nil
-	case "shift+tab", "up", "ctrl+p":
+	case "shift+tab", keyUp, "ctrl+p":
 		ed.err = ""
 		ed.confirmSensitive = false
 		ed.setFocus((ed.focus - 1 + editFieldCount) % editFieldCount)

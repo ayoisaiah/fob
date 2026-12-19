@@ -78,15 +78,16 @@ func (o *NewOpts) Label() string {
 
 type (
 	Config struct {
-		Paths          *AppPaths     `mapstructure:"-"`
-		New            *NewOpts      `mapstructure:"defaults"`
-		VaultName      string        `mapstructure:"-"`
-		AutoLock       time.Duration `mapstructure:"-"`
-		ClipboardClear time.Duration `mapstructure:"-"`
-		SmartCopy      time.Duration `mapstructure:"-"`
-		Icons          bool          `mapstructure:"icons"`
-		SearchOnStart  bool          `mapstructure:"search_on_start"`
-		PrivacyMode    bool          `mapstructure:"privacy_mode"`
+		Paths            *AppPaths     `mapstructure:"-"`
+		New              *NewOpts      `mapstructure:"defaults"`
+		VaultName        string        `mapstructure:"-"`
+		DefaultVaultName string        `mapstructure:"default_vault"`
+		AutoLock         time.Duration `mapstructure:"-"`
+		ClipboardClear   time.Duration `mapstructure:"-"`
+		SmartCopy        time.Duration `mapstructure:"-"`
+		Icons            bool          `mapstructure:"icons"`
+		SearchOnStart    bool          `mapstructure:"search_on_start"`
+		PrivacyMode      bool          `mapstructure:"privacy_mode"`
 	}
 
 	// Option is a function that modifies Config.

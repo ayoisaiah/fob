@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/mail"
+	"os"
 	"strings"
 
 	"github.com/urfave/cli/v3"
@@ -99,7 +100,14 @@ func commandConfig(cmd *cli.Command, opts ...config.Option) (*config.Config, err
 	const baseOptionCount = 2
 
 	base := make([]config.Option, 0, baseOptionCount+len(opts))
-	base = append(base, config.WithVault(cmd.String("vault")), config.WithViperConfig())
+	base = append(base, config.WithViperConfig())
+
+	switch {
+	case cmd.IsSet("vault"):
+		base = append(base, config.WithVault(cmd.String("vault")))
+	case os.Getenv("FOB_VAULT") != "":
+		base = append(base, config.WithVault(os.Getenv("FOB_VAULT")))
+	}
 
 	return config.Init(append(base, opts...)...)
 }

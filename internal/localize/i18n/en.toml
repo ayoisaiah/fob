@@ -18,6 +18,7 @@ fob [OPTIONS] [QUERY]
 
   [help.env]
     heading = "ENVIRONMENT VARIABLES"
+    vault = "Default vault name for the current shell session."
     pass = "Vault master password for non-interactive unlock."
     new_pass = "New vault master password when running passwd non-interactively."
     backup_pass = "Backup password for encrypted fob or Aegis import or export."
@@ -98,6 +99,7 @@ Run 'fob <command> --help' for more information on a command.
     pin_unpin = "pin/unpin"
     add = "add"
     edit = "edit"
+    vaults = "vaults"
     privacy = "privacy"
     lock = "lock"
     help = "help"
@@ -175,6 +177,16 @@ Run 'fob <command> --help' for more information on a command.
     actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
     pin = "pin"
     unpin = "unpin"
+
+  [tui.vaults]
+    title = "Switch Vault"
+    current = "(current)"
+    switch = "switch"
+    unlock = "unlock"
+    back = "back"
+    list_error = "Could not list vaults"
+    missing = "Vault '{{.Vault}}' no longer exists"
+    switched = "✓ Switched to {{.Vault}}"
 
   [tui.lock]
     status_min = "🔓 locks in {{.Minutes}}m"

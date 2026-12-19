@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/viper"
@@ -67,6 +68,17 @@ func WithViperConfig() Option {
 
 		c.SmartCopy = smartCopy
 
+		defaultVault := strings.TrimSpace(v.GetString("default_vault"))
+		if defaultVault == "" {
+			defaultVault = DefaultVault
+		}
+
+		if err := WithVault(defaultVault)(c); err != nil {
+			return fmt.Errorf("invalid config default_vault: %w", err)
+		}
+
+		c.DefaultVaultName = c.VaultName
+
 		return validateDefaults(c.New)
 	}
 }
@@ -81,6 +93,7 @@ func parseDuration(v *viper.Viper, key, example string) (time.Duration, error) {
 }
 
 func setupViper(v *viper.Viper) {
+	v.SetDefault("default_vault", DefaultVault)
 	v.SetDefault("icons", true)
 	v.SetDefault("search_on_start", false)
 	v.SetDefault("privacy_mode", false)

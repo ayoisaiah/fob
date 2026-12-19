@@ -124,7 +124,7 @@ func (m *tuiModel) lockView() string {
 	prompt := primary.Render(
 		localize.TWithOpts(&i18n.LocalizeConfig{
 			MessageID:    "tui.lock.title",
-			TemplateData: map[string]string{"Vault": m.vaultName},
+			TemplateData: map[string]string{templateVault: m.vaultName},
 		}),
 	) + "\n\n" + m.password.View() + "\n\n" + dim.Render(
 		localize.T("tui.lock.hint"),

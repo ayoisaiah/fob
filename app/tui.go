@@ -21,10 +21,13 @@ const (
 	keyCtrlC           = "ctrl+c"
 	keyEsc             = "esc"
 	keyEnter           = "enter"
+	keyUp              = "up"
+	keyDown            = "down"
 	defaultTermWidth   = 80
 	defaultTermHeight  = 24
 	searchInputPadding = 24
 	templateSeconds    = "Seconds"
+	templateVault      = "Vault"
 )
 
 type (
@@ -45,39 +48,45 @@ const (
 )
 
 type tuiModel struct {
-	toastUntil     time.Time
-	pendingCopyAt  time.Time
-	now            time.Time
-	lastActivity   time.Time
-	pinned         map[string]bool
-	readClip       func() string
-	nowFunc        func() time.Time
-	edit           *editState
-	unlocked       *vault.Vault
-	help           help.Model
-	vaultName      string
-	toast          string
-	unlockError    string
-	vaultPath      string
-	rows           []row
-	accounts       []vault.Item
-	password       textinput.Model
-	query          textinput.Model
-	cursor         int
-	autoLock       time.Duration
-	clipboardClear time.Duration
-	smartCopy      time.Duration
-	height         int
-	width          int
-	offset         int
-	sharedPeriod   int
-	privacy        privacyMode
-	locked         bool
-	searching      bool
-	editing        bool
-	showTTL        bool
-	icons          bool
-	pendingG       bool
+	toastUntil        time.Time
+	pendingCopyAt     time.Time
+	now               time.Time
+	lastActivity      time.Time
+	pinned            map[string]bool
+	readClip          func() string
+	nowFunc           func() time.Time
+	listVaults        func() ([]string, error)
+	openVaultKeychain func(string) (*vault.Vault, error)
+	edit              *editState
+	switcher          *vaultSwitcherState
+	unlocked          *vault.Vault
+	help              help.Model
+	vaultName         string
+	toast             string
+	unlockError       string
+	vaultPath         string
+	rows              []row
+	accounts          []vault.Item
+	password          textinput.Model
+	query             textinput.Model
+	cursor            int
+	autoLock          time.Duration
+	clipboardClear    time.Duration
+	smartCopy         time.Duration
+	height            int
+	width             int
+	offset            int
+	sharedPeriod      int
+	privacy           privacyMode
+	locked            bool
+	searching         bool
+	editing           bool
+	switching         bool
+	usePassword       bool
+	showTTL           bool
+	icons             bool
+	pendingG          bool
+	hasMultipleVaults bool
 }
 
 func newPanelInput(placeholder string) textinput.Model {
@@ -169,6 +178,13 @@ func tuiAction(_ context.Context, cmd *cli.Command) error {
 	m.clipboardClear = cfg.ClipboardClear
 
 	m.smartCopy = cfg.SmartCopy
+
+	m.usePassword = cmd.Bool("password")
+
+	if names, err := config.VaultNames(); err == nil && len(names) > 1 {
+		m.hasMultipleVaults = true
+	}
+
 	if cmd.Bool("privacy") || cfg.PrivacyMode {
 		m.privacy = privacySelectedOnly
 	}
@@ -507,6 +523,17 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
+		if m.switching && m.switcher != nil {
+			m.switcher.scroll(m.height)
+
+			if m.switcher.needsPassword {
+				m.switcher.password.SetWidth(passwordWidth(m.width))
+				m.switcher.password.SetCursor(m.switcher.password.Position())
+			}
+
+			return m, nil
+		}
+
 		m.query.SetWidth(max(1, m.width-searchInputPadding))
 		m.query.SetCursor(m.query.Position())
 	case tea.KeyPressMsg:
@@ -520,6 +547,11 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 			m.password, cmd = m.password.Update(msg)
 
+			return m, cmd
+		}
+
+		if m.switching {
+			cmd := m.switcherPaste(msg)
 			return m, cmd
 		}
 
@@ -542,18 +574,28 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 		return m.lockedKey(msg)
 	}
 
+	if msg.String() == keyCtrlC {
+		return tea.Quit
+	}
+
+	if m.switching {
+		m.lastActivity = m.now
+		return m.switcherKey(msg)
+	}
+
+	if m.editing {
+		m.lastActivity = m.now
+		return m.editKey(msg)
+	}
+
 	wasPendingG := m.pendingG
 	m.pendingG = false
 
 	m.lastActivity = m.now
 	switch {
-	case msg.String() == keyCtrlC:
-		return tea.Quit
-	case m.editing:
-		return m.editKey(msg)
-	case msg.String() == "up":
+	case msg.String() == keyUp:
 		m.move(-1)
-	case msg.String() == "down":
+	case msg.String() == keyDown:
 		m.move(1)
 	case msg.String() == keyEnter:
 		return m.copySelected(false, false)
@@ -598,12 +640,23 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 		return m.copySelected(false, true)
 	case key.Matches(msg, keys.next):
 		return m.copySelected(true, false)
+	default:
+		return m.handleActionKey(msg)
+	}
+
+	return nil
+}
+
+func (m *tuiModel) handleActionKey(msg tea.KeyPressMsg) tea.Cmd {
+	switch {
 	case key.Matches(msg, keys.pin):
 		m.togglePin()
 	case key.Matches(msg, keys.pinUp):
 		m.movePin(-1)
 	case key.Matches(msg, keys.pinDown):
 		m.movePin(1)
+	case key.Matches(msg, keys.vaults):
+		return m.openVaultSwitcher()
 	case key.Matches(msg, keys.privacy):
 		m.cyclePrivacy()
 	case key.Matches(msg, keys.help):

@@ -617,6 +617,8 @@ func (m *tuiModel) View() tea.View {
 		content = ""
 	case m.locked:
 		content = m.lockView()
+	case m.switching:
+		content = m.vaultSwitcherView()
 	case m.editing:
 		content = m.editView()
 	default:

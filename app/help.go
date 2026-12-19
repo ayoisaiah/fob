@@ -12,7 +12,8 @@ import (
 )
 
 type keyMap struct {
-	move, top, bottom, search, copy, copyQuit, next, pin, pinUp, pinDown, add, edit, privacy, lock, help, quit key.Binding
+	move, top, bottom, search, copy, copyQuit, next, pin, pinUp, pinDown, add, edit, vaults, privacy, lock, help, quit key.Binding
+	showVaults                                                                                                         bool
 }
 
 func binding(label, desc string, names ...string) key.Binding {
@@ -37,13 +38,14 @@ var keys = keyMap{
 	add:      binding("a", localize.T("tui.help.add")),
 	lock:     binding("l", localize.T("tui.help.lock")),
 	edit:     binding("e", localize.T("tui.help.edit")),
-	privacy:  binding("v", localize.T("tui.help.privacy")),
+	vaults:   binding("v", localize.T("tui.help.vaults")),
+	privacy:  binding("h", localize.T("tui.help.privacy")),
 	help:     binding("?", localize.T("tui.help.help")),
 	quit:     binding("q", localize.T("tui.help.quit"), "q", "ctrl+c", keyEsc),
 }
 
 func (k *keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{
+	b := []key.Binding{
 		k.move,
 		k.search,
 		k.copy,
@@ -52,24 +54,31 @@ func (k *keyMap) ShortHelp() []key.Binding {
 		k.pin,
 		k.add,
 		k.edit,
-		k.privacy,
-		k.help,
-		k.quit,
 	}
+	if k.showVaults {
+		b = append(b, k.vaults)
+	}
+
+	return append(b, k.privacy, k.help, k.quit)
 }
 
 func (k *keyMap) FullHelp() [][]key.Binding {
+	actions := []key.Binding{
+		binding("p", localize.T("tui.help.pin_unpin")),
+		binding("J/K", "reorder pin"),
+		k.add,
+		k.edit,
+	}
+	if k.showVaults {
+		actions = append(actions, k.vaults)
+	}
+
+	actions = append(actions, k.privacy, k.lock)
+
 	return [][]key.Binding{
 		{k.move, k.top, k.bottom, binding("1-9", "copy pinned")},
 		{k.search, binding("esc", localize.T("tui.help.clear_leave")), k.copy, k.copyQuit, k.next},
-		{
-			binding("p", localize.T("tui.help.pin_unpin")),
-			binding("J/K", "reorder pin"),
-			k.add,
-			k.edit,
-			k.privacy,
-			k.lock,
-		},
+		actions,
 		{k.help, k.quit, binding("ctrl+c", localize.T("tui.help.quit"))},
 	}
 }
@@ -90,11 +99,14 @@ func newHelp() help.Model {
 }
 
 func (m *tuiModel) footer() string {
+	km := keys
+	km.showVaults = m.hasMultipleVaults
+
 	if m.help.ShowAll {
-		return m.help.View(&keys)
+		return m.help.View(&km)
 	}
 
-	b := keys.ShortHelp()
+	b := km.ShortHelp()
 	split := len(b) - 2
 
 	right := m.help.ShortHelpView(b[split:])
