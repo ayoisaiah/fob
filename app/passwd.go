@@ -11,10 +11,9 @@ import (
 )
 
 var passwdCmd = cli.Command{
-	Name:    "passwd",
-	Aliases: []string{"password", "change-password"},
-	Usage:   localize.T("cmd.passwd.usage"),
-	Action:  passwdAction,
+	Name:   "passwd",
+	Usage:  localize.T("cmd.passwd.usage"),
+	Action: passwdAction,
 }
 
 func passwdAction(_ context.Context, cmd *cli.Command) error {

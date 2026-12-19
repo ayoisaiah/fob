@@ -46,7 +46,7 @@ type Config struct {
 	Defaults         account.Entry `mapstructure:"defaults"`
 	AutoLock         time.Duration `mapstructure:"auto_lock"`
 	ClipboardClear   time.Duration `mapstructure:"clipboard_clear"`
-	SmartCopy        time.Duration `mapstructure:"smart_copy"`
+	SmartCopy        time.Duration `mapstructure:"min_validity"`
 	Icons            bool          `mapstructure:"icons"`
 	SearchOnStart    bool          `mapstructure:"search_on_start"`
 	PrivacyMode      bool          `mapstructure:"privacy_mode"`
@@ -173,7 +173,7 @@ func setupViper(v *viper.Viper) {
 	v.SetDefault("privacy_mode", false)
 	v.SetDefault("auto_lock", DefaultAutoLock.String())
 	v.SetDefault("clipboard_clear", DefaultClipboardClear.String())
-	v.SetDefault("smart_copy", DefaultSmartCopy.String())
+	v.SetDefault("min_validity", DefaultSmartCopy.String())
 	v.SetDefault("defaults.digits", account.DefaultDigits)
 	v.SetDefault("defaults.period", account.DefaultPeriod)
 	v.SetDefault("defaults.algorithm", account.AlgoSHA1)
@@ -187,7 +187,7 @@ func validateDurations(c *Config) error {
 	}{
 		{"auto_lock", "5m", c.AutoLock},
 		{"clipboard_clear", "30s", c.ClipboardClear},
-		{"smart_copy", "5s", c.SmartCopy},
+		{"min_validity", "5s", c.SmartCopy},
 	} {
 		if tc.val < 0 {
 			return fmt.Errorf(

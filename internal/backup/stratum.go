@@ -13,7 +13,7 @@ const stratumTOTP = 2
 
 var stratumFormat = Format{
 	Name:    FormatStratum,
-	Aliases: []string{"authenticator-pro", "authenticatorpro"},
+	Aliases: []string{"authenticator-pro"},
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parseStratumBackup(data)
 	},

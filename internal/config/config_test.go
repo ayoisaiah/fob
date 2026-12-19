@@ -61,7 +61,7 @@ func TestLoadAndEnsureConfigFile(t *testing.T) {
 default_vault: work
 auto_lock: 2m
 clipboard_clear: 15s
-smart_copy: 7s
+min_validity: 7s
 icons: false
 search_on_start: true
 privacy_mode: true

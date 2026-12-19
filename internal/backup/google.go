@@ -62,7 +62,7 @@ var (
 
 var googleFormat = Format{
 	Name:    FormatGoogle,
-	Aliases: []string{"google-auth", "otpauth-migration"},
+	Aliases: []string{"otpauth-migration"},
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parseLineBackup(data, FormatGoogle)
 	},

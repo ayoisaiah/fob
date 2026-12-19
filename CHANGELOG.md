@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- Renamed config key `smart_copy` to `min_validity` to match the `--min-validity` CLI flag.
+- Removed config key `defaults.type` (`fob` is TOTP-only).
+- Dropped command aliases `delete` (use `rm` or `remove`), `password`, and `change-password` (use `passwd`).
+- Trimmed backup format aliases to one each: dropped `uris` (keep `uri`), `authenticatorpro` (keep `authenticator-pro`), and `google-auth` (keep `otpauth-migration`).
+- Vaults with more than one password slot are now rejected as corrupt to prevent repeated Argon2id derivations on crafted files.
+
 ## v0.2.0 (2026-12-19)
 
 ### Breaking

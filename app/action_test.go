@@ -205,7 +205,7 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 		t.Errorf("negative min-validity: got %v, want %v", err, errInvalidMinValidity)
 	}
 
-	// Default smart_copy is 5s -> waits when < 5s remaining
+	// Default min_validity is 5s -> waits when < 5s remaining
 	copied, waited = "", 0
 	if _, err := run("", testGitHubIssuer, "-c"); err != nil || copied != wantNext ||
 		waited != 3*time.Second {
@@ -230,9 +230,9 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 		t.Fatalf("min-validity: err=%v out=%q want=%q waited=%v", err, out, wantNext, waited)
 	}
 
-	// Configure smart_copy: 0 -> fob github -c does not wait
+	// Configure min_validity: 0 -> fob github -c does not wait
 	cfgPath := filepath.Join(cfgDir, "config.yaml")
-	if err := os.WriteFile(cfgPath, []byte("smart_copy: 0\n"), 0o600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte("min_validity: 0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -249,8 +249,8 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 		)
 	}
 
-	// Re-enable smart_copy: 5s and verify explicit --min-validity 0s overrides it
-	if err := os.WriteFile(cfgPath, []byte("smart_copy: 5s\n"), 0o600); err != nil {
+	// Re-enable min_validity: 5s and verify explicit --min-validity 0s overrides it
+	if err := os.WriteFile(cfgPath, []byte("min_validity: 5s\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 

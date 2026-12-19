@@ -18,7 +18,7 @@ var errRemoveUsage = errors.New("specify an authenticator to remove (e.g. 'fob r
 
 var rmCmd = cli.Command{
 	Name:      "rm",
-	Aliases:   []string{"remove", "delete"},
+	Aliases:   []string{"remove"},
 	Usage:     localize.T("cmd.rm.usage"),
 	ArgsUsage: "<issuer>[:<account>]",
 	Flags: []cli.Flag{

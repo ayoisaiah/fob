@@ -13,7 +13,7 @@ import (
 
 var otpauthFormat = Format{
 	Name:    FormatOTPAuth,
-	Aliases: []string{"uri", "uris"},
+	Aliases: []string{"uri"},
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parseLineBackup(data, FormatOTPAuth)
 	},
