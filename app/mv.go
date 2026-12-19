@@ -80,7 +80,11 @@ func mvAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	renamed, err := v.Rename(target.Label(), newIssuer, newAccount)
+	updated := target
+	updated.Issuer = newIssuer
+	updated.Account = newAccount
+
+	renamed, err := v.Update(target.Label(), &updated)
 	if err != nil {
 		return err
 	}

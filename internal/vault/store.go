@@ -12,8 +12,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/ayoisaiah/fob/pkg/config"
@@ -44,8 +46,28 @@ var (
 	ErrNotFobVault  = errors.New("not a fob vault")
 )
 
-// Save encrypts and writes the vault to disk atomically under a file lock.
-func (v *Vault) Save() error {
+// update applies fn to copies of Items and slots and commits them only after a successful save.
+func (v *Vault) update(fn func(items map[string]Item, slots *[]Slot) error) error {
+	items, slots := maps.Clone(v.Items), slices.Clone(v.slots)
+	if items == nil {
+		items = make(map[string]Item)
+	}
+
+	if err := fn(items, &slots); err != nil {
+		return err
+	}
+
+	if err := v.save(items, slots); err != nil {
+		return err
+	}
+
+	v.Items, v.slots = items, slots
+
+	return nil
+}
+
+// save encrypts and writes items and slots to disk atomically under a file lock.
+func (v *Vault) save(items map[string]Item, slots []Slot) error {
 	const vaultDirMode = 0o700
 
 	dir := filepath.Dir(v.filePath)
@@ -74,7 +96,9 @@ func (v *Vault) Save() error {
 		return ErrVaultChanged
 	}
 
-	payload, err := v.seal()
+	now := time.Now()
+
+	payload, err := v.seal(items, slots, now)
 	if err != nil {
 		return err
 	}
@@ -106,23 +130,30 @@ func (v *Vault) Save() error {
 	}
 
 	v.revision = sha256.Sum256(payload)
+	v.UpdatedAt = now
 
 	return nil
 }
 
-func (v *Vault) seal() ([]byte, error) {
-	if len(v.dek) != dekLen || len(v.slots) == 0 {
+func (v *Vault) seal(items map[string]Item, slots []Slot, updatedAt time.Time) ([]byte, error) {
+	if len(v.dek) != dekLen || len(slots) == 0 {
 		return nil, errors.New("vault encryption key is not initialized")
 	}
 
-	v.UpdatedAt = time.Now()
+	snapshot := struct {
+		UpdatedAt time.Time       `json:"updated_at"`
+		Items     map[string]Item `json:"items"`
+	}{
+		UpdatedAt: updatedAt,
+		Items:     items,
+	}
 
-	plaintext, err := json.Marshal(v)
+	plaintext, err := json.Marshal(snapshot)
 	if err != nil {
 		return nil, fmt.Errorf("json marshal error: %w", err)
 	}
 
-	header := encodeHeader(v.fileID, v.slots)
+	header := encodeHeader(v.fileID, slots)
 
 	ciphertext, err := encrypt(plaintext, v.dek, header)
 	if err != nil {
@@ -215,11 +246,11 @@ func MarshalEncryptedBackup(entries []config.NewOpts, password string) ([]byte, 
 	}
 	defer v.Lock()
 
-	if err := v.StageImport(entries); err != nil {
+	if _, err := stageImport(v.Items, entries, false); err != nil {
 		return nil, err
 	}
 
-	return v.seal()
+	return v.seal(v.Items, v.slots, time.Now())
 }
 
 // UnmarshalEncryptedBackup decrypts a v3 encrypted backup file using passwordFn.

@@ -337,7 +337,7 @@ func (m *tuiModel) submitEdit() {
 		candidate.Digits = digits
 		candidate.Period = period
 
-		saved, err := m.unlocked.UpdateItem(ed.target, &candidate)
+		saved, err := m.unlocked.Update(ed.target, &candidate)
 		if err != nil {
 			ed.err = err.Error()
 			ed.confirmSensitive = false

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -419,53 +420,59 @@ func (m *tuiModel) cyclePrivacy() {
 	}
 }
 
+func (m *tuiModel) pinnedLabels() []string {
+	var labels []string
+
+	for i := range m.rows {
+		if m.rows[i].pinIndex > 0 && m.rows[i].item != nil {
+			labels = append(labels, m.rows[i].item.Label())
+		}
+	}
+
+	return labels
+}
+
 func (m *tuiModel) togglePin() {
-	if len(m.rows) == 0 {
+	if len(m.rows) == 0 || m.rows[m.cursor].item == nil {
 		return
 	}
 
 	label := m.rows[m.cursor].item.Label()
-
 	pin := !m.pinned[label]
-	if m.unlocked != nil && m.unlocked.SetPinned(label, pin) != nil {
+
+	labels := m.pinnedLabels()
+	if pin {
+		labels = append(labels, label)
+	} else {
+		labels = slices.DeleteFunc(labels, func(l string) bool { return l == label })
+	}
+
+	if m.unlocked != nil && m.unlocked.SetPins(labels) != nil {
 		m.notify(localize.T("tui.toast.pin_error"))
 		return
 	}
 
 	if pin {
 		m.pinned[label] = true
-		maxOrder := 0
-
-		for i := range m.accounts {
-			if m.accounts[i].Pinned && m.accounts[i].PinOrder > maxOrder {
-				maxOrder = m.accounts[i].PinOrder
-			}
-		}
-
-		for i := range m.accounts {
-			if m.accounts[i].Label() == label {
-				m.accounts[i].Pinned = true
-				if maxOrder > 0 {
-					m.accounts[i].PinOrder = maxOrder + 1
-				}
-
-				break
-			}
-		}
 	} else {
 		delete(m.pinned, label)
-
-		for i := range m.accounts {
-			if m.accounts[i].Label() == label {
-				m.accounts[i].Pinned = false
-				m.accounts[i].PinOrder = 0
-
-				break
-			}
-		}
 	}
 
+	m.applyPinOrder(labels)
 	m.rebuild(label)
+}
+
+func (m *tuiModel) applyPinOrder(labels []string) {
+	orders := make(map[string]int, len(labels))
+	for i, l := range labels {
+		orders[l] = i + 1
+	}
+
+	for i := range m.accounts {
+		order := orders[m.accounts[i].Label()]
+		m.accounts[i].Pinned = order > 0
+		m.accounts[i].PinOrder = order
+	}
 }
 
 func (m *tuiModel) movePin(delta int) {
@@ -496,22 +503,12 @@ func (m *tuiModel) movePin(delta int) {
 
 	labels[curIdx], labels[target] = labels[target], labels[curIdx]
 
-	if m.unlocked != nil && m.unlocked.SetPinOrder(labels) != nil {
+	if m.unlocked != nil && m.unlocked.SetPins(labels) != nil {
 		m.notify(localize.T("tui.toast.pin_error"))
 		return
 	}
 
-	orders := make(map[string]int, len(labels))
-	for i, label := range labels {
-		orders[label] = i + 1
-	}
-
-	for i := range m.accounts {
-		if order, ok := orders[m.accounts[i].Label()]; ok {
-			m.accounts[i].PinOrder = order
-		}
-	}
-
+	m.applyPinOrder(labels)
 	m.rebuild(labels[target])
 }
 

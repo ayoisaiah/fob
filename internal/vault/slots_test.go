@@ -163,7 +163,7 @@ func TestVault_SwappedSlotRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := vA.Save(); err != nil {
+	if err := vA.save(vA.Items, vA.slots); err != nil {
 		t.Fatal(err)
 	}
 
@@ -172,7 +172,7 @@ func TestVault_SwappedSlotRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := vB.Save(); err != nil {
+	if err := vB.save(vB.Items, vB.slots); err != nil {
 		t.Fatal(err)
 	}
 
@@ -429,7 +429,7 @@ func TestChangeSecondPasswordSlot(t *testing.T) {
 	}
 
 	v.slots = append(v.slots, second)
-	if err := v.Save(); err != nil {
+	if err := v.save(v.Items, v.slots); err != nil {
 		t.Fatal(err)
 	}
 
@@ -475,7 +475,7 @@ func TestEncryptedBackupValidation(t *testing.T) {
 	} {
 		v.Items[testIssuer] = tc.item
 
-		raw, err := v.seal()
+		raw, err := v.seal(v.Items, v.slots, v.UpdatedAt)
 		if err != nil {
 			t.Fatal(err)
 		}

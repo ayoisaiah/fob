@@ -91,12 +91,11 @@ func (v *Vault) addKeychainSlot(kc Keychain) error {
 		WrappedDEK: wrapped,
 	}
 
-	oldSlots := slices.Clone(v.slots)
-	v.slots = append(v.slots, slot)
-
-	if err := v.Save(); err != nil {
-		v.slots = oldSlots
-
+	err = v.update(func(_ map[string]Item, slots *[]Slot) error {
+		*slots = append(*slots, slot)
+		return nil
+	})
+	if err != nil {
 		return errors.Join(err, deleteKeychainKey(kc, account))
 	}
 
@@ -117,15 +116,15 @@ func (v *Vault) DisableKeychain(kc Keychain) (bool, error) {
 		return false, err
 	}
 
-	oldSlots := v.slots
-	v.slots = slices.DeleteFunc(slices.Clone(oldSlots), func(s Slot) bool {
-		_, local := keys[s.ID]
-		return local
+	err = v.update(func(_ map[string]Item, slots *[]Slot) error {
+		*slots = slices.DeleteFunc(*slots, func(s Slot) bool {
+			_, local := keys[s.ID]
+			return local
+		})
+
+		return nil
 	})
-
-	if err := v.Save(); err != nil {
-		v.slots = oldSlots
-
+	if err != nil {
 		return false, err
 	}
 

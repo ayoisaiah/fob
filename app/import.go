@@ -88,9 +88,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	skipDuplicates := cmd.Bool("skip-duplicates")
 
 	if cmd.Bool("dry-run") {
-		preview := vault.Vault{Items: make(map[string]vault.Item)}
-
-		res, err := preview.StageImportWithOptions(entries, skipDuplicates)
+		res, err := vault.PreviewImport(entries, skipDuplicates)
 		if err != nil {
 			return err
 		}
@@ -126,15 +124,9 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	res, err := v.StageImportWithOptions(entries, skipDuplicates)
+	res, err := v.Import(entries, skipDuplicates)
 	if err != nil {
 		return err
-	}
-
-	if res.Imported > 0 {
-		if err := v.Save(); err != nil {
-			return err
-		}
 	}
 
 	if res.Duplicates > 0 {

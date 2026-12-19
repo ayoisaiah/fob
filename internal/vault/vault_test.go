@@ -83,7 +83,7 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 		t.Fatal("missing pin should default to false")
 	}
 
-	if err := loaded.SetPinned(item.Label(), true); err != nil {
+	if err := loaded.SetPins([]string{item.Label()}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -95,6 +95,8 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 	saved, ok := reopened.Get(item.Label())
 
 	item.Pinned = true
+
+	item.PinOrder = 1
 	if !ok || saved != item {
 		t.Fatal("pin did not round trip or changed account data")
 	}
@@ -356,18 +358,18 @@ func TestStaleVault(t *testing.T) {
 	first, second := load(), load()
 
 	first.Items["one"] = Item{Issuer: "one"}
-	if err := first.Save(); err != nil {
+	if err := first.save(first.Items, first.slots); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := second.Save(); !errors.Is(err, ErrVaultChanged) {
+	if err := second.save(second.Items, second.slots); !errors.Is(err, ErrVaultChanged) {
 		t.Fatalf("second creator: %v", err)
 	}
 
 	stale := load()
 
 	first.Items["two"] = Item{Issuer: "two"}
-	if err := first.Save(); err != nil {
+	if err := first.save(first.Items, first.slots); err != nil {
 		t.Fatal(err)
 	}
 
@@ -458,7 +460,7 @@ func TestLabelLimits(t *testing.T) {
 	}
 
 	v := Vault{Items: make(map[string]Item)}
-	if err := v.StageImport([]config.NewOpts{entry}); err != nil {
+	if _, err := stageImport(v.Items, []config.NewOpts{entry}, false); err != nil {
 		t.Fatalf("at limits: %v", err)
 	}
 
@@ -474,12 +476,15 @@ func TestLabelLimits(t *testing.T) {
 			t.Fatalf("add with long %s: %v", tc.field, err)
 		}
 
-		if err := v.StageImport([]config.NewOpts{invalid}); err == nil ||
+		if _, err := PreviewImport([]config.NewOpts{invalid}, false); err == nil ||
 			!strings.Contains(err.Error(), tc.field) {
 			t.Fatalf("import with long %s: %v", tc.field, err)
 		}
 
-		if _, err := v.Rename(entry.Label(), tc.issuer, tc.account); err == nil ||
+		renamed := v.Items[entry.Label()]
+		renamed.Issuer, renamed.Account = tc.issuer, tc.account
+
+		if _, err := v.Update(entry.Label(), &renamed); err == nil ||
 			!strings.Contains(err.Error(), tc.field) {
 			t.Fatalf("rename with long %s: %v", tc.field, err)
 		}
@@ -495,12 +500,13 @@ func TestStageImportAtomic(t *testing.T) {
 		{Issuer: "new", Secret: testSecret, Period: 30, Digits: 6},
 		{Issuer: oldIssuer, Secret: testSecret2, Period: 30, Digits: 6, Force: true},
 	}
-	if err := v.StageImport(entries); err == nil || len(v.Items) != 1 ||
+	if _, err := v.Import(entries, false); err == nil || len(v.Items) != 1 ||
 		v.Items[oldIssuer].Secret != testSecret3 {
 		t.Fatal("conflicting import changed vault")
 	}
 
-	if err := v.StageImport(entries[:1]); err != nil || len(v.Items) != 2 {
+	v2 := map[string]Item{oldIssuer: {Issuer: oldIssuer, Secret: testSecret3}}
+	if _, err := stageImport(v2, entries[:1], false); err != nil || len(v2) != 2 {
 		t.Fatalf("stage: %v", err)
 	}
 }
@@ -536,9 +542,9 @@ func TestStageImportSkipDuplicates(t *testing.T) {
 		}, // new
 	}
 
-	res, err := v.StageImportWithOptions(entries, true)
+	res, err := stageImport(v.Items, entries, true)
 	if err != nil {
-		t.Fatalf("StageImportWithOptions failed: %v", err)
+		t.Fatalf("stageImport failed: %v", err)
 	}
 
 	if res.Imported != 1 || res.Duplicates != 2 {
@@ -586,8 +592,20 @@ func TestVault_Rename(t *testing.T) {
 		t.Fatalf("Add secondary: %v", err)
 	}
 
+	rename := func(oldKey, issuer, account string) (Item, error) {
+		it, ok := v.Get(oldKey)
+		if !ok {
+			return Item{}, ErrItemNotFound
+		}
+
+		it.Issuer = issuer
+		it.Account = account
+
+		return v.Update(oldKey, &it)
+	}
+
 	// Rename issuer and account
-	renamed, err := v.Rename("github:work", testGitLab, "personal")
+	renamed, err := rename("github:work", testGitLab, "personal")
 	if err != nil {
 		t.Fatalf("Rename: %v", err)
 	}
@@ -604,7 +622,7 @@ func TestVault_Rename(t *testing.T) {
 	}
 
 	// Rename to issuer-only
-	renamed, err = v.Rename("gitlab:personal", testGitLab, "")
+	renamed, err = rename("gitlab:personal", testGitLab, "")
 	if err != nil {
 		t.Fatalf("Rename to issuer-only: %v", err)
 	}
@@ -614,23 +632,23 @@ func TestVault_Rename(t *testing.T) {
 	}
 
 	// No-op rename to same label
-	same, err := v.Rename(testGitLab, testGitLab, "")
+	same, err := rename(testGitLab, testGitLab, "")
 	if err != nil || same.Label() != testGitLab {
 		t.Fatalf("same-label rename failed: %v %+v", err, same)
 	}
 
 	// Reject duplicate target
-	if _, err := v.Rename(testGitLab, "other", "user"); err == nil {
+	if _, err := rename(testGitLab, "other", "user"); err == nil {
 		t.Fatal("expected error renaming onto existing account")
 	}
 
 	// Reject empty issuer
-	if _, err := v.Rename(testGitLab, "   ", "user"); err == nil {
+	if _, err := rename(testGitLab, "   ", "user"); err == nil {
 		t.Fatal("expected error for empty issuer")
 	}
 
 	// Reject missing item
-	if _, err := v.Rename("missing", "new", ""); !errors.Is(err, ErrItemNotFound) {
+	if _, err := rename("missing", "new", ""); !errors.Is(err, ErrItemNotFound) {
 		t.Fatalf("expected ErrItemNotFound, got %v", err)
 	}
 
@@ -680,7 +698,7 @@ func TestVault_UpdateItem(t *testing.T) {
 		t.Fatalf("Add secondary: %v", err)
 	}
 
-	updated, err := v.UpdateItem("github:work", &Item{
+	updated, err := v.Update("github:work", &Item{
 		Issuer:    testGitLab,
 		Account:   testAccount,
 		Secret:    "mzxw 6ytb",
@@ -690,7 +708,7 @@ func TestVault_UpdateItem(t *testing.T) {
 		Pinned:    true,
 	})
 	if err != nil {
-		t.Fatalf("UpdateItem: %v", err)
+		t.Fatalf("Update: %v", err)
 	}
 
 	if updated.Label() != "gitlab:work" || updated.Secret != testSecret3 ||
@@ -700,7 +718,7 @@ func TestVault_UpdateItem(t *testing.T) {
 	}
 
 	// Duplicate secret from another item must be rejected.
-	if _, err := v.UpdateItem("gitlab:work", &Item{
+	if _, err := v.Update("gitlab:work", &Item{
 		Issuer:    testGitLab,
 		Account:   testAccount,
 		Secret:    testSecret2,
@@ -712,7 +730,7 @@ func TestVault_UpdateItem(t *testing.T) {
 	}
 
 	// Invalid digits must be rejected.
-	if _, err := v.UpdateItem("gitlab:work", &Item{
+	if _, err := v.Update("gitlab:work", &Item{
 		Issuer:    testGitLab,
 		Account:   testAccount,
 		Secret:    testSecret3,
@@ -886,18 +904,24 @@ func TestPinOrderPersistence(t *testing.T) {
 		}
 	}
 
-	if err := v.SetPinOrder([]string{"Beta:two", "Alpha:one"}); err != nil {
-		t.Fatalf("SetPinOrder: %v", err)
+	const (
+		alpha = "Alpha:one"
+		beta  = "Beta:two"
+		gamma = "Gamma:three"
+	)
+
+	if err := v.SetPins([]string{beta, alpha}); err != nil {
+		t.Fatalf("SetPins: %v", err)
 	}
 
-	// Pinning a new account after explicit ordering appends at maxOrder + 1.
-	if err := v.SetPinned("Gamma:three", true); err != nil {
-		t.Fatalf("SetPinned(Gamma): %v", err)
+	// Pinning a new account after explicit ordering appends at the end.
+	if err := v.SetPins([]string{beta, alpha, gamma}); err != nil {
+		t.Fatalf("SetPins(add Gamma): %v", err)
 	}
 
-	// Unpinning clears PinOrder.
-	if err := v.SetPinned("Alpha:one", false); err != nil {
-		t.Fatalf("SetPinned(Alpha, false): %v", err)
+	// Unpinning clears PinOrder and compacts remaining orders.
+	if err := v.SetPins([]string{beta, gamma}); err != nil {
+		t.Fatalf("SetPins(remove Alpha): %v", err)
 	}
 
 	reopened, err := loadOrNew(vaultPath, "correct-horse-battery")
@@ -910,9 +934,9 @@ func TestPinOrderPersistence(t *testing.T) {
 		wantPin   bool
 		wantOrder int
 	}{
-		{"Beta:two", true, 1},
-		{"Gamma:three", true, 3},
-		{"Alpha:one", false, 0},
+		{beta, true, 1},
+		{gamma, true, 2},
+		{alpha, false, 0},
 	}
 
 	for _, tc := range cases {
@@ -936,4 +960,78 @@ func loadOrNew(path, password string) (*Vault, error) {
 	}
 
 	return v, err
+}
+
+func TestUpdateLeavesMemoryUnchangedOnSaveFailure(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "vault.enc")
+
+	v, err := NewVault(path, "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	initial := &config.NewOpts{
+		Issuer:    "GitHub",
+		Account:   "work",
+		Secret:    testSecret,
+		Digits:    6,
+		Period:    30,
+		Algorithm: config.AlgoSHA1,
+	}
+	if err := v.Add(initial); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an external change so save fails on every platform (including Windows/root).
+	other, err := OpenExisting(path, "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := other.Add(&config.NewOpts{
+		Issuer:    "External",
+		Secret:    testSecret2,
+		Digits:    6,
+		Period:    30,
+		Algorithm: config.AlgoSHA1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := v.Add(&config.NewOpts{
+		Issuer:    "New",
+		Secret:    testSecret3,
+		Digits:    6,
+		Period:    30,
+		Algorithm: config.AlgoSHA1,
+	}); !errors.Is(err, ErrVaultChanged) {
+		t.Fatalf("Add: got %v, want ErrVaultChanged", err)
+	}
+
+	if err := v.Remove("GitHub:work"); !errors.Is(err, ErrVaultChanged) {
+		t.Fatalf("Remove: got %v, want ErrVaultChanged", err)
+	}
+
+	renamed := v.Items["GitHub:work"]
+	renamed.Issuer = "Renamed"
+
+	if _, err := v.Update("GitHub:work", &renamed); !errors.Is(err, ErrVaultChanged) {
+		t.Fatalf("Update: got %v, want ErrVaultChanged", err)
+	}
+
+	if err := v.SetPins([]string{"GitHub:work"}); !errors.Is(err, ErrVaultChanged) {
+		t.Fatalf("SetPins: got %v, want ErrVaultChanged", err)
+	}
+
+	if len(v.Items) != 1 {
+		t.Fatalf("expected 1 item after failed saves, got %d", len(v.Items))
+	}
+
+	got, ok := v.Items["GitHub:work"]
+	if !ok || got.Issuer != "GitHub" || got.Pinned || got.PinOrder != 0 {
+		t.Fatalf("in-memory item was mutated after failed saves: %+v", got)
+	}
 }

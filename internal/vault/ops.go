@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -23,43 +22,55 @@ func errDuplicateAuth(label string) error {
 	return fmt.Errorf("authenticator '%s' already exists; use --force to overwrite", label)
 }
 
-// Add validates, normalizes, and stores a TOTP item in the vault, then saves to disk.
-func (v *Vault) Add(newCfg *config.NewOpts) error {
-	if err := v.stage(newCfg); err != nil {
-		return err
-	}
-
-	return v.Save()
-}
-
-// ImportResult summarizes the outcome of staging a batch of imported accounts.
+// ImportResult summarizes the outcome of importing a batch of accounts.
 type ImportResult struct {
 	Imported   int
 	Duplicates int
 }
 
-// StageImport checks the entire batch without writing or replacing existing accounts.
-func (v *Vault) StageImport(entries []config.NewOpts) error {
-	_, err := v.StageImportWithOptions(entries, false)
-	return err
+// Add validates, normalizes, and stores a TOTP item in the vault, then saves to disk.
+func (v *Vault) Add(newCfg *config.NewOpts) error {
+	return v.update(func(items map[string]Item, _ *[]Slot) error {
+		return stageItem(items, newCfg)
+	})
 }
 
-// StageImportWithOptions checks and stages a batch of imported accounts.
+// PreviewImport validates a batch of imported accounts without saving or modifying the vault.
+func PreviewImport(entries []config.NewOpts, skipDuplicates bool) (ImportResult, error) {
+	return stageImport(make(map[string]Item), entries, skipDuplicates)
+}
+
+// Import checks and saves a batch of imported accounts in one vault update.
 // When skipDuplicates is true, entries with an existing label or secret are skipped instead of failing.
-func (v *Vault) StageImportWithOptions(
+func (v *Vault) Import(entries []config.NewOpts, skipDuplicates bool) (ImportResult, error) {
+	var res ImportResult
+
+	err := v.update(func(items map[string]Item, _ *[]Slot) error {
+		var err error
+
+		res, err = stageImport(items, entries, skipDuplicates)
+
+		return err
+	})
+	if err != nil {
+		return ImportResult{}, err
+	}
+
+	return res, nil
+}
+
+func stageImport(
+	items map[string]Item,
 	entries []config.NewOpts,
 	skipDuplicates bool,
 ) (ImportResult, error) {
-	next := *v
-	next.Items = maps.Clone(v.Items)
-
 	var res ImportResult
 
 	for i := range entries {
 		entry := entries[i]
-
 		entry.Force = false
-		if _, exists := next.Items[entry.Label()]; exists {
+
+		if _, exists := items[entry.Label()]; exists {
 			if skipDuplicates {
 				res.Duplicates++
 				continue
@@ -68,7 +79,7 @@ func (v *Vault) StageImportWithOptions(
 			return ImportResult{}, fmt.Errorf("TOTP entry %d: duplicate account label", i+1)
 		}
 
-		if err := next.stage(&entry); err != nil {
+		if err := stageItem(items, &entry); err != nil {
 			if skipDuplicates && isDuplicateError(err) {
 				res.Duplicates++
 				continue
@@ -79,8 +90,6 @@ func (v *Vault) StageImportWithOptions(
 
 		res.Imported++
 	}
-
-	v.Items = next.Items
 
 	return res, nil
 }
@@ -97,7 +106,7 @@ func isDuplicateError(err error) bool {
 	return ok
 }
 
-func (v *Vault) stage(newCfg *config.NewOpts) error {
+func stageItem(items map[string]Item, newCfg *config.NewOpts) error {
 	if err := config.ValidateLabelLength(newCfg.Issuer, newCfg.Account); err != nil {
 		return err
 	}
@@ -109,17 +118,17 @@ func (v *Vault) stage(newCfg *config.NewOpts) error {
 	normalizedSecret := otp.NormalizeSecret(newCfg.Secret)
 	key := newCfg.Label()
 
-	if _, exists := v.Items[key]; exists && !newCfg.Force {
+	if _, exists := items[key]; exists && !newCfg.Force {
 		return duplicateError{err: errDuplicateAuth(key)}
 	}
 
-	for existingKey := range v.Items {
+	for existingKey := range items {
 		if existingKey == key {
 			continue
 		}
 
-		if normalizedSecret == otp.NormalizeSecret(v.Items[existingKey].Secret) {
-			existingItem := v.Items[existingKey]
+		if normalizedSecret == otp.NormalizeSecret(items[existingKey].Secret) {
+			existingItem := items[existingKey]
 			return duplicateError{err: errDuplicateSecret(existingItem.Label())}
 		}
 	}
@@ -134,10 +143,10 @@ func (v *Vault) stage(newCfg *config.NewOpts) error {
 		createdAt = time.Now()
 	}
 
-	v.Items[key] = Item{
+	items[key] = Item{
 		Issuer:    newCfg.Issuer,
-		Pinned:    v.Items[key].Pinned || newCfg.Pinned,
-		PinOrder:  v.Items[key].PinOrder,
+		Pinned:    items[key].Pinned || newCfg.Pinned,
+		PinOrder:  items[key].PinOrder,
 		Account:   newCfg.Account,
 		Secret:    normalizedSecret,
 		Digits:    newCfg.Digits,
@@ -152,102 +161,86 @@ func (v *Vault) stage(newCfg *config.NewOpts) error {
 
 // Remove deletes an item by its exact key and saves the vault.
 func (v *Vault) Remove(key string) error {
-	if _, exists := v.Items[key]; !exists {
-		return fmt.Errorf("%w: %s", ErrItemNotFound, key)
-	}
+	return v.update(func(items map[string]Item, _ *[]Slot) error {
+		if _, exists := items[key]; !exists {
+			return fmt.Errorf("%w: %s", ErrItemNotFound, key)
+		}
 
-	delete(v.Items, key)
+		delete(items, key)
 
-	return v.Save()
+		return nil
+	})
 }
 
-// Rename updates an item's issuer and account without modifying its secret or TOTP parameters.
-func (v *Vault) Rename(oldKey, newIssuer, newAccount string) (Item, error) {
-	oldItem, ok := v.Items[oldKey]
-	if !ok {
-		return Item{}, fmt.Errorf("%w: %s", ErrItemNotFound, oldKey)
-	}
-
-	updated := oldItem
-	updated.Issuer = strings.TrimSpace(newIssuer)
-	updated.Account = strings.TrimSpace(newAccount)
-
-	if updated.Issuer == oldItem.Issuer && updated.Account == oldItem.Account {
-		return oldItem, nil
-	}
-
-	return v.UpdateItem(oldKey, &updated)
-}
-
-// UpdateItem updates an existing item's editable fields, validates parameters,
+// Update updates an existing item's editable fields (including issuer/account renames),
 // checks for duplicate labels or secrets, and saves atomically.
-func (v *Vault) UpdateItem(oldKey string, updated *Item) (Item, error) {
-	oldItem, ok := v.Items[oldKey]
-	if !ok {
-		return Item{}, fmt.Errorf("%w: %s", ErrItemNotFound, oldKey)
-	}
+func (v *Vault) Update(oldKey string, updated *Item) (Item, error) {
+	var saved Item
 
-	next := *updated
-	next.Issuer = strings.TrimSpace(next.Issuer)
-	next.Account = strings.TrimSpace(next.Account)
+	err := v.update(func(items map[string]Item, _ *[]Slot) error {
+		oldItem, ok := items[oldKey]
+		if !ok {
+			return fmt.Errorf("%w: %s", ErrItemNotFound, oldKey)
+		}
 
-	if next.Issuer == "" {
-		return Item{}, errors.New("issuer cannot be empty")
-	}
+		next := *updated
+		next.Issuer = strings.TrimSpace(next.Issuer)
+		next.Account = strings.TrimSpace(next.Account)
 
-	if err := config.ValidateLabelLength(next.Issuer, next.Account); err != nil {
-		return Item{}, err
-	}
+		if next.Issuer == "" {
+			return errors.New("issuer cannot be empty")
+		}
 
-	if next.Algorithm == "" {
-		next.Algorithm = config.AlgoSHA1
-	}
+		if err := config.ValidateLabelLength(next.Issuer, next.Account); err != nil {
+			return err
+		}
 
-	if err := otp.ValidateParams(next.Secret, next.Period, next.Digits); err != nil {
-		return Item{}, err
-	}
+		if next.Algorithm == "" {
+			next.Algorithm = config.AlgoSHA1
+		}
 
-	next.Secret = otp.NormalizeSecret(next.Secret)
-	next.Type = config.TypeTOTP
-	next.CreatedAt = oldItem.CreatedAt
+		if err := otp.ValidateParams(next.Secret, next.Period, next.Digits); err != nil {
+			return err
+		}
 
-	newKey := next.Label()
-	if newKey != oldKey {
-		if _, exists := v.Items[newKey]; exists {
-			return Item{}, duplicateError{
-				err: fmt.Errorf("authenticator '%s' already exists", newKey),
+		next.Secret = otp.NormalizeSecret(next.Secret)
+		next.Type = config.TypeTOTP
+		next.CreatedAt = oldItem.CreatedAt
+
+		newKey := next.Label()
+		if newKey != oldKey {
+			if _, exists := items[newKey]; exists {
+				return duplicateError{
+					err: fmt.Errorf("authenticator '%s' already exists", newKey),
+				}
 			}
 		}
-	}
 
-	for existingKey := range v.Items {
-		if existingKey == oldKey {
-			continue
+		for existingKey := range items {
+			if existingKey == oldKey {
+				continue
+			}
+
+			if next.Secret == otp.NormalizeSecret(items[existingKey].Secret) {
+				existingItem := items[existingKey]
+				return duplicateError{err: errDuplicateSecret(existingItem.Label())}
+			}
 		}
 
-		if next.Secret == otp.NormalizeSecret(v.Items[existingKey].Secret) {
-			existingItem := v.Items[existingKey]
-			return Item{}, duplicateError{err: errDuplicateSecret(existingItem.Label())}
-		}
-	}
-
-	if newKey != oldKey {
-		delete(v.Items, oldKey)
-	}
-
-	v.Items[newKey] = next
-
-	if err := v.Save(); err != nil {
 		if newKey != oldKey {
-			delete(v.Items, newKey)
+			delete(items, oldKey)
 		}
 
-		v.Items[oldKey] = oldItem
+		items[newKey] = next
+		saved = next
 
+		return nil
+	})
+	if err != nil {
 		return Item{}, err
 	}
 
-	return next, nil
+	return saved, nil
 }
 
 // ChangePassword rewraps the password slot with a new master password and fresh random salt.
@@ -261,45 +254,43 @@ func (v *Vault) ChangePassword(newPassword string) error {
 		return errors.New("password cannot be empty")
 	}
 
-	idx := slices.IndexFunc(v.slots, func(s Slot) bool {
-		return s.Type == SlotTypePassword && v.passwordSlotID != nil && s.ID == *v.passwordSlotID
+	return v.update(func(_ map[string]Item, slots *[]Slot) error {
+		idx := slices.IndexFunc(*slots, func(s Slot) bool {
+			return s.Type == SlotTypePassword && v.passwordSlotID != nil &&
+				s.ID == *v.passwordSlotID
+		})
+		if idx < 0 {
+			return errors.New("unlock with the current password before changing it")
+		}
+
+		oldSlot := (*slots)[idx]
+
+		newSalt, err := generateSalt()
+		if err != nil {
+			return err
+		}
+
+		newParams := defaultArgon2Params()
+
+		kek := deriveArgon2idKey(newPassword, newSalt, newParams)
+		defer clear(kek)
+
+		nonce, wrapped, err := wrapDEK(v.dek, kek, v.fileID, oldSlot.ID, SlotTypePassword)
+		if err != nil {
+			return err
+		}
+
+		(*slots)[idx] = Slot{
+			Type:       SlotTypePassword,
+			ID:         oldSlot.ID,
+			KDFParams:  newParams,
+			Salt:       newSalt,
+			Nonce:      nonce,
+			WrappedDEK: wrapped,
+		}
+
+		return nil
 	})
-	if idx < 0 {
-		return errors.New("unlock with the current password before changing it")
-	}
-
-	oldSlot := v.slots[idx]
-
-	newSalt, err := generateSalt()
-	if err != nil {
-		return err
-	}
-
-	newParams := defaultArgon2Params()
-
-	kek := deriveArgon2idKey(newPassword, newSalt, newParams)
-	defer clear(kek)
-
-	nonce, wrapped, err := wrapDEK(v.dek, kek, v.fileID, oldSlot.ID, SlotTypePassword)
-	if err != nil {
-		return err
-	}
-
-	v.slots[idx] = Slot{
-		Type:       SlotTypePassword,
-		ID:         oldSlot.ID,
-		KDFParams:  newParams,
-		Salt:       newSalt,
-		Nonce:      nonce,
-		WrappedDEK: wrapped,
-	}
-
-	if err := v.Save(); err != nil {
-		v.slots[idx] = oldSlot
-		return err
-	}
-
-	return nil
 }
 
 // Get retrieves a single item by its unique key (Issuer or Issuer:Account).
@@ -364,61 +355,44 @@ func (v *Vault) List() []Item {
 	return items
 }
 
-// SetPinned persists a preference through the normal vault revision check.
-func (v *Vault) SetPinned(label string, pinned bool) error {
-	old, ok := v.Items[label]
-	if !ok {
-		return ErrItemNotFound
-	}
+// SetPins replaces the pinned set and its 1-based display order in one save.
+func (v *Vault) SetPins(orderedLabels []string) error {
+	return v.update(func(items map[string]Item, _ *[]Slot) error {
+		seen := make(map[string]struct{}, len(orderedLabels))
+		for _, label := range orderedLabels {
+			if _, ok := items[label]; !ok {
+				return fmt.Errorf("%w: %s", ErrItemNotFound, label)
+			}
 
-	updated := old
-	updated.Pinned = pinned
+			seen[label] = struct{}{}
+		}
 
-	if !pinned {
-		updated.PinOrder = 0
-	} else if !old.Pinned {
-		maxOrder := 0
-		for key := range v.Items {
-			if it := v.Items[key]; it.Pinned && it.PinOrder > maxOrder {
-				maxOrder = it.PinOrder
+		for label := range items {
+			it := items[label]
+			if _, pinned := seen[label]; !pinned && (it.Pinned || it.PinOrder != 0) {
+				it.Pinned = false
+				it.PinOrder = 0
+				items[label] = it
 			}
 		}
 
-		if maxOrder > 0 {
-			updated.PinOrder = maxOrder + 1
-		}
-	}
+		order := 1
+		applied := make(map[string]struct{}, len(seen))
 
-	v.Items[label] = updated
-	if err := v.Save(); err != nil {
-		v.Items[label] = old
-		return err
-	}
+		for _, label := range orderedLabels {
+			if _, dup := applied[label]; dup {
+				continue
+			}
 
-	return nil
-}
+			applied[label] = struct{}{}
 
-// SetPinOrder persists explicit 1-based positions for pinned items.
-func (v *Vault) SetPinOrder(orderedLabels []string) error {
-	prev := make(map[string]Item, len(orderedLabels))
-	for i, label := range orderedLabels {
-		it, ok := v.Items[label]
-		if !ok || !it.Pinned {
-			continue
+			it := items[label]
+			it.Pinned = true
+			it.PinOrder = order
+			items[label] = it
+			order++
 		}
 
-		prev[label] = it
-		it.PinOrder = i + 1
-		v.Items[label] = it
-	}
-
-	if err := v.Save(); err != nil {
-		for label := range prev {
-			v.Items[label] = prev[label]
-		}
-
-		return err
-	}
-
-	return nil
+		return nil
+	})
 }
