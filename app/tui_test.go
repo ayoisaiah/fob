@@ -107,15 +107,15 @@ func TestTUIModel_Behavior(t *testing.T) {
 	fixedNow = fixedNow.Add(2 * time.Second)
 
 	_, cmd = m.Update(TickMsg(fixedNow))
-	if cmd == nil || m.toast == "" {
-		t.Fatal("toast vanished early")
+	if cmd == nil || !strings.Contains(m.toast, "valid for 22s") {
+		t.Fatalf("expected live countdown toast, got cmd=%v toast=%q", cmd, m.toast)
 	}
 
-	fixedNow = fixedNow.Add(time.Second)
+	fixedNow = fixedNow.Add(22 * time.Second)
 	m.Update(TickMsg(fixedNow))
 
 	if m.toast != "" {
-		t.Fatal("toast did not expire")
+		t.Fatalf("toast did not expire with code: %q", m.toast)
 	}
 
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
@@ -462,8 +462,12 @@ func TestClipboard(t *testing.T) {
 	m.clipboardClear = 0
 	_, cmd = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 
-	if cmd != nil || m.toast != "✓ Copied example" {
-		t.Fatalf("expected disabled clipboard clear, got cmd=%v toast=%q", cmd, m.toast)
+	if cmd != nil || !strings.HasPrefix(m.toast, "✓ Copied example · valid in ") {
+		t.Fatalf(
+			"expected disabled clipboard clear with valid-in toast, got cmd=%v toast=%q",
+			cmd,
+			m.toast,
+		)
 	}
 }
 
@@ -770,7 +774,7 @@ func TestCompactDetail(t *testing.T) {
 
 		pane := ansi.Strip(m.detail(m.listHeight(m.bottom())))
 		if lipgloss.Width(pane) != paneWidth || !strings.Contains(pane, "5s left") ||
-			!strings.Contains(pane, "p pin") {
+			!strings.Contains(pane, "y copy & quit") {
 			t.Fatal("compact pane clipped")
 		}
 
@@ -1382,5 +1386,109 @@ func TestPinnedReorderAndNumberShortcuts(t *testing.T) {
 			m.query.Value(),
 			copied,
 		)
+	}
+}
+
+func TestCopyFeedbackAndHeaderNotice(t *testing.T) {
+	origClip := writeClipboard
+	defer func() { writeClipboard = origClip }()
+
+	writeClipboard = func(string) error { return nil }
+
+	fixedNow := time.Unix(6, 0) // 24s remaining in 30s window
+	items := []vault.Item{
+		{
+			Issuer:    testGitHubName,
+			Account:   "ci",
+			Secret:    testTUISecret,
+			Algorithm: config.AlgoSHA1,
+			Type:      config.TypeTOTP,
+			Digits:    6,
+			Period:    30,
+			Pinned:    true,
+		},
+	}
+
+	m := newTUIAt(items, func() time.Time { return fixedNow })
+	m.width, m.height = 120, 40
+
+	// Current code copy shows issuer:account and remaining validity.
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	wantCurrent := "✓ Copied GitHub:ci · valid for 24s"
+	if m.toast != wantCurrent {
+		t.Fatalf("got toast %q, want %q", m.toast, wantCurrent)
+	}
+
+	// Notification appears in the header beside "pinned", not in the sidebar.
+	header := ansi.Strip(m.header())
+	foundBesidePinned := false
+
+	for line := range strings.SplitSeq(header, "\n") {
+		if strings.Contains(line, "pinned") && strings.Contains(line, wantCurrent) {
+			foundBesidePinned = true
+			break
+		}
+	}
+
+	if !foundBesidePinned {
+		t.Fatalf("expected toast beside pinned in header, got:\n%s", header)
+	}
+
+	if detail := ansi.Strip(m.detail(30)); strings.Contains(detail, wantCurrent) {
+		t.Fatalf("expected toast removed from sidebar, got:\n%s", detail)
+	}
+
+	// Next code copy shows "valid in".
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+
+	wantNext := "✓ Copied GitHub:ci · valid in 24s"
+	if m.toast != wantNext {
+		t.Fatalf("got toast %q, want %q", m.toast, wantNext)
+	}
+
+	// Narrower 80x24 header also places notification beside pinned (truncated if long).
+	m.width, m.height = 80, 24
+	header = ansi.Strip(m.header())
+	foundBesidePinned = false
+
+	for line := range strings.SplitSeq(header, "\n") {
+		if strings.Contains(line, "pinned") && strings.Contains(line, "✓ Copied GitHub:ci") {
+			foundBesidePinned = true
+			break
+		}
+	}
+
+	if !foundBesidePinned {
+		t.Fatalf("expected toast beside pinned in 80x24 header, got:\n%s", header)
+	}
+
+	// Live countdown transitions from "valid in" -> "valid for" -> cleared at expiry.
+	now := fixedNow
+	m.nowFunc = func() time.Time { return now }
+	m.autoLock = 0
+
+	// Advance 23s: 1s until next code becomes valid.
+	now = fixedNow.Add(23 * time.Second)
+
+	_, _ = m.Update(TickMsg(now))
+	if want := "✓ Copied GitHub:ci · valid in 1s"; m.toast != want {
+		t.Fatalf("got toast %q, want %q", m.toast, want)
+	}
+
+	// Advance 1s: next code is now valid for full 30s.
+	now = fixedNow.Add(24 * time.Second)
+
+	_, _ = m.Update(TickMsg(now))
+	if want := "✓ Copied GitHub:ci · valid for 30s"; m.toast != want {
+		t.Fatalf("got toast %q, want %q", m.toast, want)
+	}
+
+	// Advance to expiry: notification clears automatically.
+	now = fixedNow.Add(54 * time.Second)
+
+	_, _ = m.Update(TickMsg(now))
+	if m.toast != "" || m.copied != nil {
+		t.Fatalf("expected toast cleared at expiry, got toast=%q copied=%+v", m.toast, m.copied)
 	}
 }

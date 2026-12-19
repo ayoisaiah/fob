@@ -404,14 +404,14 @@ func (m *tuiModel) applyInMemoryEdit(oldLabel string, updated *vault.Item) error
 		if newLabel != oldLabel && other.Label() == newLabel {
 			return errors.New(localize.TWithOpts(&i18n.LocalizeConfig{
 				MessageID:    "tui.edit.duplicate_label",
-				TemplateData: map[string]string{"Label": newLabel},
+				TemplateData: map[string]string{templateLabel: newLabel},
 			}))
 		}
 
 		if updated.Secret == otp.NormalizeSecret(other.Secret) {
 			return errors.New(localize.TWithOpts(&i18n.LocalizeConfig{
 				MessageID:    "tui.edit.duplicate_secret",
-				TemplateData: map[string]string{"Label": other.Label()},
+				TemplateData: map[string]string{templateLabel: other.Label()},
 			}))
 		}
 	}

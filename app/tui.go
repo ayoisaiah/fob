@@ -28,6 +28,7 @@ const (
 	searchInputPadding = 24
 	templateSeconds    = "Seconds"
 	templateVault      = "Vault"
+	templateLabel      = "Label"
 )
 
 type (
@@ -47,6 +48,12 @@ const (
 	privacyHideAll
 )
 
+type copiedToast struct {
+	validAt   time.Time
+	expiresAt time.Time
+	label     string
+}
+
 type tuiModel struct {
 	toastUntil        time.Time
 	pendingCopyAt     time.Time
@@ -57,6 +64,7 @@ type tuiModel struct {
 	nowFunc           func() time.Time
 	listVaults        func() ([]string, error)
 	openVaultKeychain func(string) (*vault.Vault, error)
+	copied            *copiedToast
 	edit              *editState
 	switcher          *vaultSwitcherState
 	unlocked          *vault.Vault
@@ -249,8 +257,50 @@ func (m *tuiModel) jump(top bool) {
 func (m *tuiModel) notify(text string) {
 	const toastDuration = 2500 * time.Millisecond
 
+	m.copied = nil
 	m.toast = text
 	m.toastUntil = m.now.Add(toastDuration)
+}
+
+func (m *tuiModel) refreshToast() {
+	if m.copied != nil {
+		m.updateCopiedToast()
+		return
+	}
+
+	if !m.now.Before(m.toastUntil) {
+		m.toast = ""
+	}
+}
+
+func (m *tuiModel) updateCopiedToast() {
+	if m.copied == nil {
+		return
+	}
+
+	if !m.now.Before(m.copied.expiresAt) {
+		m.copied = nil
+		m.toast = ""
+
+		return
+	}
+
+	msgID := "tui.toast.copied_valid_for"
+	left := m.copied.expiresAt.Sub(m.now)
+
+	if !m.copied.validAt.IsZero() && m.now.Before(m.copied.validAt) {
+		msgID = "tui.toast.copied_valid_in"
+		left = m.copied.validAt.Sub(m.now)
+	}
+
+	secs := int(max(1, (left+time.Second-1)/time.Second))
+	m.toast = localize.TWithOpts(&i18n.LocalizeConfig{
+		MessageID: msgID,
+		TemplateData: map[string]any{
+			templateLabel:   m.copied.label,
+			templateSeconds: secs,
+		},
+	})
 }
 
 func generateCode(it *vault.Item, now time.Time, next bool) (string, error) {
@@ -263,6 +313,7 @@ func generateCode(it *vault.Item, now time.Time, next bool) (string, error) {
 
 func (m *tuiModel) updateWaitingToast(left time.Duration) {
 	secs := int(max(1, (left+time.Second-1)/time.Second))
+	m.copied = nil
 	m.toast = localize.TWithOpts(&i18n.LocalizeConfig{
 		MessageID:    "tui.toast.waiting_next",
 		TemplateData: map[string]any{templateSeconds: secs},
@@ -324,22 +375,24 @@ func (m *tuiModel) finishCopy(it *vault.Item, next, quit bool) tea.Cmd {
 		return tea.Quit
 	}
 
-	if m.clipboardClear <= 0 {
-		m.notify(localize.TWithOpts(&i18n.LocalizeConfig{
-			MessageID:    "tui.toast.copied",
-			TemplateData: map[string]string{"Issuer": it.Issuer},
-		}))
-
-		return nil
+	rem := otp.RemainingDuration(it.Period, m.now)
+	ct := &copiedToast{
+		label:     it.Label(),
+		expiresAt: m.now.Add(rem),
 	}
 
-	m.notify(localize.TWithOpts(&i18n.LocalizeConfig{
-		MessageID: "tui.toast.copied_clear",
-		TemplateData: map[string]string{
-			"Issuer": it.Issuer,
-			"Delay":  m.clipboardClear.String(),
-		},
-	}))
+	if next {
+		ct.validAt = m.now.Add(rem)
+		ct.expiresAt = ct.validAt.Add(time.Duration(it.Period) * time.Second)
+	}
+
+	m.copied = ct
+	m.toastUntil = ct.expiresAt
+	m.updateCopiedToast()
+
+	if m.clipboardClear <= 0 {
+		return nil
+	}
 
 	return tea.Tick(m.clipboardClear, func(time.Time) tea.Msg { return clearClipMsg{code} })
 }
@@ -479,9 +532,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	if !m.now.Before(m.toastUntil) {
-		m.toast = ""
-	}
+	m.refreshToast()
 	defer m.scroll()
 
 	switch msg := msg.(type) {

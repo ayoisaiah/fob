@@ -208,7 +208,9 @@ func (m *tuiModel) header() string {
 		space := max(1, innerWidth-lipgloss.Width(timer)-compactHeaderTimerPad)
 
 		summary := identity + "  " + counts
-		if lipgloss.Width(summary) > space {
+		if m.toast != "" {
+			summary = m.notice()
+		} else if lipgloss.Width(summary) > space {
 			summary = identity
 		}
 
@@ -228,6 +230,18 @@ func (m *tuiModel) header() string {
 
 	start := lipgloss.Width(lines[2]) + 3
 	lines[1] += strings.Repeat(" ", start-lipgloss.Width(lines[1])) + counts
+
+	if m.toast != "" {
+		if timer != "" {
+			lines[2] = spread(lines[2], timer, innerWidth)
+			timer = ""
+		}
+
+		maxNotice := innerWidth - lipgloss.Width(lines[1]) - listDividerPadding
+		if maxNotice > 0 {
+			lines[1] += "  " + ansi.Truncate(m.notice(), maxNotice, "…")
+		}
+	}
 
 	lines[3] += strings.Repeat(
 		" ",
@@ -473,10 +487,6 @@ func (m *tuiModel) notice() string {
 		style = body.Foreground(green)
 	}
 
-	if m.width >= wideLayoutMinWidth {
-		style = style.Background(panel)
-	}
-
 	return style.Render(m.toast)
 }
 
@@ -492,11 +502,6 @@ func (m *tuiModel) detail(height int) string {
 		left, timerColor := countdown(it.Period, m.now)
 		field := func(label string, value any) string {
 			return muted.Render(fmt.Sprintf("%-14s", label)) + text.Render(fmt.Sprint(value))
-		}
-
-		action := localize.T("tui.detail.pin")
-		if m.pinned[it.Label()] {
-			action = localize.T("tui.detail.unpin")
 		}
 
 		name := title.Render(it.Issuer)
@@ -539,7 +544,7 @@ func (m *tuiModel) detail(height int) string {
 		sep := muted.Render("   ")
 		actions := shortcut("⏎", localize.T("tui.help.copy")) + sep +
 			shortcut("n", localize.T("tui.help.next")) + sep +
-			shortcut("p", action)
+			shortcut("y", localize.T("tui.help.copy_quit"))
 		name = ansi.Wrap(name, inner, "")
 		timing := bar + "\n" + spread(next, remaining, inner, muted)
 		// Reserve room for all content before adding up to two blank lines per gap.
@@ -561,14 +566,6 @@ func (m *tuiModel) detail(height int) string {
 
 		sections := []string{name, digits + "\n" + timing, metadata, actions}
 		content = strings.Join(sections, strings.Repeat("\n", gap+1))
-	}
-
-	if m.toast != "" {
-		notice := ansi.Wrap(m.notice(), inner, "")
-		content = lipgloss.NewStyle().
-			MaxHeight(max(1, height-lipgloss.Height(notice)-1)).
-			Render(content) +
-			"\n\n" + notice
 	}
 
 	return lipgloss.NewStyle().
@@ -601,12 +598,7 @@ func (m *tuiModel) scroll() {
 }
 
 func (m *tuiModel) bottom() string {
-	footer := m.footer()
-	if m.width < wideLayoutMinWidth && m.toast != "" {
-		return m.notice() + "\n" + footer
-	}
-
-	return footer
+	return m.footer()
 }
 
 func (m *tuiModel) View() tea.View {

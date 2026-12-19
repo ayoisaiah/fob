@@ -109,6 +109,8 @@ Run 'fob <command> --help' for more information on a command.
   [tui.toast]
     copied = "✓ Copied {{.Issuer}}"
     copied_clear = "✓ Copied {{.Issuer}} · clipboard clears in {{.Delay}}"
+    copied_valid_for = "✓ Copied {{.Label}} · valid for {{.Seconds}}s"
+    copied_valid_in = "✓ Copied {{.Label}} · valid in {{.Seconds}}s"
     waiting_next = "Waiting {{.Seconds}}s for next code…"
     generate_error = "Unable to generate code"
     clipboard_unavailable = "clipboard unavailable"
