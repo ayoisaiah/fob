@@ -278,6 +278,19 @@ func (s *vaultSwitcherState) startPasswordPrompt(name, path string, width int) {
 	s.err = ""
 }
 
+func copySessionSettings(dst, src *tuiModel) {
+	dst.autoLock = src.autoLock
+	dst.clipboardClear = src.clipboardClear
+	dst.smartCopy = src.smartCopy
+	dst.icons = src.icons
+	dst.privacy = src.privacy
+	dst.readClip = src.readClip
+	dst.listVaults = src.listVaults
+	dst.openVaultKeychain = src.openVaultKeychain
+	dst.usePassword = src.usePassword
+	dst.hasMultipleVaults = src.hasMultipleVaults
+}
+
 func (m *tuiModel) applySwitchedVault(name, path string, v *vault.Vault) {
 	if m.unlocked != nil {
 		m.unlocked.Lock()
@@ -289,16 +302,7 @@ func (m *tuiModel) applySwitchedVault(name, path string, v *vault.Vault) {
 	next.unlocked = v
 	next.vaultName = name
 	next.vaultPath = path
-	next.autoLock = m.autoLock
-	next.clipboardClear = m.clipboardClear
-	next.smartCopy = m.smartCopy
-	next.icons = m.icons
-	next.privacy = m.privacy
-	next.readClip = m.readClip
-	next.listVaults = m.listVaults
-	next.openVaultKeychain = m.openVaultKeychain
-	next.usePassword = m.usePassword
-	next.hasMultipleVaults = m.hasMultipleVaults
+	copySessionSettings(next, m)
 	next.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 	next.notify(localize.TWithOpts(&i18n.LocalizeConfig{
 		MessageID:    "tui.vaults.switched",

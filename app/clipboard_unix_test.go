@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	testFailHelper = "fail"
-	testXSelHelper = "xsel"
+	testFailHelper  = "fail"
+	testXClipHelper = "xclip"
+	testXSelHelper  = "xsel"
 )
 
 func TestWaylandAndX11Cmds(t *testing.T) {
@@ -53,12 +54,12 @@ func TestWaylandAndX11Cmds(t *testing.T) {
 		t.Fatalf("unexpected wayland read cmds: %v", got)
 	}
 
-	if got := x11WriteCmds(); len(got) != 2 || got[0].name != "xclip" ||
+	if got := x11WriteCmds(); len(got) != 2 || got[0].name != testXClipHelper ||
 		got[1].name != testXSelHelper {
 		t.Fatalf("unexpected x11 write cmds: %v", got)
 	}
 
-	if got := x11ReadCmds(); len(got) != 2 || got[0].name != "xclip" ||
+	if got := x11ReadCmds(); len(got) != 2 || got[0].name != testXClipHelper ||
 		got[1].name != testXSelHelper {
 		t.Fatalf("unexpected x11 read cmds: %v", got)
 	}
@@ -139,5 +140,49 @@ func TestTryCLIReadFallback(t *testing.T) {
 
 	if _, ok := tryCLIRead([]clipCmd{{name: testMissing}, {name: testFailHelper}}); ok {
 		t.Fatal("expected false when all helpers fail")
+	}
+}
+
+func TestEnvWithoutKey(t *testing.T) {
+	t.Parallel()
+
+	env := []string{"PATH=/usr/bin", "FOB_PASS=secret", "DISPLAY=:0", "FOB_PASS_OTHER=keep"}
+	want := []string{"PATH=/usr/bin", "DISPLAY=:0", "FOB_PASS_OTHER=keep"}
+
+	if got := envWithoutKey(env, "FOB_PASS"); !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestWritePlatformClipboardPrefersX11CLI(t *testing.T) {
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("DISPLAY", ":0")
+
+	origLook, origRun := clipLookPath, clipRunWrite
+	defer func() {
+		clipLookPath, clipRunWrite = origLook, origRun
+	}()
+
+	var called string
+
+	clipLookPath = func(name string) (string, error) {
+		if name == testXClipHelper {
+			return "/usr/bin/xclip", nil
+		}
+
+		return "", errors.New("not found")
+	}
+
+	clipRunWrite = func(_ context.Context, name string, _ []string, input string) error {
+		called = name + ":" + input
+		return nil
+	}
+
+	if err := writePlatformClipboard("123456"); err != nil {
+		t.Fatalf("writePlatformClipboard failed: %v", err)
+	}
+
+	if called != "xclip:123456" {
+		t.Fatalf("expected xclip to run before clipboard library, got %q", called)
 	}
 }

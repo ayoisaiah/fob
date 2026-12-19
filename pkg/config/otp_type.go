@@ -15,10 +15,10 @@ const (
 )
 
 var errUnsupportedType = &apperr.Error{
-	Message: "unsupported OTP type (only totp is supported in v0.1)",
+	Message: "unsupported OTP type (only totp is supported)",
 }
 
-// ParseType normalizes input strings and rejects non-TOTP types in v0.1.
+// ParseType normalizes input strings and rejects non-TOTP types.
 func ParseType(s string) (OTPType, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "", "totp":

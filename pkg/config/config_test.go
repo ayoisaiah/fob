@@ -126,7 +126,7 @@ func TestParseAlgorithmAndType(t *testing.T) {
 	}
 
 	if _, err := ParseType("steam"); err == nil {
-		t.Error("expected error for steam in v0.1")
+		t.Error("expected error for steam")
 	}
 }
 

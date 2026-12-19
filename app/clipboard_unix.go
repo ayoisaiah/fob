@@ -23,6 +23,8 @@ var (
 	clipLookPath = exec.LookPath
 	clipRunWrite = func(ctx context.Context, name string, args []string, input string) error {
 		cmd := exec.CommandContext(ctx, name, args...)
+		// Clear FOB_PASS so backgrounded clipboard helpers (e.g. wl-copy) do not retain it.
+		cmd.Env = envWithoutKey(os.Environ(), "FOB_PASS")
 		if input != "" {
 			cmd.Stdin = strings.NewReader(input)
 		}
@@ -35,6 +37,19 @@ var (
 		return exec.CommandContext(ctx, name, args...).Output()
 	}
 )
+
+func envWithoutKey(env []string, key string) []string {
+	prefix := key + "="
+	out := make([]string, 0, len(env))
+
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, prefix) {
+			out = append(out, kv)
+		}
+	}
+
+	return out
+}
 
 func waylandWriteCmds(text string) []clipCmd {
 	if os.Getenv("WAYLAND_DISPLAY") == "" {
@@ -117,8 +132,12 @@ func tryCLIRead(cmds []clipCmd) (string, bool) {
 }
 
 func writePlatformClipboard(text string) error {
-	// Prefer wl-copy on Wayland so copied codes persist after fob exits.
+	// Prefer external helpers (wl-copy, xclip, xsel) so copied codes persist after fob exits.
 	if tryCLIWrite(waylandWriteCmds(text), text) {
+		return nil
+	}
+
+	if tryCLIWrite(x11WriteCmds(), text) {
 		return nil
 	}
 
@@ -132,10 +151,6 @@ func writePlatformClipboard(text string) error {
 		}
 
 		err = writeErr
-	}
-
-	if tryCLIWrite(x11WriteCmds(), text) {
-		return nil
 	}
 
 	return errClipboardWrite.Wrap(err)

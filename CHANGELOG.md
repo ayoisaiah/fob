@@ -2,6 +2,10 @@
 
 ## v0.2.0 (2026-12-19)
 
+### Breaking
+
+- **Vault format v3:** Vaults created with `fob` v0.1 (format v2) cannot be opened directly in v0.2. Export your accounts with v0.1 (`fob export`) and import them into v0.2 (`fob import`).
+
 ### Features
 
 - **Vault format v3 & OS keychain:** Key-slot architecture with optional automatic unlock via the OS keychain (`fob keychain enable`, `disable`, `status`), plus `--password` to force a master password prompt.

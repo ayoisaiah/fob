@@ -95,7 +95,7 @@ func PrintPasswordChanged(w io.Writer, vaultName string) {
 	check := styleSuccess.Render("✓ Updated")
 	fmt.Fprintf(
 		reportWriter(w),
-		"%s password for vault %s (older backups still use the previous password)\n",
+		"%s password for vault %s\n",
 		check,
 		vaultName,
 	)

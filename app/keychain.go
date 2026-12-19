@@ -103,7 +103,7 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 			fmt.Fprintf(cmd.ErrWriter, "warning: %v\n", err)
 		}
 
-		fmt.Fprintln(cmd.Writer, "Keychain unlock is disabled. Older backups are unchanged.")
+		fmt.Fprintln(cmd.Writer, "Keychain unlock is disabled.")
 	}
 
 	return nil

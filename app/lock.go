@@ -59,11 +59,12 @@ func (m *tuiModel) lock() {
 	password.SetWidth(passwordWidth(m.width))
 	password.Focus()
 	// Only carry non-sensitive settings and the pending clipboard handler.
-	*m = tuiModel{
+	next := tuiModel{
 		locked: true, password: password, vaultName: m.vaultName, vaultPath: m.vaultPath,
-		width: m.width, height: m.height, icons: m.icons, autoLock: m.autoLock,
-		clipboardClear: m.clipboardClear, now: m.now, nowFunc: m.nowFunc, readClip: m.readClip,
+		width: m.width, height: m.height, now: m.now, nowFunc: m.nowFunc,
 	}
+	copySessionSettings(&next, m)
+	*m = next
 }
 
 func passwordWidth(width int) int {
@@ -99,7 +100,7 @@ func (m *tuiModel) lockedKey(k tea.KeyPressMsg) tea.Cmd {
 		next := newTUIAt(v.List(), m.nowFunc)
 		next.unlocked = v
 		next.vaultName, next.vaultPath = m.vaultName, m.vaultPath
-		next.autoLock, next.clipboardClear, next.icons, next.readClip = m.autoLock, m.clipboardClear, m.icons, m.readClip
+		copySessionSettings(next, m)
 		next.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 		*m = *next
 	default:

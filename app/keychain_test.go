@@ -175,8 +175,8 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 		t.Fatalf("keychain disable failed: %v\n%s", err, rmOut)
 	}
 
-	if !strings.Contains(rmOut, "Older backups") {
-		t.Fatalf("expected older backups note in disable output, got %q", rmOut)
+	if !strings.Contains(rmOut, "Keychain unlock is disabled.") {
+		t.Fatalf("expected disabled confirmation in output, got %q", rmOut)
 	}
 
 	if !strings.Contains(rmOut, "warning:") || !strings.Contains(rmOut, "fob/") {
@@ -192,8 +192,8 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 		t.Fatalf("passwd failed: %v\n%s", err, passwdOut)
 	}
 
-	if !strings.Contains(passwdOut, "older backups") {
-		t.Fatalf("expected older backups note in passwd output, got %q", passwdOut)
+	if !strings.Contains(passwdOut, "password for vault") {
+		t.Fatalf("expected password update confirmation in output, got %q", passwdOut)
 	}
 
 	// Open with new password succeeds.

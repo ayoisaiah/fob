@@ -100,6 +100,12 @@ func TestManualLockAndUnlock(t *testing.T) {
 	now := time.Unix(123, 0)
 	m := newTUIAt(v.List(), func() time.Time { return now })
 	m.vaultName, m.vaultPath, m.unlocked, m.autoLock = workVaultName, path, v, 0
+	m.privacy = privacyHideAll
+	m.smartCopy = 9 * time.Second
+	m.usePassword = true
+	m.hasMultipleVaults = true
+	m.listVaults = func() ([]string, error) { return []string{workVaultName, "other-vault"}, nil }
+	m.openVaultKeychain = func(string) (*vault.Vault, error) { return nil, vault.ErrKeychainDisabled }
 	press := func(s string) {
 		for _, r := range s {
 			m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -145,6 +151,19 @@ func TestManualLockAndUnlock(t *testing.T) {
 		m.lastActivity != now ||
 		!strings.Contains(m.View().Content, "Example") {
 		t.Fatal("failed to resume selected vault")
+	}
+
+	if m.privacy != privacyHideAll || m.smartCopy != 9*time.Second || !m.usePassword ||
+		!m.hasMultipleVaults || m.listVaults == nil || m.openVaultKeychain == nil {
+		t.Fatalf(
+			"session settings lost after unlock: privacy=%v smartCopy=%v usePassword=%v multi=%v listVaults=%v openKC=%v",
+			m.privacy,
+			m.smartCopy,
+			m.usePassword,
+			m.hasMultipleVaults,
+			m.listVaults != nil,
+			m.openVaultKeychain != nil,
+		)
 	}
 
 	press("p")
