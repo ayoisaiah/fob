@@ -2,8 +2,6 @@ package config
 
 import (
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"time"
 	"unicode/utf8"
@@ -21,12 +19,6 @@ const (
 	DefaultSmartCopy      = 5 * time.Second
 	VaultFilename         = "vault.enc"
 	ConfigFilename        = "config.yaml"
-)
-
-var (
-	Stdin  io.Reader = os.Stdin
-	Stdout io.Writer = os.Stdout
-	Stderr io.Writer = os.Stderr
 )
 
 // AppPaths holds the resolved file locations for the application.
@@ -94,17 +86,6 @@ type (
 	Option func(*Config) error
 )
 
-var cfg *Config
-
-// Get returns the active configuration. It panics if Init has not been called.
-func Get() *Config {
-	if cfg == nil {
-		panic("config is not initialized")
-	}
-
-	return cfg
-}
-
 func loadPaths() (*AppPaths, error) {
 	vaultPath, err := resolveVaultPath()
 	if err != nil {
@@ -117,7 +98,7 @@ func loadPaths() (*AppPaths, error) {
 
 	configPath, err := xdg.ConfigFile(filepath.Join(AppName, ConfigFilename))
 	if err != nil {
-		return nil, errResolvePath.WithCtx("config").Wrap(err)
+		return nil, errResolvePath.Wrap(err)
 	}
 
 	return &AppPaths{
@@ -145,8 +126,6 @@ func Init(opts ...Option) (*Config, error) {
 			return nil, err
 		}
 	}
-
-	cfg = c
 
 	return c, nil
 }

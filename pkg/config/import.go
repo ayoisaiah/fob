@@ -19,22 +19,10 @@ type BackupParseOpts struct {
 	Password func() (string, error)
 }
 
-// ParseBackup accepts plaintext backups in any supported format using auto-detection.
-// Never include the input or decoder errors in diagnostics.
-func ParseBackup(data []byte) ([]NewOpts, int, error) {
-	return ParseBackupWithFormat(data, FormatAuto)
-}
-
-// ParseBackupWithFormat parses a plaintext backup in the specified format (or auto-detects when FormatAuto).
-// Never include the input or decoder errors in diagnostics.
-func ParseBackupWithFormat(data []byte, format BackupFormat) ([]NewOpts, int, error) {
-	return ParseBackupWithOptions(data, format, BackupParseOpts{})
-}
-
-// ParseBackupWithOptions parses a backup in the specified format (or auto-detects when FormatAuto),
+// ParseBackup parses a backup in the specified format (or auto-detects when FormatAuto),
 // invoking opts.Password if decryption is required.
 // Never include the input or decoder errors in diagnostics.
-func ParseBackupWithOptions(
+func ParseBackup(
 	data []byte,
 	format BackupFormat,
 	opts BackupParseOpts,

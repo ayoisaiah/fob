@@ -84,7 +84,6 @@ fob [OPTIONS] [QUERY]
     next = "نسخ التالي"
     pin = "تثبيت"
     pin_unpin = "تثبيت/إلغاء"
-    add = "إضافة"
     edit = "تعديل"
     lock = "قفل"
     help = "مساعدة"
@@ -99,7 +98,6 @@ fob [OPTIONS] [QUERY]
     clipboard_unavailable = "الحافظة غير متاحة"
     pin_error = "تعذر حفظ التثبيت"
     clipboard_clear_error = "تعذر مسح الحافظة"
-    coming_soon = "قريبًا"
 
   [tui.status]
     seconds_left = "متبقي {{.Seconds}}ث"

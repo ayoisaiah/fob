@@ -25,10 +25,7 @@ func ensureSecureDir(path string) error {
 	if err == nil {
 		mode := info.Mode().Perm()
 		if mode&0o077 != 0 {
-			return errInsecurePermissions.WithCtx(map[string]any{
-				"path":    path,
-				"current": fmt.Sprintf("%#o", mode),
-			})
+			return fmt.Errorf("%w: %s is %#o", errInsecurePermissions, path, mode)
 		}
 
 		return nil
@@ -36,11 +33,11 @@ func ensureSecureDir(path string) error {
 
 	if os.IsNotExist(err) {
 		if mkdirErr := os.MkdirAll(path, privateDirMode); mkdirErr != nil {
-			return errCreateConfigDir.WithCtx(path).Wrap(mkdirErr)
+			return errCreateConfigDir.Wrap(mkdirErr)
 		}
 
 		return nil
 	}
 
-	return errCheckConfigDir.WithCtx(path).Wrap(err)
+	return errCheckConfigDir.Wrap(err)
 }

@@ -8,12 +8,10 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/pterm/pterm"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
-	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 type MatchOutput struct {
@@ -134,8 +132,4 @@ func PrintList(w io.Writer, items []vault.Item) {
 func Fatal(err error) {
 	fmt.Fprintln(reportWriter(os.Stderr), defaultStyle.error.Render(err.Error()))
 	os.Exit(apperr.ExitCodeOf(err))
-}
-
-func ShortHelp(helpText string) {
-	pterm.Fprintln(config.Stderr, helpText)
 }

@@ -84,7 +84,6 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
     next = "copier suivant"
     pin = "épingler"
     pin_unpin = "épingler/détacher"
-    add = "ajouter"
     edit = "modifier"
     lock = "verrouiller"
     help = "aide"
@@ -99,7 +98,6 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
     clipboard_unavailable = "presse-papiers indisponible"
     pin_error = "Impossible d'enregistrer l'épinglage"
     clipboard_clear_error = "Impossible d'effacer le presse-papiers"
-    coming_soon = "bientôt disponible"
 
   [tui.status]
     seconds_left = "{{.Seconds}}s restantes"

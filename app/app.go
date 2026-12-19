@@ -18,14 +18,6 @@ const flagForceName = "force"
 
 var VersionString = "dev"
 
-func Get(reader io.Reader, writer, errWriter io.Writer) (*cli.Command, error) {
-	app := CreateCLIApp(reader, writer, errWriter)
-
-	app.CustomRootCommandHelpTemplate = cliHelpText(app)
-
-	return app, nil
-}
-
 func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 	// Override the default version printer
 	oldVersionPrinter := cli.VersionPrinter

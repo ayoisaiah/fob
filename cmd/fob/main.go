@@ -9,12 +9,7 @@ import (
 )
 
 func main() {
-	fob, err := app.Get(os.Stdin, os.Stdout, os.Stderr)
-	if err != nil {
-		report.Fatal(err)
-	}
-
-	if err := fob.Run(context.Background(), os.Args); err != nil {
+	if err := app.CreateCLIApp(os.Stdin, os.Stdout, os.Stderr).Run(context.Background(), os.Args); err != nil {
 		report.Fatal(err)
 	}
 }

@@ -99,7 +99,11 @@ func TestFormatAndParseBackupRoundTrip(t *testing.T) {
 			}
 
 			// Test auto-detection.
-			parsedAuto, skipped, err := config.ParseBackup(data)
+			parsedAuto, skipped, err := config.ParseBackup(
+				data,
+				config.FormatAuto,
+				config.BackupParseOpts{},
+			)
 			if err != nil {
 				t.Fatalf("ParseBackup(%s auto) failed: %v", format, err)
 			}
@@ -115,9 +119,9 @@ func TestFormatAndParseBackupRoundTrip(t *testing.T) {
 			}
 
 			// Test explicit format.
-			parsedExplicit, _, err := config.ParseBackupWithFormat(data, format)
+			parsedExplicit, _, err := config.ParseBackup(data, format, config.BackupParseOpts{})
 			if err != nil {
-				t.Fatalf("ParseBackupWithFormat(%s) failed: %v", format, err)
+				t.Fatalf("ParseBackup(%s explicit) failed: %v", format, err)
 			}
 
 			for i, want := range entries {
@@ -193,7 +197,7 @@ func TestGoogleMigrationMultiBatch(t *testing.T) {
 		t.Fatalf("expected 2 batch URIs for 12 entries, got %d", len(lines))
 	}
 
-	parsed, skipped, err := config.ParseBackup(data)
+	parsed, skipped, err := config.ParseBackup(data, config.FormatAuto, config.BackupParseOpts{})
 	if err != nil {
 		t.Fatalf("ParseBackup failed: %v", err)
 	}
@@ -203,7 +207,7 @@ func TestGoogleMigrationMultiBatch(t *testing.T) {
 	}
 
 	for _, invalid := range []string{lines[0], lines[1], lines[0] + "\n" + lines[0]} {
-		if _, _, err := config.ParseBackup([]byte(invalid)); err == nil {
+		if _, _, err := config.ParseBackup([]byte(invalid), config.FormatAuto, config.BackupParseOpts{}); err == nil {
 			t.Fatal("accepted incomplete or duplicate batch")
 		}
 	}
@@ -244,7 +248,7 @@ func TestImportFormatEdgeCases(t *testing.T) {
 		}
 
 		for _, tc := range cases {
-			if _, _, err := config.ParseBackup([]byte(tc.json)); err == nil {
+			if _, _, err := config.ParseBackup([]byte(tc.json), config.FormatAuto, config.BackupParseOpts{}); err == nil {
 				t.Errorf("%s: expected error for encrypted backup", tc.name)
 			}
 		}
@@ -263,7 +267,11 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			]
 		}`
 
-		entries, skipped, err := config.ParseBackup([]byte(bw))
+		entries, skipped, err := config.ParseBackup(
+			[]byte(bw),
+			config.FormatAuto,
+			config.BackupParseOpts{},
+		)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -292,7 +300,11 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			}
 		}`
 
-		entries, skipped, err := config.ParseBackup([]byte(aegis))
+		entries, skipped, err := config.ParseBackup(
+			[]byte(aegis),
+			config.FormatAuto,
+			config.BackupParseOpts{},
+		)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -314,7 +326,11 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			]
 		}`
 
-		entries, skipped, err := config.ParseBackup([]byte(twofas))
+		entries, skipped, err := config.ParseBackup(
+			[]byte(twofas),
+			config.FormatAuto,
+			config.BackupParseOpts{},
+		)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -339,7 +355,7 @@ func TestIssuerOnlyRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		got, _, err := config.ParseBackup(data)
+		got, _, err := config.ParseBackup(data, config.FormatAuto, config.BackupParseOpts{})
 		if err != nil || len(got) != 2 || got[0].Label() != "GitHub" ||
 			got[1].Label() != "GitHub:GitHub" {
 			t.Fatalf("%s failed to preserve labels: %v", format, err)
@@ -381,16 +397,16 @@ func TestEncryptedAegisBackup(t *testing.T) {
 	}
 
 	for _, format := range []config.BackupFormat{config.FormatAuto, config.FormatAegis} {
-		got, skipped, err := config.ParseBackupWithOptions(data, format, config.BackupParseOpts{
+		got, skipped, err := config.ParseBackup(data, format, config.BackupParseOpts{
 			Password: func() (string, error) { return password, nil },
 		})
 		if err != nil {
-			t.Fatalf("ParseBackupWithOptions(%s) failed: %v", format, err)
+			t.Fatalf("ParseBackup(%s) failed: %v", format, err)
 		}
 
 		if skipped != 0 || len(got) != len(entries) {
 			t.Fatalf(
-				"ParseBackupWithOptions(%s) got %d entries (skipped %d), want %d",
+				"ParseBackup(%s) got %d entries (skipped %d), want %d",
 				format,
 				len(got),
 				skipped,
@@ -413,7 +429,7 @@ func TestEncryptedAegisBackup(t *testing.T) {
 	t.Run("wrong password", func(t *testing.T) {
 		t.Parallel()
 
-		if _, _, err := config.ParseBackupWithOptions(data, config.FormatAegis, config.BackupParseOpts{
+		if _, _, err := config.ParseBackup(data, config.FormatAegis, config.BackupParseOpts{
 			Password: func() (string, error) { return "wrong-password", nil },
 		}); err == nil {
 			t.Fatal("expected error for wrong password")
@@ -427,7 +443,7 @@ func TestEncryptedAegisBackup(t *testing.T) {
 			t.Fatal("expected error for empty export password")
 		}
 
-		if _, _, err := config.ParseBackupWithOptions(data, config.FormatAegis, config.BackupParseOpts{
+		if _, _, err := config.ParseBackup(data, config.FormatAegis, config.BackupParseOpts{
 			Password: func() (string, error) { return "", nil },
 		}); err == nil {
 			t.Fatal("expected error for empty import password")
@@ -438,7 +454,7 @@ func TestEncryptedAegisBackup(t *testing.T) {
 		t.Parallel()
 
 		biometricOnly := `{"version":1,"header":{"slots":[{"type":2,"uuid":"abc","key":"00","key_params":{"nonce":"00","tag":"00"}}],"params":{"nonce":"00","tag":"00"}},"db":"AAAA"}`
-		if _, _, err := config.ParseBackupWithOptions([]byte(biometricOnly), config.FormatAegis, config.BackupParseOpts{
+		if _, _, err := config.ParseBackup([]byte(biometricOnly), config.FormatAegis, config.BackupParseOpts{
 			Password: func() (string, error) { return password, nil },
 		}); err == nil {
 			t.Fatal("expected error for backup without password slot")
@@ -485,7 +501,7 @@ func TestAegisScryptBudget(t *testing.T) {
 				return "", nil // Stop before key derivation, even if validation regresses.
 			}}
 
-			_, _, err := config.ParseBackupWithOptions(data, config.FormatAegis, opts)
+			_, _, err := config.ParseBackup(data, config.FormatAegis, opts)
 			if prompted != tc.allowed {
 				t.Fatalf("password prompt = %v, want %v (error: %v)", prompted, tc.allowed, err)
 			}
@@ -511,7 +527,7 @@ func TestFobBackupRejectsMalformedEncryptionFlag(t *testing.T) {
 		{config.FormatFob, "invalid fob JSON backup"},
 		{config.FormatAuto, "invalid JSON backup"},
 	} {
-		_, _, err := config.ParseBackupWithOptions(data, tc.format, config.BackupParseOpts{})
+		_, _, err := config.ParseBackup(data, tc.format, config.BackupParseOpts{})
 		if err == nil || err.Error() != tc.wantErr {
 			t.Errorf("format %s: got %v, want %q", tc.format, err, tc.wantErr)
 		}

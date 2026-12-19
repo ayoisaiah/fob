@@ -354,7 +354,7 @@ func TestStratumBackup(t *testing.T) {
 		`{"Authenticators":[{"Type":1},{"Type":2,"Issuer":"Acme","Username":"home","Secret":"MZXW6YTB","Algorithm":2,"Digits":8,"Period":60}]}`,
 	)
 
-	entries, skipped, err := ParseBackup(data)
+	entries, skipped, err := ParseBackup(data, FormatAuto, BackupParseOpts{})
 	if err != nil || len(entries) != 1 || skipped != 1 {
 		t.Fatalf("parse: %v, skipped %d", err, skipped)
 	}
@@ -372,13 +372,13 @@ func TestBackupSkipsOtherOTPTypes(t *testing.T) {
 		"otpauth://steam/one?secret=ABC\notpauth://HOTP/two?secret=ABC\notpauth://totp/three?secret=MZXW6YTB",
 	)
 
-	entries, skipped, err := ParseBackup(data)
+	entries, skipped, err := ParseBackup(data, FormatAuto, BackupParseOpts{})
 	if err != nil || skipped != 2 || len(entries) != 1 || entries[0].Issuer != "three" {
 		t.Fatalf("mixed backup: %v, skipped %d", err, skipped)
 	}
 
 	for _, line := range []string{"otpauth:///bad", "https://example.org", "otpauth://totp/bad?period=0&secret=MZXW6YTB"} {
-		if _, _, err := ParseBackup(append(data, []byte("\n"+line)...)); err == nil {
+		if _, _, err := ParseBackup(append(data, []byte("\n"+line)...), FormatAuto, BackupParseOpts{}); err == nil {
 			t.Fatal("malformed input silently skipped")
 		}
 	}

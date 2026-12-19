@@ -84,7 +84,6 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
     next = "nächsten kopieren"
     pin = "anheften"
     pin_unpin = "anheften/lösen"
-    add = "hinzufügen"
     edit = "bearbeiten"
     lock = "sperren"
     help = "hilfe"
@@ -99,7 +98,6 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
     clipboard_unavailable = "Zwischenablage nicht verfügbar"
     pin_error = "Anheften konnte nicht gespeichert werden"
     clipboard_clear_error = "Zwischenablage konnte nicht geleert werden"
-    coming_soon = "bald verfügbar"
 
   [tui.status]
     seconds_left = "noch {{.Seconds}}s"

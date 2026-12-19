@@ -279,7 +279,7 @@ func TestVault_EncryptedBackupRoundTrip(t *testing.T) {
 		t.Fatalf("MarshalEncryptedBackup: %v", err)
 	}
 
-	if !HasVaultMagic(raw) || raw[4] != vaultFileVersion {
+	if !bytes.HasPrefix(raw, []byte(vaultMagic)) || raw[4] != vaultFileVersion {
 		t.Fatal("expected encrypted backup to use FOBV v3 format")
 	}
 
@@ -523,7 +523,7 @@ func TestDisableKeychainPreservesOtherDevices(t *testing.T) {
 		t.Fatalf("disable: changed=%t, err=%v", changed, err)
 	}
 
-	if len(local.snapshot()) != 0 || len(v.slots) != 2 || len(v.SlotCreated) != 2 {
+	if len(local.snapshot()) != 0 || len(v.slots) != 2 {
 		t.Fatal("expected only the password and the other device's credential to remain")
 	}
 

@@ -2,13 +2,10 @@ package vault
 
 import (
 	"bytes"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"slices"
-	"time"
 )
 
 // localKeys verifies which credentials in this keychain unlock the current vault.
@@ -94,22 +91,11 @@ func (v *Vault) addKeychainSlot(kc Keychain) error {
 		WrappedDEK: wrapped,
 	}
 
-	idHex := hex.EncodeToString(slotID[:])
-	createdAt := time.Now().UTC()
-
 	oldSlots := slices.Clone(v.slots)
-	oldCreated := maps.Clone(v.SlotCreated)
-
-	if v.SlotCreated == nil {
-		v.SlotCreated = make(map[string]time.Time)
-	}
-
 	v.slots = append(v.slots, slot)
-	v.SlotCreated[idHex] = createdAt
 
 	if err := v.Save(); err != nil {
 		v.slots = oldSlots
-		v.SlotCreated = oldCreated
 
 		return errors.Join(err, deleteKeychainKey(kc, account))
 	}
@@ -131,19 +117,14 @@ func (v *Vault) DisableKeychain(kc Keychain) (bool, error) {
 		return false, err
 	}
 
-	oldSlots, oldCreated := v.slots, v.SlotCreated
-	v.SlotCreated = maps.Clone(oldCreated)
+	oldSlots := v.slots
 	v.slots = slices.DeleteFunc(slices.Clone(oldSlots), func(s Slot) bool {
 		_, local := keys[s.ID]
 		return local
 	})
 
-	for id := range keys {
-		delete(v.SlotCreated, hex.EncodeToString(id[:]))
-	}
-
 	if err := v.Save(); err != nil {
-		v.slots, v.SlotCreated = oldSlots, oldCreated
+		v.slots = oldSlots
 
 		return false, err
 	}

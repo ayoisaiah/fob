@@ -84,7 +84,6 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
     next = "copiar siguiente"
     pin = "fijar"
     pin_unpin = "fijar/desfijar"
-    add = "añadir"
     edit = "editar"
     lock = "bloquear"
     help = "ayuda"
@@ -99,7 +98,6 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
     clipboard_unavailable = "portapapeles no disponible"
     pin_error = "No se pudo guardar el fijado"
     clipboard_clear_error = "No se pudo limpiar el portapapeles"
-    coming_soon = "próximamente"
 
   [tui.status]
     seconds_left = "quedan {{.Seconds}}s"

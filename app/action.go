@@ -122,7 +122,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 			return errFlagNeedsQuery
 		}
 
-		return tuiAction(ctx, cmd)
+		return tuiAction(cmd, cfg)
 	}
 
 	if !minValiditySet && copyCode && !next {

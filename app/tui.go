@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -166,8 +165,7 @@ func (m *tuiModel) recomputePeriods() {
 	}
 }
 
-func tuiAction(_ context.Context, cmd *cli.Command) error {
-	cfg := config.Get()
+func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 	if !vault.Exists(cfg.Paths.Vault) {
 		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
 	}
@@ -718,8 +716,6 @@ func (m *tuiModel) handleActionKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.help.ShowAll = !m.help.ShowAll
 	case key.Matches(msg, keys.edit):
 		return m.startEdit()
-	case key.Matches(msg, keys.add):
-		m.notify(localize.T("tui.toast.coming_soon"))
 	default:
 		return m.handlePinShortcut(msg.String())
 	}

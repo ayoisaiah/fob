@@ -29,7 +29,7 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 	dir := t.TempDir()
 	vaultPath := filepath.Join(dir, "vault.enc")
 
-	v, err := Load(vaultPath, "correct-horse-battery")
+	v, err := loadOrNew(vaultPath, "correct-horse-battery")
 	if err != nil {
 		t.Fatalf("Load new vault failed: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 	}
 
 	// Reload with correct password
-	loaded, err := Load(vaultPath, "correct-horse-battery")
+	loaded, err := loadOrNew(vaultPath, "correct-horse-battery")
 	if err != nil {
 		t.Fatalf("Load existing vault failed: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reopened, err := Load(vaultPath, "correct-horse-battery")
+	reopened, err := loadOrNew(vaultPath, "correct-horse-battery")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 	}
 
 	// Wrong password must fail without modifying vault
-	if _, err := Load(vaultPath, "wrong-password"); !errors.Is(err, ErrUnlockFailed) {
+	if _, err := loadOrNew(vaultPath, "wrong-password"); !errors.Is(err, ErrUnlockFailed) {
 		t.Fatalf("expected ErrUnlockFailed, got %v", err)
 	}
 
@@ -113,7 +113,10 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := Load(tamperedPath, "correct-horse-battery"); !errors.Is(err, ErrUnlockFailed) {
+	if _, err := loadOrNew(tamperedPath, "correct-horse-battery"); !errors.Is(
+		err,
+		ErrUnlockFailed,
+	) {
 		t.Fatalf("expected ErrUnlockFailed on tampered ciphertext, got %v", err)
 	}
 
@@ -126,7 +129,7 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := Load(tamperedHeaderPath, "correct-horse-battery"); !errors.Is(
+	if _, err := loadOrNew(tamperedHeaderPath, "correct-horse-battery"); !errors.Is(
 		err,
 		ErrUnlockFailed,
 	) {
@@ -139,7 +142,7 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := Load(truncPath, "correct-horse-battery"); !errors.Is(err, ErrCorruptVault) {
+	if _, err := loadOrNew(truncPath, "correct-horse-battery"); !errors.Is(err, ErrCorruptVault) {
 		t.Fatalf("expected ErrCorruptVault on truncated file, got %v", err)
 	}
 }
@@ -175,7 +178,7 @@ func TestVault_Operations(t *testing.T) {
 	dir := t.TempDir()
 	vaultPath := filepath.Join(dir, "vault.enc")
 
-	v, err := Load(vaultPath, "pass")
+	v, err := loadOrNew(vaultPath, "pass")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +346,7 @@ func TestStaleVault(t *testing.T) {
 	load := func() *Vault {
 		t.Helper()
 
-		v, err := Load(path, "pass")
+		v, err := loadOrNew(path, "pass")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -553,7 +556,7 @@ func TestVault_Rename(t *testing.T) {
 
 	vaultPath := filepath.Join(t.TempDir(), "vault.enc")
 
-	v, err := Load(vaultPath, "secret-pass")
+	v, err := loadOrNew(vaultPath, "secret-pass")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -647,7 +650,7 @@ func TestVault_UpdateItem(t *testing.T) {
 
 	vaultPath := filepath.Join(t.TempDir(), "vault.enc")
 
-	v, err := Load(vaultPath, "secret-pass")
+	v, err := loadOrNew(vaultPath, "secret-pass")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -726,7 +729,7 @@ func TestVault_ChangePassword(t *testing.T) {
 
 	vaultPath := filepath.Join(t.TempDir(), "vault.enc")
 
-	v, err := Load(vaultPath, "old-password")
+	v, err := loadOrNew(vaultPath, "old-password")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -897,7 +900,7 @@ func TestPinOrderPersistence(t *testing.T) {
 		t.Fatalf("SetPinned(Alpha, false): %v", err)
 	}
 
-	reopened, err := Load(vaultPath, "correct-horse-battery")
+	reopened, err := loadOrNew(vaultPath, "correct-horse-battery")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -923,4 +926,14 @@ func TestPinOrderPersistence(t *testing.T) {
 				tc.label, it.Pinned, it.PinOrder, tc.wantPin, tc.wantOrder)
 		}
 	}
+}
+
+// loadOrNew opens the vault at path, or returns a new unsaved one if it does not exist.
+func loadOrNew(path, password string) (*Vault, error) {
+	v, err := OpenExisting(path, password)
+	if errors.Is(err, os.ErrNotExist) {
+		return NewVault(path, password)
+	}
+
+	return v, err
 }

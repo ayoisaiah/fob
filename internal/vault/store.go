@@ -44,11 +44,6 @@ var (
 	ErrNotFobVault  = errors.New("not a fob vault")
 )
 
-// HasVaultMagic reports whether raw starts with the FOBV file magic.
-func HasVaultMagic(raw []byte) bool {
-	return len(raw) >= len(vaultMagic) && string(raw[:len(vaultMagic)]) == vaultMagic
-}
-
 // Save encrypts and writes the vault to disk atomically under a file lock.
 func (v *Vault) Save() error {
 	const vaultDirMode = 0o700
@@ -139,17 +134,6 @@ func (v *Vault) seal() ([]byte, error) {
 	out = append(out, ciphertext...)
 
 	return out, nil
-}
-
-// Load reads, decrypts, and unmarshals the vault.
-// If the vault file does not exist, a new in-memory vault is returned.
-func Load(path, password string) (*Vault, error) {
-	v, err := OpenExisting(path, password)
-	if errors.Is(err, os.ErrNotExist) {
-		return NewVault(path, password)
-	}
-
-	return v, err
 }
 
 // OpenExisting unlocks a saved v3 vault with a password slot without creating a new one.
@@ -348,10 +332,6 @@ func openWithDEK(
 
 	if v.Items == nil {
 		v.Items = make(map[string]Item)
-	}
-
-	if v.SlotCreated == nil {
-		v.SlotCreated = make(map[string]time.Time)
 	}
 
 	return &v, nil

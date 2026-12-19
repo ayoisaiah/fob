@@ -2,7 +2,6 @@ package vault
 
 import (
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -31,9 +30,8 @@ type Slot struct {
 
 // Vault represents the in-memory state of the application.
 type Vault struct {
-	UpdatedAt      time.Time            `json:"updated_at"`
-	Items          map[string]Item      `json:"items"`
-	SlotCreated    map[string]time.Time `json:"slot_created,omitempty"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+	Items          map[string]Item `json:"items"`
 	passwordSlotID *[idLen]byte
 	filePath       string
 	dek            []byte
@@ -90,9 +88,6 @@ func NewVault(path, password string) (*Vault, error) {
 		dek:            dek,
 		slots:          []Slot{slot},
 		passwordSlotID: &slot.ID,
-		SlotCreated: map[string]time.Time{
-			hex.EncodeToString(slot.ID[:]): time.Now().UTC(),
-		},
 	}, nil
 }
 
@@ -101,5 +96,4 @@ func (v *Vault) Lock() {
 	clear(v.dek)
 	v.dek = nil
 	clear(v.Items)
-	clear(v.SlotCreated)
 }

@@ -1,11 +1,10 @@
-package localize_test
+//nolint:testpackage // Access package-level bundle directly.
+package localize
 
 import (
 	"testing"
 
 	"github.com/nicksnyder/go-i18n/v2/i18n"
-
-	"github.com/ayoisaiah/fob/internal/localize"
 )
 
 func TestAllLocalesHaveRequiredMessages(t *testing.T) {
@@ -48,7 +47,6 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"tui.help.next",
 		"tui.help.pin",
 		"tui.help.pin_unpin",
-		"tui.help.add",
 		"tui.help.edit",
 		"tui.help.lock",
 		"tui.help.help",
@@ -75,7 +73,6 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"tui.toast.clipboard_unavailable",
 		"tui.toast.pin_error",
 		"tui.toast.clipboard_clear_error",
-		"tui.toast.coming_soon",
 		"tui.lock.password_prompt",
 		"tui.lock.hint",
 		"tui.lock.open_error",
@@ -108,7 +105,7 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 	)
 
 	for _, lang := range locales {
-		loc := localize.NewLocalizer(lang)
+		loc := i18n.NewLocalizer(bundle, lang)
 
 		for _, id := range ids {
 			got, err := loc.Localize(&i18n.LocalizeConfig{MessageID: id})

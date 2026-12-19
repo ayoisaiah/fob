@@ -217,7 +217,7 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !vault.HasVaultMagic(raw) || raw[4] != 3 {
+	if !bytes.HasPrefix(raw, []byte("FOBV")) || raw[4] != 3 {
 		t.Fatalf("expected exported file to be FOBV v3")
 	}
 

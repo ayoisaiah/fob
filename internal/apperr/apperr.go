@@ -7,7 +7,6 @@ import (
 
 type Error struct {
 	Cause    error
-	Context  any
 	Message  string
 	ExitCode int
 }
@@ -40,25 +39,6 @@ func (e *Error) Fmt(str ...any) *Error {
 	newE.Message = fmt.Sprintf(e.Message, str...)
 
 	return &newE
-}
-
-// WithCtx returns a copy of the error with context attached.
-func (e *Error) WithCtx(ctx any) *Error {
-	newE := *e
-	newE.Context = ctx
-
-	return &newE
-}
-
-func Unwrap(err error) error {
-	ae := &Error{}
-
-	ok := errors.As(err, &ae)
-	if !ok {
-		return err
-	}
-
-	return ae.Cause
 }
 
 // ExitCodeOf returns the error's exit code if it wraps an *Error with one set, otherwise 1.

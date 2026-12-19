@@ -24,27 +24,27 @@ func resolveVaultPath() (string, error) {
 func ensureSecureDir(path string) error {
 	parent := filepath.Dir(path)
 	if err := os.MkdirAll(parent, privateDirMode); err != nil {
-		return errCreateConfigDir.WithCtx(parent).Wrap(err)
+		return errCreateConfigDir.Wrap(err)
 	}
 
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return errCheckConfigDir.WithCtx(path).Wrap(err)
+		return errCheckConfigDir.Wrap(err)
 	}
 
 	attrs, err := winacl.Attributes(true)
 	if err != nil {
-		return errCreateConfigDir.WithCtx(path).Wrap(err)
+		return errCreateConfigDir.Wrap(err)
 	}
 
 	if err := windows.CreateDirectory(name, attrs); err != nil &&
 		!errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
-		return errCreateConfigDir.WithCtx(path).Wrap(err)
+		return errCreateConfigDir.Wrap(err)
 	}
 
 	flags, err := windows.GetFileAttributes(name)
 	if err != nil {
-		return errCheckConfigDir.WithCtx(path).Wrap(err)
+		return errCheckConfigDir.Wrap(err)
 	}
 
 	if flags&windows.FILE_ATTRIBUTE_DIRECTORY == 0 ||
@@ -58,7 +58,7 @@ func ensureSecureDir(path string) error {
 		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION,
 	)
 	if err != nil {
-		return errCheckConfigDir.WithCtx(path).Wrap(err)
+		return errCheckConfigDir.Wrap(err)
 	}
 
 	if err := winacl.Check(sd); err != nil {

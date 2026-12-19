@@ -84,7 +84,6 @@ fob [OPTIONS] [QUERY]
     next = "след. код"
     pin = "закрепить"
     pin_unpin = "закрепить/открепить"
-    add = "добавить"
     edit = "изменить"
     lock = "заблокировать"
     help = "справка"
@@ -99,7 +98,6 @@ fob [OPTIONS] [QUERY]
     clipboard_unavailable = "буфер обмена недоступен"
     pin_error = "Не удалось сохранить закрепление"
     clipboard_clear_error = "Не удалось очистить буфер обмена"
-    coming_soon = "скоро"
 
   [tui.status]
     seconds_left = "осталось {{.Seconds}}с"

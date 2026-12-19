@@ -84,7 +84,6 @@ Execute 'fob <command> --help' para mais informações sobre um comando.
     next = "copiar próximo"
     pin = "fixar"
     pin_unpin = "fixar/desafixar"
-    add = "adicionar"
     edit = "editar"
     lock = "bloquear"
     help = "ajuda"
@@ -99,7 +98,6 @@ Execute 'fob <command> --help' para mais informações sobre um comando.
     clipboard_unavailable = "área de transferência indisponível"
     pin_error = "Não foi possível salvar a fixação"
     clipboard_clear_error = "Não foi possível limpar a área de transferência"
-    coming_soon = "em breve"
 
   [tui.status]
     seconds_left = "{{.Seconds}}s restantes"
