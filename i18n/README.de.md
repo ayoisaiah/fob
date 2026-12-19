@@ -37,6 +37,7 @@ Kopieren Sie ein QR-Code-Bild oder eine `otpauth://totp/...`-URI in die Zwischen
 
 ```sh
 fob new
+fob new qr.png            # Oder direkt ein PNG/JPEG/GIF-QR-Code-Bild übergeben
 ```
 
 Ist die Zwischenablage leer oder nicht verfügbar, greift `fob` auf maskierte Eingabeaufforderungen zurück. Sie können ein Secret auch über stdin übergeben:
@@ -62,6 +63,7 @@ fob github:work --copy    # Code in Zwischenablage kopieren (exakter Treffer)
 ```sh
 fob                       # Interaktive TUI starten (unterstützt --search, --privacy)
 fob ls                    # Gespeicherte Konten auflisten (--json für strukturierte Ausgabe)
+fob qr github:work        # Scanbaren QR-Code im Terminal anzeigen
 fob mv github:work gh:w   # Konto ohne Neueinrichtung umbenennen
 fob rm github:work        # Konto entfernen
 fob --vault work          # Benannten Tresor verwenden (wird beim ersten Konto erstellt)
@@ -94,6 +96,7 @@ Import und Export unterstützen `otpauth`, `stratum`, `aegis`, `2fas`, `google` 
 ```sh
 fob import --dry-run backup.json
 fob import backup.txt
+fob import part1.png part2.jpg   # Google-Migrations-QR-Screenshots importieren (PNG/JPEG/GIF)
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
@@ -113,6 +116,7 @@ fob export --format otpauth --unencrypted --yes --output accounts.txt
 | `p` | Konto anheften oder lösen |
 | `J` / `K` | Angeheftete Konten neu ordnen (`1`–`9` kopieren angeheftete) |
 | `e` | Konto bearbeiten |
+| `Q` | QR-Code anzeigen |
 | `v` | Tresor wechseln (wenn mehrere Tresore existieren) |
 | `h` | Datenschutzmodus umschalten |
 | `l` | Tresor sofort sperren |

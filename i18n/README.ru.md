@@ -37,6 +37,7 @@ go install github.com/ayoisaiah/fob/cmd/fob@latest
 
 ```sh
 fob new
+fob new qr.png            # Или передайте изображение QR в PNG/JPEG/GIF напрямую
 ```
 
 Если буфер обмена пуст или недоступен, `fob` переключится на скрытый ввод. Секрет также можно передать через stdin:
@@ -62,6 +63,7 @@ fob github:work --copy    # Скопировать код в буфер обме
 ```sh
 fob                       # Запустить интерактивный TUI (поддерживает --search, --privacy)
 fob ls                    # Показать сохранённые аккаунты (--json для структурированного вывода)
+fob qr github:work        # Показать QR-код для сканирования в терминале
 fob mv github:work gh:w   # Переименовать аккаунт без повторного добавления
 fob rm github:work        # Удалить аккаунт
 fob --vault work          # Использовать именованное хранилище (создаётся при первом добавлении)
@@ -94,6 +96,7 @@ fob passwd                # Изменить пароль хранилища
 ```sh
 fob import --dry-run backup.json
 fob import backup.txt
+fob import part1.png part2.jpg   # Импорт скриншотов QR миграции Google (PNG/JPEG/GIF)
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
@@ -113,6 +116,7 @@ fob export --format otpauth --unencrypted --yes --output accounts.txt
 | `p` | Закрепить или открепить аккаунт |
 | `J` / `K` | Изменить порядок закреплённых (`1`–`9` копируют закреплённые) |
 | `e` | Редактировать аккаунт |
+| `Q` | Показать QR-код |
 | `v` | Переключить хранилище (если их несколько) |
 | `h` | Переключить режим приватности |
 | `l` | Немедленно заблокировать хранилище |

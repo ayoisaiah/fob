@@ -37,6 +37,7 @@ Sao chép ảnh mã QR hoặc URI `otpauth://totp/...` vào clipboard và chạy
 
 ```sh
 fob new
+fob new qr.png            # Hoặc truyền trực tiếp tệp ảnh QR PNG/JPEG/GIF
 ```
 
 Nếu clipboard trống hoặc không khả dụng, `fob` sẽ chuyển sang nhập liệu ẩn. Bạn cũng có thể truyền secret qua stdin:
@@ -62,6 +63,7 @@ fob github:work --copy    # Sao chép mã vào clipboard (khớp chính xác)
 ```sh
 fob                       # Khởi chạy TUI tương tác (hỗ trợ --search, --privacy)
 fob ls                    # Liệt kê các tài khoản đã lưu (--json cho đầu ra có cấu trúc)
+fob qr github:work        # Hiển thị mã QR có thể quét trong terminal
 fob mv github:work gh:w   # Đổi tên tài khoản không cần thêm lại
 fob rm github:work        # Xóa tài khoản
 fob --vault work          # Dùng kho có tên (tạo khi thêm tài khoản đầu tiên)
@@ -94,6 +96,7 @@ Nhập và xuất hỗ trợ `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`o
 ```sh
 fob import --dry-run backup.json
 fob import backup.txt
+fob import part1.png part2.jpg   # Nhập ảnh chụp QR di chuyển của Google (PNG/JPEG/GIF)
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
@@ -113,6 +116,7 @@ fob export --format otpauth --unencrypted --yes --output accounts.txt
 | `p` | Ghim hoặc bỏ ghim tài khoản |
 | `J` / `K` | Sắp xếp lại tài khoản đã ghim (`1`–`9` sao chép tài khoản đã ghim) |
 | `e` | Chỉnh sửa tài khoản |
+| `Q` | Hiển thị mã QR |
 | `v` | Chuyển kho lưu trữ (khi có nhiều kho) |
 | `h` | Bật/tắt chế độ riêng tư |
 | `l` | Khóa kho ngay lập tức |

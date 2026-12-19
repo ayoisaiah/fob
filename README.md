@@ -39,6 +39,7 @@ Copy a QR code image or `otpauth://totp/...` URI to your clipboard and run:
 
 ```sh
 fob new
+fob new qr.png            # Or pass a PNG/JPEG/GIF QR code image directly
 ```
 
 If the clipboard is empty or unavailable, `fob` falls back to masked prompts. You can also pipe a secret via stdin:
@@ -64,6 +65,7 @@ fob github:work --copy    # Copy code to clipboard (exact match)
 ```sh
 fob                       # Launch the interactive TUI (supports --search, --privacy)
 fob ls                    # List enrolled accounts (--json for structured output)
+fob qr github:work        # Display a scannable QR code in the terminal
 fob mv github:work gh:w   # Rename an account without re-enrolling
 fob rm github:work        # Remove an account
 fob --vault work          # Use a named vault (created on first enrollment)
@@ -96,6 +98,7 @@ Import and export support `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`otpa
 ```sh
 fob import --dry-run backup.json
 fob import backup.txt
+fob import part1.png part2.jpg   # Import Google migration QR screenshots (PNG/JPEG/GIF)
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
@@ -115,6 +118,7 @@ fob export --format otpauth --unencrypted --yes --output accounts.txt
 | `p` | Pin or unpin account |
 | `J` / `K` | Reorder pinned accounts (`1`–`9` copy pinned) |
 | `e` | Edit account |
+| `Q` | Show QR code |
 | `v` | Switch vault (when multiple vaults exist) |
 | `h` | Toggle privacy mode |
 | `l` | Lock vault immediately |

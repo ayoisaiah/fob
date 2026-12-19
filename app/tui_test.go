@@ -1520,3 +1520,59 @@ func TestCopyFeedbackAndHeaderNotice(t *testing.T) {
 		t.Fatalf("expected toast cleared at expiry, got toast=%q copied=%+v", m.toast, m.copied)
 	}
 }
+
+func TestTUIQROverlay(t *testing.T) {
+	items := []account.Entry{
+		{
+			Issuer:    testGitHubIssuer,
+			Account:   testWorkAccount,
+			Secret:    testCopySecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: account.AlgoSHA1,
+		},
+	}
+
+	m := newTUIAt(items, func() time.Time { return time.Unix(10, 0) })
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 40})
+
+	// Open QR overlay with Q
+	_, _ = m.Update(tea.KeyPressMsg{Text: "Q"})
+	if m.screen != screenQR || m.qr == nil {
+		t.Fatalf("expected screenQR after pressing Q, got screen=%v qr=%v", m.screen, m.qr)
+	}
+
+	view := m.View().Content
+	if !strings.Contains(view, "github:work") || !strings.ContainsAny(view, "█▀▄") {
+		t.Fatalf("expected QR overlay with label and blocks, got:\n%s", view)
+	}
+
+	// Small terminal shows friendly message instead of clipping
+	m.Update(tea.WindowSizeMsg{Width: 30, Height: 12})
+
+	if small := m.View().Content; !strings.Contains(small, "Terminal too small") {
+		t.Fatalf("expected small terminal message, got:\n%s", small)
+	}
+
+	// Close with esc
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.screen != screenList || m.qr != nil {
+		t.Fatalf(
+			"expected screenList with cleared qr after esc, got screen=%v qr=%v",
+			m.screen,
+			m.qr,
+		)
+	}
+
+	// Re-open and lock immediately with l
+	_, _ = m.Update(tea.KeyPressMsg{Text: "Q"})
+
+	_, _ = m.Update(tea.KeyPressMsg{Text: "l"})
+	if m.screen != screenLocked || m.qr != nil {
+		t.Fatalf(
+			"expected screenLocked with cleared qr after l, got screen=%v qr=%v",
+			m.screen,
+			m.qr,
+		)
+	}
+}

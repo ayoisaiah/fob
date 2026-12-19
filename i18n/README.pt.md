@@ -37,6 +37,7 @@ Copie uma imagem de QR code ou uma URI `otpauth://totp/...` para a área de tran
 
 ```sh
 fob new
+fob new qr.png            # Ou passe diretamente uma imagem QR PNG/JPEG/GIF
 ```
 
 Se a área de transferência estiver vazia ou indisponível, o `fob` solicita os dados de forma mascarada. Você também pode enviar um segredo via stdin:
@@ -62,6 +63,7 @@ fob github:work --copy    # Copiar código para a área de transferência (corre
 ```sh
 fob                       # Iniciar a TUI interativa (suporta --search, --privacy)
 fob ls                    # Listar contas cadastradas (--json para saída estruturada)
+fob qr github:work        # Exibir um código QR escaneável no terminal
 fob mv github:work gh:w   # Renomear uma conta sem recadastrar
 fob rm github:work        # Remover uma conta
 fob --vault work          # Usar um cofre nomeado (criado no primeiro cadastro)
@@ -94,6 +96,7 @@ A importação e exportação suportam `otpauth`, `stratum`, `aegis`, `2fas`, `g
 ```sh
 fob import --dry-run backup.json
 fob import backup.txt
+fob import part1.png part2.jpg   # Importar capturas QR de migração do Google (PNG/JPEG/GIF)
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
@@ -113,6 +116,7 @@ fob export --format otpauth --unencrypted --yes --output accounts.txt
 | `p` | Fixar ou desafixar conta |
 | `J` / `K` | Reordenar contas fixadas (`1`–`9` copiam fixadas) |
 | `e` | Editar conta |
+| `Q` | Mostrar código QR |
 | `v` | Trocar de cofre (quando há vários cofres) |
 | `h` | Alternar modo de privacidade |
 | `l` | Bloquear cofre imediatamente |

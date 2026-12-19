@@ -2,8 +2,12 @@ package app_test
 
 import (
 	"bytes"
+	"encoding/base32"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"image/jpeg"
+	"image/png"
 	"log"
 	"os"
 	"os/exec"
@@ -11,6 +15,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/makiuchi-d/gozxing"
+	"github.com/makiuchi-d/gozxing/qrcode"
 
 	"github.com/ayoisaiah/fob/app"
 	bak "github.com/ayoisaiah/fob/internal/backup"
@@ -606,6 +613,141 @@ func TestCLI_EndToEnd(t *testing.T) {
 	out, errOut, err = runFobWithEnv("rotated-master-password", "", "ls")
 	if err != nil || out != "Example:work\ngitlab:oss\n" {
 		t.Fatalf("ls with new password failed: %v out=%q err=%q", err, out, errOut)
+	}
+
+	// 15. Display terminal QR code for an account
+	out, errOut, err = runFobWithEnv("rotated-master-password", "", "qr", "gitlab:oss")
+	if err != nil || !strings.Contains(out, "gitlab:oss") || !strings.ContainsAny(out, "█▀▄") {
+		t.Fatalf("qr command failed: err=%v out=%q errOut=%q", err, out, errOut)
+	}
+
+	// 16. Import QR code images (PNG, JPEG) and Google migration batches
+	writeQR := func(path, content string, asJPEG bool) {
+		t.Helper()
+
+		matrix, err := qrcode.NewQRCodeWriter().
+			Encode(content, gozxing.BarcodeFormat_QR_CODE, 256, 256, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var buf bytes.Buffer
+		if asJPEG {
+			err = jpeg.Encode(&buf, matrix, &jpeg.Options{Quality: 95})
+		} else {
+			err = png.Encode(&buf, matrix)
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	qrPNG := filepath.Join(tmpDir, "enroll.png")
+	writeQR(qrPNG, "otpauth://totp/QRApp:alice?secret=JBSWY3DPEHPK3PXP&issuer=QRApp", false)
+
+	qrJPG := filepath.Join(tmpDir, "enroll.jpg")
+	writeQR(qrJPG, "otpauth://totp/QRJpeg:bob?secret=GEZDGNBVGY3TQOJQ&issuer=QRJpeg", true)
+
+	out, errOut, err = runFob("", "--vault", "qrtest", "new", qrPNG)
+	if err != nil || !strings.Contains(out, "QRApp") {
+		t.Fatalf("fob new qr.png failed: err=%v out=%q errOut=%q", err, out, errOut)
+	}
+
+	out, errOut, err = runFob("", "--vault", "qrtest", "new", qrJPG)
+	if err != nil || !strings.Contains(out, "QRJpeg") {
+		t.Fatalf("fob new qr.jpg failed: err=%v out=%q errOut=%q", err, out, errOut)
+	}
+
+	// Export as Google migration URI (single part) and re-import from QR PNG
+	migText, errOut, err := runFob("", "--vault", "qrtest", "export", "--format", "google", "--yes")
+	if err != nil {
+		t.Fatalf("google export failed: err=%v errOut=%q", err, errOut)
+	}
+
+	migLine := strings.TrimSpace(migText)
+	migPNG := filepath.Join(tmpDir, "migration.png")
+	writeQR(migPNG, migLine, false)
+
+	// fob new should reject migration QR with an actionable hint
+	_, errOut, err = runFob("", "--vault", "qrtest", "new", migPNG)
+	if err == nil || !strings.Contains(errOut, "fob import") {
+		t.Fatalf(
+			"expected fob new to redirect migration QR to fob import, err=%v errOut=%q",
+			err,
+			errOut,
+		)
+	}
+
+	// fob import should decode migration QR image cleanly
+	out, errOut, err = runFob("", "--vault", "qr-restored", "import", migPNG)
+	if err != nil || !strings.Contains(out, "Imported 2 TOTP accounts") {
+		t.Fatalf("fob import migration.png failed: err=%v out=%q errOut=%q", err, out, errOut)
+	}
+
+	out, errOut, err = runFob("", "--vault", "qr-restored", "ls")
+	if err != nil || out != "QRApp:alice\nQRJpeg:bob\n" {
+		t.Fatalf("qr-restored ls mismatch: err=%v out=%q errOut=%q", err, out, errOut)
+	}
+
+	// Multi-part Google migration batch across mixed PNG and JPEG QR images
+	var batchLines strings.Builder
+
+	for i := range 11 {
+		secret := base32.StdEncoding.WithPadding(base32.NoPadding).
+			EncodeToString([]byte(fmt.Sprintf("batch-secret-%02d", i)))
+		fmt.Fprintf(
+			&batchLines,
+			"otpauth://totp/Batch%02d:u%02d?secret=%s&issuer=Batch%02d\n",
+			i,
+			i,
+			secret,
+			i,
+		)
+	}
+
+	out, errOut, err = runFob(batchLines.String(), "--vault", "qrbatch", "import", "-")
+	if err != nil || !strings.Contains(out, "Imported 11 TOTP accounts") {
+		t.Fatalf("batch seed import failed: err=%v out=%q errOut=%q", err, out, errOut)
+	}
+
+	batchMig, errOut, err := runFob(
+		"",
+		"--vault",
+		"qrbatch",
+		"export",
+		"--format",
+		"google",
+		"--yes",
+	)
+	if err != nil {
+		t.Fatalf("batch google export failed: err=%v errOut=%q", err, errOut)
+	}
+
+	parts := strings.Split(strings.TrimSpace(batchMig), "\n")
+	if len(parts) != 2 {
+		t.Fatalf("expected 2 Google migration parts, got %d", len(parts))
+	}
+
+	part1 := filepath.Join(tmpDir, "batch-1.png")
+	part2 := filepath.Join(tmpDir, "batch-2.jpg")
+
+	writeQR(part1, parts[0], false)
+	writeQR(part2, parts[1], true)
+
+	// Incomplete single part must fail
+	if _, _, err := runFob("", "--vault", "qrbatch-restored", "import", part1); err == nil {
+		t.Fatal("expected incomplete multi-part migration QR import to fail")
+	}
+
+	// Both parts together (PNG + JPEG) must succeed
+	out, errOut, err = runFob("", "--vault", "qrbatch-restored", "import", part1, part2)
+	if err != nil || !strings.Contains(out, "Imported 11 TOTP accounts") {
+		t.Fatalf("multi-part QR import failed: err=%v out=%q errOut=%q", err, out, errOut)
 	}
 }
 

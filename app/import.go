@@ -6,21 +6,22 @@ import (
 	"fmt"
 	"io"
 	"os"
-
-	"github.com/ayoisaiah/fob/internal/account"
+	"strings"
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/backup"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
+	"github.com/ayoisaiah/fob/internal/otpauth"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 var importCmd = cli.Command{
 	Name:      "import",
 	Usage:     localize.T("cmd.import.usage"),
-	ArgsUsage: "FILE | -",
+	ArgsUsage: "FILE... | -",
 	Flags: []cli.Flag{
 		&cli.StringFlag{
 			Name:    "format",
@@ -40,28 +41,73 @@ var importCmd = cli.Command{
 	Action: importAction,
 }
 
-func importAction(_ context.Context, cmd *cli.Command) error {
-	if cmd.Args().Len() != 1 {
-		return errors.New("expected one backup file or - for stdin")
+func readImportData(cmd *cli.Command) ([]byte, error) {
+	args := cmd.Args().Slice()
+	if len(args) == 0 {
+		return nil, errors.New("expected one or more backup files or - for stdin")
 	}
 
+	if len(args) == 1 {
+		var (
+			data []byte
+			err  error
+		)
+
+		if args[0] == "-" {
+			data, err = io.ReadAll(cmd.Root().Reader)
+		} else {
+			data, err = os.ReadFile(args[0])
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		if otpauth.IsImageData(data) {
+			text, err := otpauth.DecodeQRText(data)
+			if err != nil {
+				return nil, err
+			}
+
+			return []byte(text + "\n"), nil
+		}
+
+		return data, nil
+	}
+
+	lines := make([]string, 0, len(args))
+	for _, path := range args {
+		if path == "-" {
+			return nil, errors.New("stdin (-) cannot be combined with multiple files")
+		}
+
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+
+		if !otpauth.IsImageData(data) {
+			return nil, fmt.Errorf("multiple files are only supported for QR code images: %s", path)
+		}
+
+		text, err := otpauth.DecodeQRText(data)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+
+		lines = append(lines, text)
+	}
+
+	return []byte(strings.Join(lines, "\n") + "\n"), nil
+}
+
+func importAction(_ context.Context, cmd *cli.Command) error {
 	format, err := backup.Lookup(cmd.String("format"), true)
 	if err != nil {
 		return err
 	}
 
-	input := cmd.Root().Reader
-	if path := cmd.Args().First(); path != "-" {
-		f, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-
-		input = f
-	}
-
-	data, err := io.ReadAll(input)
+	data, err := readImportData(cmd)
 	if err != nil {
 		return err
 	}

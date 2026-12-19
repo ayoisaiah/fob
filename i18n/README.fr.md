@@ -37,6 +37,7 @@ Copiez une image de QR code ou une URI `otpauth://totp/...` dans le presse-papie
 
 ```sh
 fob new
+fob new qr.png            # Ou passez directement une image QR PNG/JPEG/GIF
 ```
 
 Si le presse-papiers est vide ou indisponible, `fob` bascule sur des invites masquées. Vous pouvez aussi fournir un secret via stdin :
@@ -62,6 +63,7 @@ fob github:work --copy    # Copier le code dans le presse-papiers (correspondanc
 ```sh
 fob                       # Lancer la TUI interactive (accepte --search, --privacy)
 fob ls                    # Lister les comptes enregistrés (--json pour une sortie structurée)
+fob qr github:work        # Afficher un QR code scannable dans le terminal
 fob mv github:work gh:w   # Renommer un compte sans le réenregistrer
 fob rm github:work        # Supprimer un compte
 fob --vault work          # Utiliser un coffre nommé (créé au premier enregistrement)
@@ -94,6 +96,7 @@ L'import et l'export prennent en charge `otpauth`, `stratum`, `aegis`, `2fas`, `
 ```sh
 fob import --dry-run backup.json
 fob import backup.txt
+fob import part1.png part2.jpg   # Importer des captures QR de migration Google (PNG/JPEG/GIF)
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
@@ -113,6 +116,7 @@ fob export --format otpauth --unencrypted --yes --output accounts.txt
 | `p` | Épingler ou détacher le compte |
 | `J` / `K` | Réordonner les comptes épinglés (`1`–`9` copient les épinglés) |
 | `e` | Modifier le compte |
+| `Q` | Afficher le QR code |
 | `v` | Changer de coffre (si plusieurs coffres existent) |
 | `h` | Basculer le mode confidentialité |
 | `l` | Verrouiller le coffre immédiatement |

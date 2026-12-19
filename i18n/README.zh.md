@@ -37,6 +37,7 @@ Linux 發行版也包含適用於兩種架構的 Debian（`.deb`）、RPM（`.rp
 
 ```sh
 fob new
+fob new qr.png            # 或直接傳入 PNG/JPEG/GIF QR Code 圖片
 ```
 
 若剪貼簿為空或無法使用，`fob` 會改以遮罩提示輸入。您也可以透過 stdin 傳入密鑰：
@@ -62,6 +63,7 @@ fob github:work --copy    # 將驗證碼複製到剪貼簿（精確比對）
 ```sh
 fob                       # 啟動互動式 TUI（支援 --search、--privacy）
 fob ls                    # 列出已儲存的帳號（--json 輸出結構化 JSON）
+fob qr github:work        # 在終端機顯示可供掃描的 QR Code
 fob mv github:work gh:w   # 不需重新新增即可重新命名帳號
 fob rm github:work        # 移除帳號
 fob --vault work          # 使用具名保險庫（於首次新增時建立）
@@ -94,6 +96,7 @@ fob passwd                # 變更保險庫密碼
 ```sh
 fob import --dry-run backup.json
 fob import backup.txt
+fob import part1.png part2.jpg   # 匯入 Google 移轉 QR Code 截圖（PNG/JPEG/GIF）
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
@@ -113,6 +116,7 @@ fob export --format otpauth --unencrypted --yes --output accounts.txt
 | `p` | 釘選或取消釘選帳號 |
 | `J` / `K` | 調整釘選帳號順序（`1`–`9` 複製釘選項目） |
 | `e` | 編輯帳號 |
+| `Q` | 顯示 QR Code |
 | `v` | 切換保險庫（有多個保險庫時） |
 | `h` | 切換隱私模式 |
 | `l` | 立即鎖定保險庫 |

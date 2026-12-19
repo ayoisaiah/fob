@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	_ "image/png" // Register the clipboard PNG decoder.
+	_ "image/gif"  // Register the GIF decoder for QR image files.
+	_ "image/jpeg" // Register the JPEG decoder for QR image files.
+	_ "image/png"  // Register the PNG decoder for clipboard and QR image files.
 	"net/url"
 	"strconv"
 	"strings"
@@ -20,13 +22,16 @@ import (
 )
 
 var (
-	ErrClipboardInit   = errors.New("clipboard unavailable")
-	ErrClipboardEmpty  = errors.New("clipboard is empty or does not contain a valid QR code/URI")
-	ErrDecodeImage     = errors.New("failed to decode clipboard image")
-	ErrScanImage       = errors.New("failed to convert image for scanning")
-	ErrNoQRFound       = errors.New("no readable QR code found in image")
-	ErrInvalidURI      = errors.New("invalid URI")
-	ErrInvalidScheme   = errors.New("invalid scheme: must be otpauth://")
+	ErrClipboardInit  = errors.New("clipboard unavailable")
+	ErrClipboardEmpty = errors.New("clipboard is empty or does not contain a valid QR code/URI")
+	ErrDecodeImage    = errors.New("failed to decode image")
+	ErrScanImage      = errors.New("failed to convert image for scanning")
+	ErrNoQRFound      = errors.New("no readable QR code found in image")
+	ErrInvalidURI     = errors.New("invalid URI")
+	ErrInvalidScheme  = errors.New("invalid scheme: must be otpauth://")
+	ErrMigrationURI   = errors.New(
+		"Google Authenticator migration QR code detected; use 'fob import' instead",
+	)
 	ErrMissingSecret   = errors.New("missing secret in QR code")
 	ErrParseInt        = errors.New("failed to parse integer parameter")
 	ErrUnsupportedType = errors.New("unsupported OTP type (only totp is supported)")
@@ -56,6 +61,10 @@ func ReadClipboard(ctx context.Context, initClipboard func() error) (*account.En
 
 	if len(textBytes) > 0 {
 		text := strings.TrimSpace(string(textBytes))
+		if strings.HasPrefix(text, "otpauth-migration://") {
+			return nil, ErrMigrationURI
+		}
+
 		if strings.HasPrefix(text, "otpauth://") {
 			return ParseURI(text)
 		}
@@ -64,24 +73,99 @@ func ReadClipboard(ctx context.Context, initClipboard func() error) (*account.En
 	return nil, ErrClipboardEmpty
 }
 
-// DecodeQRImage decodes PNG image bytes containing a QR code into an account entry.
-func DecodeQRImage(data []byte) (*account.Entry, error) {
+// IsImageData reports whether data begins with a supported image header (PNG, JPEG, or GIF).
+func IsImageData(data []byte) bool {
+	_, _, err := image.DecodeConfig(bytes.NewReader(data))
+	return err == nil
+}
+
+// DecodeQRText decodes a PNG, JPEG, or GIF image containing a QR code and returns its raw text payload.
+func DecodeQRText(data []byte) (string, error) {
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrDecodeImage, err)
+		return "", fmt.Errorf("%w: %w", ErrDecodeImage, err)
 	}
 
 	bmp, err := gozxing.NewBinaryBitmapFromImage(img)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrScanImage, err)
+		return "", fmt.Errorf("%w: %w", ErrScanImage, err)
 	}
 
-	result, err := qrcode.NewQRCodeReader().Decode(bmp, nil)
+	hints := map[gozxing.DecodeHintType]any{
+		gozxing.DecodeHintType_TRY_HARDER: true,
+	}
+
+	result, err := qrcode.NewQRCodeReader().Decode(bmp, hints)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNoQRFound, err)
+		return "", fmt.Errorf("%w: %w", ErrNoQRFound, err)
 	}
 
-	return ParseURI(result.String())
+	return strings.TrimSpace(result.String()), nil
+}
+
+// DecodeQRImage decodes image bytes containing a QR code into an account entry.
+func DecodeQRImage(data []byte) (*account.Entry, error) {
+	text, err := DecodeQRText(data)
+	if err != nil {
+		return nil, err
+	}
+
+	if strings.HasPrefix(text, "otpauth-migration://") {
+		return nil, ErrMigrationURI
+	}
+
+	return ParseURI(text)
+}
+
+// EncodeQRMatrix encodes content as a 1:1 QR code bit matrix.
+func EncodeQRMatrix(content string) (*gozxing.BitMatrix, error) {
+	hints := map[gozxing.EncodeHintType]any{
+		gozxing.EncodeHintType_MARGIN: 2,
+	}
+
+	matrix, err := qrcode.NewQRCodeWriter().Encode(
+		content,
+		gozxing.BarcodeFormat_QR_CODE,
+		0,
+		0,
+		hints,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("encode QR code: %w", err)
+	}
+
+	return matrix, nil
+}
+
+// RenderTerminalQR renders a QR bit matrix using Unicode half-block characters
+// (dark modules use foreground pixels, light modules use background pixels).
+func RenderTerminalQR(matrix *gozxing.BitMatrix) string {
+	w := matrix.GetWidth()
+	h := matrix.GetHeight()
+
+	var b strings.Builder
+
+	for y := 0; y < h; y += 2 {
+		for x := range w {
+			top := matrix.Get(x, y)
+			bottom := y+1 < h && matrix.Get(x, y+1)
+
+			switch {
+			case top && bottom:
+				b.WriteRune('█')
+			case top:
+				b.WriteRune('▀')
+			case bottom:
+				b.WriteRune('▄')
+			default:
+				b.WriteRune(' ')
+			}
+		}
+
+		b.WriteByte('\n')
+	}
+
+	return b.String()
 }
 
 // ParseURI parses an otpauth://totp/ URI into an account entry.

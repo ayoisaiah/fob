@@ -12,8 +12,8 @@ import (
 )
 
 type keyMap struct {
-	move, top, bottom, search, copy, copyQuit, next, pin, pinUp, pinDown, edit, vaults, privacy, lock, help, quit key.Binding
-	showVaults                                                                                                    bool
+	move, top, bottom, search, copy, copyQuit, next, pin, pinUp, pinDown, edit, qr, vaults, privacy, lock, help, quit key.Binding
+	showVaults                                                                                                        bool
 }
 
 func binding(label, desc string, names ...string) key.Binding {
@@ -37,6 +37,7 @@ var keys = keyMap{
 	pinDown:  binding("J", "move pin down", "J", "shift+down"),
 	lock:     binding("l", localize.T("tui.help.lock")),
 	edit:     binding("e", localize.T("tui.help.edit")),
+	qr:       binding("Q", "show QR", "Q"),
 	vaults:   binding("v", localize.T("tui.help.vaults")),
 	privacy:  binding("h", localize.T("tui.help.privacy")),
 	help:     binding("?", localize.T("tui.help.help")),
@@ -65,6 +66,7 @@ func (k *keyMap) FullHelp() [][]key.Binding {
 		binding("p", localize.T("tui.help.pin_unpin")),
 		binding("J/K", "reorder pin"),
 		k.edit,
+		k.qr,
 	}
 	if k.showVaults {
 		actions = append(actions, k.vaults)

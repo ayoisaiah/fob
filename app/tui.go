@@ -48,6 +48,7 @@ const (
 	screenLocked
 	screenEdit
 	screenSwitcher
+	screenQR
 )
 
 type privacyMode int
@@ -93,6 +94,7 @@ type tuiModel struct {
 	copied            *copiedToast
 	edit              *editState
 	switcher          *vaultSwitcherState
+	qr                *qrState
 	unlocked          *vault.Vault
 	help              help.Model
 	vaultName         string
@@ -666,32 +668,38 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.handleKeyMsg(msg)
 		return m, cmd
 	default:
-		switch m.screen {
-		case screenLocked:
-			if _, ok := msg.(tea.PasteMsg); ok {
-				m.unlockError = ""
-
-				var cmd tea.Cmd
-
-				m.password, cmd = m.password.Update(msg)
-
-				return m, cmd
-			}
-		case screenSwitcher:
-			cmd := m.switcherPaste(msg)
-			return m, cmd
-		case screenEdit:
-			cmd := m.editPaste(msg)
-			return m, cmd
-		case screenList:
-			if m.searching {
-				cmd := m.input(msg)
-				return m, cmd
-			}
-		}
+		cmd := m.handleScreenMsg(msg)
+		return m, cmd
 	}
 
 	return m, nil
+}
+
+func (m *tuiModel) handleScreenMsg(msg tea.Msg) tea.Cmd {
+	switch m.screen {
+	case screenLocked:
+		if _, ok := msg.(tea.PasteMsg); ok {
+			m.unlockError = ""
+
+			var cmd tea.Cmd
+
+			m.password, cmd = m.password.Update(msg)
+
+			return cmd
+		}
+	case screenSwitcher:
+		return m.switcherPaste(msg)
+	case screenEdit:
+		return m.editPaste(msg)
+	case screenQR:
+		return nil
+	case screenList:
+		if m.searching {
+			return m.input(msg)
+		}
+	}
+
+	return nil
 }
 
 func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
@@ -710,6 +718,9 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	case screenEdit:
 		m.lastActivity = m.now
 		return m.editKey(msg)
+	case screenQR:
+		m.lastActivity = m.now
+		return m.qrKey(msg)
 	case screenList, screenLocked:
 	}
 
@@ -788,6 +799,8 @@ func (m *tuiModel) handleActionKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.help.ShowAll = !m.help.ShowAll
 	case key.Matches(msg, keys.edit):
 		return m.startEdit()
+	case key.Matches(msg, keys.qr):
+		return m.openQR()
 	default:
 		return m.handlePinShortcut(msg.String())
 	}

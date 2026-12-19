@@ -5,6 +5,8 @@
 ### Features
 
 - Added `--json` output flag to `fob ls` (omitting secrets) and `fob vaults`.
+- Added QR code image file support (PNG, JPEG, GIF) to `fob new <image>` and `fob import <image...>`, including multi-part Google Authenticator `otpauth-migration://` QR batches.
+- Added `fob qr <query>` and the `Q` TUI shortcut to display a scannable QR code for an account.
 
 ### Breaking
 

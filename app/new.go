@@ -70,7 +70,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	entry, force, importedFromClipboard, err := readNewEntry(ctx, cmd, &cfg.Defaults)
+	entry, force, confirmPrompt, err := readNewEntry(ctx, cmd, &cfg.Defaults)
 	if err != nil {
 		return err
 	}
@@ -83,10 +83,10 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if importedFromClipboard {
+	if confirmPrompt != "" {
 		ok, confirmErr := confirm(
 			cmd.ErrWriter,
-			"Import authenticator from clipboard?",
+			confirmPrompt,
 			fmt.Sprintf(
 				"Account: %s\nDigits: %d | Period: %ds | Algorithm: %s",
 				entry.Label(),
@@ -136,61 +136,91 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
+func applyParsedEntry(dst, src *account.Entry) {
+	if src.Issuer != "" {
+		dst.Issuer = src.Issuer
+	}
+
+	if src.Account != "" {
+		dst.Account = src.Account
+	}
+
+	if src.Secret != "" {
+		dst.Secret = src.Secret
+	}
+
+	if src.Digits != 0 {
+		dst.Digits = src.Digits
+	}
+
+	if src.Period != 0 {
+		dst.Period = src.Period
+	}
+
+	if src.Algorithm != "" {
+		dst.Algorithm = src.Algorithm
+	}
+}
+
 func readNewEntry(
 	ctx context.Context,
 	cmd *cli.Command,
 	defaults *account.Entry,
-) (entry account.Entry, force, importedFromClipboard bool, err error) {
+) (entry account.Entry, force bool, confirmPrompt string, err error) {
 	entry = *defaults
 	force = cmd.Bool("force")
+
+	importedFromFile := false
+
+	if cmd.Args().Len() == 1 {
+		path := strings.TrimSpace(cmd.Args().First())
+		if info, statErr := os.Stat(path); statErr == nil && !info.IsDir() {
+			data, readErr := os.ReadFile(path)
+			if readErr != nil {
+				return account.Entry{}, false, "", readErr
+			}
+
+			if otpauth.IsImageData(data) {
+				imgEntry, imgErr := otpauth.DecodeQRImage(data)
+				if imgErr != nil {
+					return account.Entry{}, false, "", imgErr
+				}
+
+				applyParsedEntry(&entry, imgEntry)
+
+				importedFromFile = true
+				confirmPrompt = "Import authenticator from image?"
+			}
+		}
+	}
 
 	if cmd.Args().Len() == 0 {
 		clipEntry, clipErr := otpauth.ReadClipboard(ctx, clipboard.Init)
 		if clipErr != nil && !errors.Is(clipErr, otpauth.ErrClipboardEmpty) &&
 			!errors.Is(clipErr, otpauth.ErrClipboardInit) {
-			return account.Entry{}, false, false, clipErr
+			return account.Entry{}, false, "", clipErr
 		}
 
 		if clipEntry != nil {
-			importedFromClipboard = true
+			applyParsedEntry(&entry, clipEntry)
 
-			if clipEntry.Issuer != "" {
-				entry.Issuer = clipEntry.Issuer
-			}
-
-			if clipEntry.Account != "" {
-				entry.Account = clipEntry.Account
-			}
-
-			if clipEntry.Secret != "" {
-				entry.Secret = clipEntry.Secret
-			}
-
-			if clipEntry.Digits != 0 {
-				entry.Digits = clipEntry.Digits
-			}
-
-			if clipEntry.Period != 0 {
-				entry.Period = clipEntry.Period
-			}
-
-			if clipEntry.Algorithm != "" {
-				entry.Algorithm = clipEntry.Algorithm
-			}
+			confirmPrompt = "Import authenticator from clipboard?"
 		}
 	}
 
-	if rawName := strings.TrimSpace(cmd.Args().First()); rawName != "" {
-		if before, after, found := strings.Cut(rawName, ":"); found {
-			entry.Issuer = strings.TrimSpace(before)
-			entry.Account = strings.TrimSpace(after)
-		} else {
-			entry.Issuer = rawName
+	if !importedFromFile {
+		if rawName := strings.TrimSpace(cmd.Args().First()); rawName != "" {
+			if before, after, found := strings.Cut(rawName, ":"); found {
+				entry.Issuer = strings.TrimSpace(before)
+				entry.Account = strings.TrimSpace(after)
+			} else {
+				entry.Issuer = rawName
+			}
 		}
 	}
 
 	if err := account.ValidateLabelLength(entry.Issuer, entry.Account); err != nil {
-		return account.Entry{}, false, false, err
+		return account.Entry{}, false, "", err
 	}
 
 	if cmd.Args().Len() > 1 {
@@ -215,7 +245,7 @@ func readNewEntry(
 	if cmd.IsSet("algo") {
 		algo, err := account.ParseAlgorithm(cmd.String("algo"))
 		if err != nil {
-			return account.Entry{}, false, false, err
+			return account.Entry{}, false, "", err
 		}
 
 		entry.Algorithm = algo
@@ -223,11 +253,11 @@ func readNewEntry(
 
 	if entry.Issuer == "" || entry.Secret == "" {
 		if err := promptNewEntry(&entry); err != nil {
-			return account.Entry{}, false, false, err
+			return account.Entry{}, false, "", err
 		}
 	}
 
-	return entry, force, importedFromClipboard, nil
+	return entry, force, confirmPrompt, nil
 }
 
 func promptNewEntry(entry *account.Entry) error {

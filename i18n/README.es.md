@@ -37,6 +37,7 @@ Copia una imagen de código QR o una URI `otpauth://totp/...` al portapapeles y 
 
 ```sh
 fob new
+fob new qr.png            # O pasa directamente una imagen QR en PNG/JPEG/GIF
 ```
 
 Si el portapapeles está vacío o no disponible, `fob` solicita los datos de forma oculta. También puedes pasar un secreto por stdin:
@@ -62,6 +63,7 @@ fob github:work --copy    # Copiar código al portapapeles (coincidencia exacta)
 ```sh
 fob                       # Iniciar la TUI interactiva (admite --search, --privacy)
 fob ls                    # Listar cuentas registradas (--json para salida estructurada)
+fob qr github:work        # Mostrar un código QR escaneable en la terminal
 fob mv github:work gh:w   # Renombrar una cuenta sin volver a registrarla
 fob rm github:work        # Eliminar una cuenta
 fob --vault work          # Usar un almacén con nombre (se crea al registrar la primera cuenta)
@@ -94,6 +96,7 @@ La importación y exportación admiten `otpauth`, `stratum`, `aegis`, `2fas`, `g
 ```sh
 fob import --dry-run backup.json
 fob import backup.txt
+fob import part1.png part2.jpg   # Importar capturas QR de migración de Google (PNG/JPEG/GIF)
 fob import --format aegis --skip-duplicates - < aegis-export.json
 
 fob export --format fob --output backup.json
@@ -113,6 +116,7 @@ fob export --format otpauth --unencrypted --yes --output accounts.txt
 | `p` | Fijar o desfijar cuenta |
 | `J` / `K` | Reordenar cuentas fijadas (`1`–`9` copian fijadas) |
 | `e` | Editar cuenta |
+| `Q` | Mostrar código QR |
 | `v` | Cambiar de almacén (cuando existen varios) |
 | `h` | Alternar modo de privacidad |
 | `l` | Bloquear almacén inmediatamente |
