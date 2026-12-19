@@ -3,7 +3,6 @@ package vault
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -51,14 +50,14 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 		t.Fatal("expected vault file to exist after Save")
 	}
 
-	// Verify v2 header magic
+	// Verify v3 header magic and version
 	raw, err := os.ReadFile(vaultPath)
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
 
-	if !bytes.HasPrefix(raw, []byte(vaultMagic)) {
-		t.Fatalf("expected %q header magic", vaultMagic)
+	if !bytes.HasPrefix(raw, []byte(vaultMagic)) || raw[4] != vaultFileVersion {
+		t.Fatalf("expected %q v3 header magic", vaultMagic)
 	}
 
 	// Reload with correct password
@@ -120,7 +119,7 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 
 	// Tampered header (AAD) must also fail
 	tamperedHeader := bytes.Clone(raw)
-	tamperedHeader[16] ^= 0xff // flip salt byte
+	tamperedHeader[headerPrefixSize+1+idLen+passwordKDFSize] ^= 0xff // flip salt byte
 
 	tamperedHeaderPath := filepath.Join(dir, "tampered-hdr.enc")
 	if err := os.WriteFile(tamperedHeaderPath, tamperedHeader, 0o600); err != nil {
@@ -145,62 +144,28 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 	}
 }
 
-func TestVault_LegacyV1Migration(t *testing.T) {
+func TestVault_InvalidMagicAndVersion(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	vaultPath := filepath.Join(dir, "vault.enc")
-	password := "legacy-pass"
 
-	legacyVault := Vault{
-		Version: 1,
-		Items: map[string]Item{
-			"aws:root": {
-				Issuer:    "aws",
-				Account:   "root",
-				Secret:    testSecret,
-				Digits:    6,
-				Period:    30,
-				Algorithm: config.AlgoSHA1,
-				Type:      config.TypeTOTP,
-			},
-		},
-	}
+	for _, content := range [][]byte{
+		[]byte("FOBV\x01rest"),
+		[]byte("FOBV\x02rest-of-file"),
+		[]byte("FOBV\x04rest"),
+		[]byte("FOBV\x63rest"),
+		[]byte("NOTFOB"),
+		[]byte("FOBV"),
+		{},
+	} {
+		p := filepath.Join(dir, "bad.enc")
+		if err := os.WriteFile(p, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
 
-	plaintext, err := json.Marshal(legacyVault)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	enc, err := encrypt(plaintext, deriveLegacySHA256Key(password), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := os.WriteFile(vaultPath, enc, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	loaded, err := Load(vaultPath, password)
-	if err != nil {
-		t.Fatalf("Load legacy vault failed: %v", err)
-	}
-
-	if _, ok := loaded.Get("aws:root"); !ok {
-		t.Fatal("expected aws:root after migration")
-	}
-
-	rawAfter, err := os.ReadFile(vaultPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if !bytes.HasPrefix(rawAfter, []byte(vaultMagic)) {
-		t.Fatal("expected vault file to be upgraded to v2 format")
-	}
-
-	if _, err := loadAndMigrateV1(vaultPath, password, enc); !errors.Is(err, ErrVaultChanged) {
-		t.Fatalf("stale migration: %v", err)
+		if _, err := OpenExisting(p, "pass"); !errors.Is(err, ErrNotFobVault) {
+			t.Errorf("content %q: expected ErrNotFobVault, got %v", content, err)
+		}
 	}
 }
 
@@ -352,13 +317,65 @@ func TestStaleVault(t *testing.T) {
 func TestRejectUnsupportedKDF(t *testing.T) {
 	t.Parallel()
 
-	for _, offset := range []int{6, 10, 14} {
-		header := encodeHeader(defaultArgon2Params(), make([]byte, defaultSaltLen))
+	salt := make([]byte, defaultSaltLen)
+	nonce := make([]byte, gcmNonceLen)
+	wrapped := make([]byte, wrappedDEKLen)
+	payload := make([]byte, gcmNonceLen+gcmTagLen)
 
-		header[offset] = 255
-		if _, _, _, _, err := decodeHeader(header); !errors.Is(err, ErrCorruptVault) {
-			t.Errorf("accepted excessive parameter at offset %d", offset)
-		}
+	var fileID, slotID [idLen]byte
+
+	tests := []struct {
+		name   string
+		params argon2Params
+	}{
+		{
+			"time too low",
+			argon2Params{Time: 0, Memory: defaultArgonMemory, Threads: defaultArgonThreads},
+		},
+		{
+			"time too high",
+			argon2Params{Time: 11, Memory: defaultArgonMemory, Threads: defaultArgonThreads},
+		},
+		{
+			"memory too low",
+			argon2Params{Time: defaultArgonTime, Memory: 18 * 1024, Threads: defaultArgonThreads},
+		},
+		{
+			"memory too high",
+			argon2Params{
+				Time:    defaultArgonTime,
+				Memory:  1024*1024 + 1,
+				Threads: defaultArgonThreads,
+			},
+		},
+		{
+			"threads too low",
+			argon2Params{Time: defaultArgonTime, Memory: defaultArgonMemory, Threads: 0},
+		},
+		{
+			"threads too high",
+			argon2Params{Time: defaultArgonTime, Memory: defaultArgonMemory, Threads: 17},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			slot := Slot{
+				Type:       SlotTypePassword,
+				ID:         slotID,
+				KDFParams:  tc.params,
+				Salt:       salt,
+				Nonce:      nonce,
+				WrappedDEK: wrapped,
+			}
+			raw := append(encodeHeader(fileID, []Slot{slot}), payload...)
+
+			if _, _, _, _, err := decodeHeader(raw); !errors.Is(err, ErrCorruptVault) {
+				t.Errorf("accepted invalid KDF params %+v: got %v", tc.params, err)
+			}
+		})
 	}
 }
 
@@ -681,11 +698,20 @@ func TestVault_ChangePassword(t *testing.T) {
 		t.Fatalf("ReadFile after: %v", err)
 	}
 
-	if bytes.Equal(
-		beforeRaw[:headerBaseSize+defaultSaltLen],
-		afterRaw[:headerBaseSize+defaultSaltLen],
-	) {
-		t.Fatal("expected a new random salt after password change")
+	//nolint:dogsled // Only header bytes are compared.
+	beforeHeader, _, _, _, err := decodeHeader(beforeRaw)
+	if err != nil {
+		t.Fatalf("decodeHeader before: %v", err)
+	}
+
+	//nolint:dogsled // Only header bytes are compared.
+	afterHeader, _, _, _, err := decodeHeader(afterRaw)
+	if err != nil {
+		t.Fatalf("decodeHeader after: %v", err)
+	}
+
+	if bytes.Equal(beforeHeader, afterHeader) {
+		t.Fatal("expected a new random salt and wrapped key after password change")
 	}
 
 	if _, err := OpenExisting(vaultPath, "old-password"); !errors.Is(err, ErrUnlockFailed) {

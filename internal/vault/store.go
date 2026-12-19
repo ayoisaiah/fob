@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,20 +15,37 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/ayoisaiah/fob/pkg/config"
 )
 
 const (
 	vaultMagic       = "FOBV"
-	vaultFileVersion = byte(2)
+	vaultFileVersion = byte(3)
 	kdfArgon2id      = byte(1)
-	headerBaseSize   = 4 + 1 + 1 + 4 + 4 + 1 + 1 // magic + ver + kdf + time + mem + threads + saltLen
+
+	idLen            = 16
+	dekLen           = 32
+	gcmNonceLen      = 12
+	gcmTagLen        = 16
+	wrappedDEKLen    = dekLen + gcmTagLen
+	headerPrefixSize = 4 + 1 + idLen + 1 // magic + ver + file_id + slot_count
+	slotAADSize      = idLen + idLen + 1 // file_id + slot_id + type
+	maxSlotCount     = 32
+	passwordKDFSize  = 1 + 4 + 4 + 1 + 1 // kdf + time + memory + threads + salt_len
 )
 
 var (
 	ErrVaultChanged = errors.New("vault changed on disk, retry the operation")
 	ErrCorruptVault = errors.New("corrupt vault file")
 	ErrUnlockFailed = errors.New("failed to decrypt vault (wrong password or tampered file)")
+	ErrNotFobVault  = errors.New("not a fob vault")
 )
+
+// HasVaultMagic reports whether raw starts with the FOBV file magic.
+func HasVaultMagic(raw []byte) bool {
+	return len(raw) >= len(vaultMagic) && string(raw[:len(vaultMagic)]) == vaultMagic
+}
 
 // Save encrypts and writes the vault to disk atomically under a file lock.
 func (v *Vault) Save() error {
@@ -44,7 +62,7 @@ func (v *Vault) Save() error {
 	}
 	defer unlock()
 
-	// Compare under the same lock as the rename, including first creation and migration.
+	// Compare under the same lock as the rename, including first creation.
 	current, err := os.ReadFile(v.filePath)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to check vault revision: %w", err)
@@ -59,27 +77,10 @@ func (v *Vault) Save() error {
 		return ErrVaultChanged
 	}
 
-	if len(v.salt) == 0 || len(v.masterKey) == 0 {
-		return errors.New("vault encryption key is not initialized")
-	}
-
-	v.UpdatedAt = time.Now()
-
-	plaintext, err := json.Marshal(v)
+	payload, err := v.seal()
 	if err != nil {
-		return fmt.Errorf("json marshal error: %w", err)
+		return err
 	}
-
-	header := encodeHeader(v.kdfParams, v.salt)
-
-	ciphertext, err := encrypt(plaintext, v.masterKey, header)
-	if err != nil {
-		return fmt.Errorf("encryption error: %w", err)
-	}
-
-	payload := make([]byte, 0, len(header)+len(ciphertext))
-	payload = append(payload, header...)
-	payload = append(payload, ciphertext...)
 
 	tmpFile, err := os.CreateTemp(dir, "fob-save-*.tmp")
 	if err != nil {
@@ -112,9 +113,34 @@ func (v *Vault) Save() error {
 	return nil
 }
 
+func (v *Vault) seal() ([]byte, error) {
+	if len(v.dek) != dekLen || len(v.slots) == 0 {
+		return nil, errors.New("vault encryption key is not initialized")
+	}
+
+	v.UpdatedAt = time.Now()
+
+	plaintext, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("json marshal error: %w", err)
+	}
+
+	header := encodeHeader(v.fileID, v.slots)
+
+	ciphertext, err := encrypt(plaintext, v.dek, header)
+	if err != nil {
+		return nil, fmt.Errorf("encryption error: %w", err)
+	}
+
+	out := make([]byte, 0, len(header)+len(ciphertext))
+	out = append(out, header...)
+	out = append(out, ciphertext...)
+
+	return out, nil
+}
+
 // Load reads, decrypts, and unmarshals the vault.
 // If the vault file does not exist, a new in-memory vault is returned.
-// Legacy v1 (SHA-256) vaults are transparently decrypted and upgraded to v2 (Argon2id).
 func Load(path, password string) (*Vault, error) {
 	v, err := OpenExisting(path, password)
 	if errors.Is(err, os.ErrNotExist) {
@@ -124,153 +150,457 @@ func Load(path, password string) (*Vault, error) {
 	return v, err
 }
 
-// OpenExisting unlocks a saved vault without creating a new one.
+// OpenExisting unlocks a saved v3 vault with a password slot without creating a new one.
 func OpenExisting(path, password string) (*Vault, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read vault file: %w", err)
 	}
 
-	if len(raw) >= len(vaultMagic) && string(raw[:len(vaultMagic)]) == vaultMagic {
-		return loadV2(path, password, raw)
-	}
-
-	return loadAndMigrateV1(path, password, raw)
+	return openBytesWithPassword(path, raw, password)
 }
 
-func loadV2(path, password string, raw []byte) (*Vault, error) {
-	header, params, salt, ciphertext, err := decodeHeader(raw)
+// OpenWithKeychain unlocks a saved v3 vault using a keychain slot.
+func OpenWithKeychain(path string, kc Keychain) (*Vault, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read vault file: %w", err)
+	}
+
+	header, fileID, slots, ciphertext, err := decodeHeader(raw)
 	if err != nil {
 		return nil, err
 	}
 
-	key := deriveArgon2idKey(password, salt, params)
+	if kc == nil {
+		return nil, ErrKeychainUnavailable
+	}
 
-	plaintext, err := decrypt(ciphertext, key, header)
+	var lookupErr error
+
+	for i := range slots {
+		if slots[i].Type != SlotTypeKeychain {
+			continue
+		}
+
+		dek, err := keychainDEK(kc, fileID, &slots[i])
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+
+		if err != nil {
+			lookupErr = err
+			continue
+		}
+
+		return openWithDEK(path, raw, header, fileID, slots, ciphertext, dek)
+	}
+
+	if lookupErr != nil {
+		return nil, lookupErr
+	}
+
+	return nil, ErrKeychainDisabled
+}
+
+func keychainDEK(kc Keychain, fileID [idLen]byte, slot *Slot) ([]byte, error) {
+	kek, err := kc.Get(keychainAccount(fileID, slot.ID))
 	if err != nil {
+		return nil, err
+	}
+	defer clear(kek)
+
+	if len(kek) != dekLen {
+		return nil, errors.New("invalid key length in keychain")
+	}
+
+	return unwrapDEK(slot, fileID, kek)
+}
+
+// MarshalEncryptedBackup serializes entries into a v3 vault file with a single password slot.
+func MarshalEncryptedBackup(entries []config.NewOpts, password string) ([]byte, error) {
+	if password == "" {
+		return nil, errors.New("backup password cannot be empty")
+	}
+
+	v, err := NewVault("", password)
+	if err != nil {
+		return nil, err
+	}
+	defer v.Lock()
+
+	if err := v.StageImport(entries); err != nil {
+		return nil, err
+	}
+
+	return v.seal()
+}
+
+// UnmarshalEncryptedBackup decrypts a v3 encrypted backup file using passwordFn.
+func UnmarshalEncryptedBackup(
+	raw []byte,
+	passwordFn func() (string, error),
+) ([]config.NewOpts, int, error) {
+	if _, _, _, _, err := decodeHeader(raw); err != nil {
+		return nil, 0, err
+	}
+
+	if passwordFn == nil {
+		return nil, 0, errors.New("encrypted fob backup requires a password")
+	}
+
+	password, err := passwordFn()
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if password == "" {
+		return nil, 0, errors.New("backup password cannot be empty")
+	}
+
+	v, err := openBytesWithPassword("", raw, password)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer v.Lock()
+
+	items := v.List()
+	if len(items) == 0 {
+		return nil, 0, errors.New("no TOTP accounts found in encrypted backup")
+	}
+
+	entries := make([]config.NewOpts, len(items))
+	for i := range items {
+		entries[i] = config.NewOpts{
+			Issuer:    items[i].Issuer,
+			Account:   items[i].Account,
+			Secret:    items[i].Secret,
+			Algorithm: items[i].Algorithm,
+			Type:      items[i].Type,
+			Digits:    items[i].Digits,
+			Period:    items[i].Period,
+			Pinned:    items[i].Pinned,
+			CreatedAt: items[i].CreatedAt,
+		}
+	}
+
+	return config.ParseFobEntries(entries)
+}
+
+func openBytesWithPassword(path string, raw []byte, password string) (*Vault, error) {
+	header, fileID, slots, ciphertext, err := decodeHeader(raw)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, slot := range slots {
+		if slot.Type != SlotTypePassword {
+			continue
+		}
+
+		kek := deriveArgon2idKey(password, slot.Salt, slot.KDFParams)
+		dek, err := unwrapDEK(&slot, fileID, kek)
+		clear(kek)
+
+		if err != nil {
+			continue
+		}
+
+		v, err := openWithDEK(path, raw, header, fileID, slots, ciphertext, dek)
+		if err != nil {
+			return nil, err
+		}
+
+		v.passwordSlotID = &slot.ID
+
+		return v, nil
+	}
+
+	return nil, ErrUnlockFailed
+}
+
+func openWithDEK(
+	path string,
+	raw, header []byte,
+	fileID [idLen]byte,
+	slots []Slot,
+	ciphertext, dek []byte,
+) (*Vault, error) {
+	plaintext, err := decrypt(ciphertext, dek, header)
+	if err != nil {
+		clear(dek)
 		return nil, ErrUnlockFailed
 	}
 
 	var v Vault
 	if err := json.Unmarshal(plaintext, &v); err != nil {
+		clear(dek)
 		return nil, fmt.Errorf("%w: %w", ErrCorruptVault, err)
 	}
 
 	v.filePath = path
 	v.revision = sha256.Sum256(raw)
-	v.masterKey = key
-	v.salt = salt
+	v.fileID = fileID
+	v.slots = slots
+	v.dek = dek
 
-	v.kdfParams = params
 	if v.Items == nil {
 		v.Items = make(map[string]Item)
+	}
+
+	if v.SlotCreated == nil {
+		v.SlotCreated = make(map[string]time.Time)
 	}
 
 	return &v, nil
 }
 
-func loadAndMigrateV1(path, password string, raw []byte) (*Vault, error) {
-	legacyKey := deriveLegacySHA256Key(password)
-
-	plaintext, err := decrypt(raw, legacyKey, nil)
-	if err != nil {
-		return nil, ErrUnlockFailed
+func encodeHeader(fileID [idLen]byte, slots []Slot) []byte {
+	size := headerPrefixSize
+	for _, s := range slots {
+		size += 1 + idLen + gcmNonceLen + wrappedDEKLen
+		if s.Type == SlotTypePassword {
+			size += passwordKDFSize + len(s.Salt)
+		}
 	}
 
-	var v Vault
-	if err := json.Unmarshal(plaintext, &v); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCorruptVault, err)
-	}
-
-	salt, err := generateSalt()
-	if err != nil {
-		return nil, err
-	}
-
-	params := defaultArgon2Params()
-	v.filePath = path
-	v.revision = sha256.Sum256(raw)
-	v.salt = salt
-	v.kdfParams = params
-
-	v.masterKey = deriveArgon2idKey(password, salt, params)
-	if v.Items == nil {
-		v.Items = make(map[string]Item)
-	}
-
-	// Persist upgrade to Argon2id format immediately.
-	if err := v.Save(); err != nil {
-		return nil, fmt.Errorf("failed to upgrade vault format: %w", err)
-	}
-
-	return &v, nil
-}
-
-func encodeHeader(p argon2Params, salt []byte) []byte {
-	buf := make([]byte, headerBaseSize+len(salt))
+	buf := make([]byte, size)
 	copy(buf[0:4], vaultMagic)
 	buf[4] = vaultFileVersion
-	buf[5] = kdfArgon2id
-	binary.BigEndian.PutUint32(buf[6:10], p.Time)
-	binary.BigEndian.PutUint32(buf[10:14], p.Memory)
-	buf[14] = p.Threads
-	buf[15] = byte(len(salt)) //nolint:gosec // Salt length is 16 bytes.
-	copy(buf[headerBaseSize:], salt)
+	copy(buf[5:5+idLen], fileID[:])
+	buf[5+idLen] = byte(len(slots)) //nolint:gosec // Bounded by maxSlotCount.
+
+	offset := headerPrefixSize
+	for _, s := range slots {
+		buf[offset] = byte(s.Type)
+		offset++
+		copy(buf[offset:offset+idLen], s.ID[:])
+		offset += idLen
+
+		if s.Type == SlotTypePassword {
+			buf[offset] = kdfArgon2id
+			offset++
+			binary.BigEndian.PutUint32(buf[offset:offset+4], s.KDFParams.Time)
+			offset += 4
+			binary.BigEndian.PutUint32(buf[offset:offset+4], s.KDFParams.Memory)
+			offset += 4
+			buf[offset] = s.KDFParams.Threads
+			offset++
+			buf[offset] = byte(len(s.Salt)) //nolint:gosec // Bounded by maxSaltLen.
+			offset++
+			copy(buf[offset:offset+len(s.Salt)], s.Salt)
+			offset += len(s.Salt)
+		}
+
+		copy(buf[offset:offset+gcmNonceLen], s.Nonce)
+		offset += gcmNonceLen
+		copy(buf[offset:offset+wrappedDEKLen], s.WrappedDEK)
+		offset += wrappedDEKLen
+	}
 
 	return buf
 }
 
 func decodeHeader(
 	raw []byte,
-) (header []byte, params argon2Params, salt, ciphertext []byte, err error) {
-	if len(raw) < headerBaseSize {
-		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: truncated header", ErrCorruptVault)
+) (header []byte, fileID [idLen]byte, slots []Slot, ciphertext []byte, err error) {
+	if len(raw) <= len(vaultMagic) || !bytes.Equal(raw[0:4], []byte(vaultMagic)) ||
+		raw[4] != vaultFileVersion {
+		return nil, [idLen]byte{}, nil, nil, ErrNotFobVault
 	}
 
-	if !bytes.Equal(raw[0:4], []byte(vaultMagic)) {
-		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: invalid magic", ErrCorruptVault)
+	if len(raw) < headerPrefixSize {
+		return nil, [idLen]byte{}, nil, nil, fmt.Errorf("%w: truncated header", ErrCorruptVault)
 	}
 
-	if raw[4] != vaultFileVersion {
-		return nil, argon2Params{}, nil, nil, fmt.Errorf(
-			"%w: unsupported version %d",
-			ErrCorruptVault,
-			raw[4],
-		)
+	copy(fileID[:], raw[5:5+idLen])
+
+	slotCount := int(raw[5+idLen])
+	if slotCount == 0 || slotCount > maxSlotCount {
+		return nil, [idLen]byte{}, nil, nil, fmt.Errorf("%w: invalid slot count", ErrCorruptVault)
 	}
 
-	if raw[5] != kdfArgon2id {
-		return nil, argon2Params{}, nil, nil, fmt.Errorf(
-			"%w: unsupported kdf %d",
-			ErrCorruptVault,
-			raw[5],
-		)
+	offset := headerPrefixSize
+	slots = make([]Slot, 0, slotCount)
+	seenIDs := make(map[[idLen]byte]struct{}, slotCount)
+
+	for range slotCount {
+		slot, next, err := decodeSlot(raw, offset)
+		if err != nil {
+			return nil, [idLen]byte{}, nil, nil, err
+		}
+
+		if _, dup := seenIDs[slot.ID]; dup {
+			return nil, [idLen]byte{}, nil, nil, fmt.Errorf(
+				"%w: duplicate slot id",
+				ErrCorruptVault,
+			)
+		}
+
+		seenIDs[slot.ID] = struct{}{}
+		slots = append(slots, slot)
+		offset = next
 	}
 
-	params = argon2Params{
-		Time:    binary.BigEndian.Uint32(raw[6:10]),
-		Memory:  binary.BigEndian.Uint32(raw[10:14]),
-		Threads: raw[14],
-	}
-	// The header is unauthenticated until decryption. Only accept the profile written by v2.
-	if params != defaultArgon2Params() {
-		return nil, argon2Params{}, nil, nil, fmt.Errorf(
-			"%w: invalid kdf parameters",
-			ErrCorruptVault,
-		)
+	if len(raw)-offset < gcmNonceLen+gcmTagLen {
+		return nil, [idLen]byte{}, nil, nil, fmt.Errorf("%w: ciphertext too short", ErrCorruptVault)
 	}
 
-	saltLen := int(raw[15])
-	if saltLen < 8 || len(raw) < headerBaseSize+saltLen {
-		return nil, argon2Params{}, nil, nil, fmt.Errorf("%w: invalid salt", ErrCorruptVault)
+	return raw[:offset], fileID, slots, raw[offset:], nil
+}
+
+func decodeSlot(raw []byte, offset int) (Slot, int, error) {
+	if len(raw)-offset < 1+idLen {
+		return Slot{}, 0, fmt.Errorf("%w: truncated slot", ErrCorruptVault)
 	}
 
-	headerEnd := headerBaseSize + saltLen
-	header = raw[:headerEnd]
-	salt = raw[headerBaseSize:headerEnd]
-	ciphertext = raw[headerEnd:]
+	slot := Slot{
+		Type: SlotType(raw[offset]),
+	}
+	offset++
+	copy(slot.ID[:], raw[offset:offset+idLen])
+	offset += idLen
 
-	return header, params, salt, ciphertext, nil
+	switch slot.Type {
+	case SlotTypePassword:
+		if len(raw)-offset < passwordKDFSize {
+			return Slot{}, 0, fmt.Errorf("%w: truncated kdf params", ErrCorruptVault)
+		}
+
+		if raw[offset] != kdfArgon2id {
+			return Slot{}, 0, fmt.Errorf("%w: unsupported kdf %d", ErrCorruptVault, raw[offset])
+		}
+
+		offset++
+
+		params := argon2Params{
+			Time:    binary.BigEndian.Uint32(raw[offset : offset+4]),
+			Memory:  binary.BigEndian.Uint32(raw[offset+4 : offset+8]),
+			Threads: raw[offset+8],
+		}
+		if err := validateArgon2Params(params); err != nil {
+			return Slot{}, 0, err
+		}
+
+		saltLen := int(raw[offset+9])
+		offset += 10
+
+		if saltLen < minSaltLen || saltLen > maxSaltLen || len(raw)-offset < saltLen {
+			return Slot{}, 0, fmt.Errorf("%w: invalid salt", ErrCorruptVault)
+		}
+
+		slot.KDFParams = params
+		slot.Salt = bytes.Clone(raw[offset : offset+saltLen])
+		offset += saltLen
+	case SlotTypeKeychain:
+	default:
+		return Slot{}, 0, fmt.Errorf("%w: unsupported slot type %d", ErrCorruptVault, slot.Type)
+	}
+
+	if len(raw)-offset < gcmNonceLen+wrappedDEKLen {
+		return Slot{}, 0, fmt.Errorf("%w: truncated wrapped key", ErrCorruptVault)
+	}
+
+	slot.Nonce = bytes.Clone(raw[offset : offset+gcmNonceLen])
+	offset += gcmNonceLen
+	slot.WrappedDEK = bytes.Clone(raw[offset : offset+wrappedDEKLen])
+	offset += wrappedDEKLen
+
+	return slot, offset, nil
+}
+
+func newPasswordSlot(
+	fileID [idLen]byte,
+	dek []byte,
+	password string,
+	params argon2Params,
+) (Slot, error) {
+	if err := validateArgon2Params(params); err != nil {
+		return Slot{}, err
+	}
+
+	slotID, err := generateID("slot id")
+	if err != nil {
+		return Slot{}, err
+	}
+
+	salt, err := generateSalt()
+	if err != nil {
+		return Slot{}, err
+	}
+
+	kek := deriveArgon2idKey(password, salt, params)
+	defer clear(kek)
+
+	nonce, wrapped, err := wrapDEK(dek, kek, fileID, slotID, SlotTypePassword)
+	if err != nil {
+		return Slot{}, err
+	}
+
+	return Slot{
+		Type:       SlotTypePassword,
+		ID:         slotID,
+		KDFParams:  params,
+		Salt:       salt,
+		Nonce:      nonce,
+		WrappedDEK: wrapped,
+	}, nil
+}
+
+func slotAAD(fileID, slotID [idLen]byte, slotType SlotType) []byte {
+	aad := make([]byte, slotAADSize)
+	copy(aad[0:idLen], fileID[:])
+	copy(aad[idLen:idLen*2], slotID[:])
+	aad[idLen*2] = byte(slotType)
+
+	return aad
+}
+
+func keychainAccount(fileID, slotID [idLen]byte) string {
+	return "fob/" + hex.EncodeToString(fileID[:]) + "/" + hex.EncodeToString(slotID[:])
+}
+
+func wrapDEK(
+	dek, kek []byte,
+	fileID, slotID [idLen]byte,
+	slotType SlotType,
+) (nonce, wrapped []byte, err error) {
+	block, err := aes.NewCipher(kek)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	nonce = make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return nil, nil, err
+	}
+
+	wrapped = gcm.Seal(nil, nonce, dek, slotAAD(fileID, slotID, slotType))
+
+	return nonce, wrapped, nil
+}
+
+func unwrapDEK(slot *Slot, fileID [idLen]byte, kek []byte) ([]byte, error) {
+	block, err := aes.NewCipher(kek)
+	if err != nil {
+		return nil, err
+	}
+
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(slot.Nonce) != gcm.NonceSize() {
+		return nil, fmt.Errorf("%w: invalid slot nonce", ErrCorruptVault)
+	}
+
+	return gcm.Open(nil, slot.Nonce, slot.WrappedDEK, slotAAD(fileID, slot.ID, slot.Type))
 }
 
 // --- Crypto Helpers (AES-256-GCM) ---

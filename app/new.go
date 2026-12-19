@@ -12,7 +12,6 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
-	"github.com/ayoisaiah/fob/internal/vault"
 	"github.com/ayoisaiah/fob/pkg/config"
 	"github.com/ayoisaiah/fob/report"
 )
@@ -90,14 +89,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 
-	creating := !vault.Exists(cfg.Paths.Vault)
-
-	masterPass, err := vault.GetMasterPassword(creating)
-	if err != nil {
-		return err
-	}
-
-	v, err := vault.Load(cfg.Paths.Vault, masterPass)
+	v, err := openOrCreateVault(cmd, cfg.Paths.Vault)
 	if err != nil {
 		return err
 	}

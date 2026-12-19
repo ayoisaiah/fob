@@ -32,12 +32,7 @@ func passwdAction(_ context.Context, cmd *cli.Command) error {
 		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
 	}
 
-	currentPass, err := vault.GetMasterPassword(false)
-	if err != nil {
-		return err
-	}
-
-	v, err := vault.OpenExisting(cfg.Paths.Vault, currentPass)
+	v, err := openVaultWithPassword(cfg.Paths.Vault)
 	if err != nil {
 		return err
 	}

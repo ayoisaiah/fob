@@ -69,7 +69,7 @@ func ParseBackupWithOptions(
 	case FormatBitwarden:
 		entries, skipped, err = parseBitwardenBackup(data)
 	case FormatFob:
-		entries, skipped, err = parseFobBackup(data, opts.Password)
+		return parseFobBackup(data)
 	case FormatOTPAuth, FormatGoogle:
 		entries, skipped, err = parseLineBackup(data, format)
 	case FormatAuto:
@@ -82,8 +82,12 @@ func ParseBackupWithOptions(
 		return nil, 0, err
 	}
 
+	return validateBackupEntries(entries, skipped)
+}
+
+func validateBackupEntries(entries []NewOpts, skipped int) ([]NewOpts, int, error) {
 	if len(entries) == 0 {
-		return nil, skipped, errors.New("no TOTP accounts found in plaintext backup")
+		return nil, skipped, errors.New("no TOTP accounts found in backup")
 	}
 
 	for i := range entries {
@@ -125,7 +129,6 @@ func detectBackupFormat(data []byte) (BackupFormat, error) {
 		ServicesEncrypted string          `json:"servicesEncrypted"`
 		Encrypted         *bool           `json:"encrypted"`
 		Items             json.RawMessage `json:"items"`
-		Ciphertext        string          `json:"ciphertext"`
 		Version           int             `json:"version"`
 	}
 	if json.Unmarshal(data, &probe) != nil {
@@ -139,8 +142,6 @@ func detectBackupFormat(data []byte) (BackupFormat, error) {
 		return FormatAegis, nil
 	case len(probe.Services) > 0 || probe.ServicesEncrypted != "":
 		return Format2FAS, nil
-	case probe.Version > 0 && probe.Encrypted != nil && *probe.Encrypted && probe.Ciphertext != "":
-		return FormatFob, nil
 	case probe.Encrypted != nil:
 		return FormatBitwarden, nil
 	case probe.Version > 0 && len(probe.Items) > 0:
@@ -505,7 +506,7 @@ func parseBitwardenBackup(data []byte) ([]NewOpts, int, error) {
 	return entries, skipped, nil
 }
 
-func parseFobBackup(data []byte, passwordFn func() (string, error)) ([]NewOpts, int, error) {
+func parseFobBackup(data []byte) ([]NewOpts, int, error) {
 	var envelope struct {
 		Encrypted bool `json:"encrypted"`
 	}
@@ -514,12 +515,7 @@ func parseFobBackup(data []byte, passwordFn func() (string, error)) ([]NewOpts, 
 	}
 
 	if envelope.Encrypted {
-		plaintext, err := decryptFobBackup(data, passwordFn)
-		if err != nil {
-			return nil, 0, err
-		}
-
-		data = plaintext
+		return nil, 0, errors.New("unsupported encrypted fob JSON backup")
 	}
 
 	var backup struct {
@@ -540,42 +536,46 @@ func parseFobBackup(data []byte, passwordFn func() (string, error)) ([]NewOpts, 
 		return nil, 0, errors.New("invalid fob JSON backup")
 	}
 
-	var entries []NewOpts
-
-	skipped := 0
-
+	entries := make([]NewOpts, len(backup.Items))
 	for i := range backup.Items {
 		item := &backup.Items[i]
-		if item.Type != "" && !strings.EqualFold(item.Type, string(TypeTOTP)) {
-			skipped++
-			continue
-		}
-
-		var algo Algorithm
-
-		if item.Algorithm != "" {
-			var err error
-
-			algo, err = parseAlgorithm(item.Algorithm)
-			if err != nil {
-				return nil, 0, fmt.Errorf("entry %d: %w", i+1, err)
-			}
-		}
-
-		entries = append(entries, NewOpts{
-			Issuer:    strings.TrimSpace(item.Issuer),
-			Account:   strings.TrimSpace(item.Account),
+		entries[i] = NewOpts{
+			Issuer:    item.Issuer,
+			Account:   item.Account,
 			Secret:    item.Secret,
-			Type:      TypeTOTP,
-			Algorithm: algo,
+			Type:      OTPType(item.Type),
+			Algorithm: Algorithm(item.Algorithm),
 			Digits:    optionalParam(item.Digits, defaultDigits),
 			Period:    optionalParam(item.Period, defaultPeriod),
 			Pinned:    item.Pinned,
 			CreatedAt: item.CreatedAt,
-		})
+		}
 	}
 
-	return entries, skipped, nil
+	return ParseFobEntries(entries)
+}
+
+// ParseFobEntries filters and normalizes decoded JSON or binary fob entries in place.
+func ParseFobEntries(items []NewOpts) ([]NewOpts, int, error) {
+	entries := items[:0]
+	for i := range items {
+		item := &items[i]
+		if item.Type != "" && !strings.EqualFold(string(item.Type), string(TypeTOTP)) {
+			continue
+		}
+
+		algo, err := parseAlgorithm(string(item.Algorithm))
+		if err != nil {
+			return nil, 0, fmt.Errorf("entry %d: %w", i+1, err)
+		}
+
+		item.Algorithm = algo
+		item.Issuer = strings.TrimSpace(item.Issuer)
+		item.Account = strings.TrimSpace(item.Account)
+		entries = append(entries, *item)
+	}
+
+	return validateBackupEntries(entries, len(items)-len(entries))
 }
 
 func parseBackupURI(uri string) (*NewOpts, error) {

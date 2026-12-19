@@ -63,6 +63,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 			&mvCmd,
 			&rmCmd,
 			&passwdCmd,
+			newKeychainCmd(),
 		},
 		Action: defaultAction,
 		Flags: []cli.Flag{
@@ -73,6 +74,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 			},
 			flagCopy,
 			flagRaw,
+			flagPassword,
 		},
 		UseShortOptionHandling:    true,
 		DisableSliceFlagSeparator: true,

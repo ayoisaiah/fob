@@ -57,6 +57,9 @@ Run 'fob <command> --help' for more information on a command.
   [cmd.passwd]
     usage = "Change the master password for a vault"
 
+  [cmd.keychain]
+    usage = "Manage automatic vault unlock with the OS keychain"
+
 [flag]
   [flag.vault]
     usage = "Select a vault by name"
@@ -66,6 +69,9 @@ Run 'fob <command> --help' for more information on a command.
 
   [flag.raw]
     usage = "Print only the raw code for scripting"
+
+  [flag.password]
+    usage = "Prompt for the master password instead of using the OS keychain"
 
 [tui]
   [tui.help]

@@ -140,18 +140,13 @@ func (m *tuiModel) recomputePeriods() {
 	}
 }
 
-func tuiAction(_ context.Context, _ *cli.Command) error {
+func tuiAction(_ context.Context, cmd *cli.Command) error {
 	cfg := config.Get()
 	if !vault.Exists(cfg.Paths.Vault) {
 		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
 	}
 
-	pass, err := vault.GetMasterPassword(false)
-	if err != nil {
-		return err
-	}
-
-	v, err := vault.OpenExisting(cfg.Paths.Vault, pass)
+	v, err := openVault(cmd, cfg.Paths.Vault)
 	if err != nil {
 		return err
 	}

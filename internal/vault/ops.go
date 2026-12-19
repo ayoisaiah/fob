@@ -252,9 +252,10 @@ func (v *Vault) UpdateItem(oldKey string, updated *Item) (Item, error) {
 	return next, nil
 }
 
-// ChangePassword re-encrypts the vault with a new master password and fresh random salt.
+// ChangePassword rewraps the password slot with a new master password and fresh random salt.
+// The vault data key and any other slots remain unchanged.
 func (v *Vault) ChangePassword(newPassword string) error {
-	if len(v.salt) == 0 || len(v.masterKey) == 0 {
+	if len(v.dek) != dekLen || len(v.slots) == 0 {
 		return errors.New("vault encryption key is not initialized")
 	}
 
@@ -262,33 +263,43 @@ func (v *Vault) ChangePassword(newPassword string) error {
 		return errors.New("password cannot be empty")
 	}
 
+	idx := slices.IndexFunc(v.slots, func(s Slot) bool {
+		return s.Type == SlotTypePassword && v.passwordSlotID != nil && s.ID == *v.passwordSlotID
+	})
+	if idx < 0 {
+		return errors.New("unlock with the current password before changing it")
+	}
+
+	oldSlot := v.slots[idx]
+
 	newSalt, err := generateSalt()
 	if err != nil {
 		return err
 	}
 
 	newParams := defaultArgon2Params()
-	newKey := deriveArgon2idKey(newPassword, newSalt, newParams)
 
-	oldSalt := v.salt
-	oldKey := v.masterKey
-	oldParams := v.kdfParams
+	kek := deriveArgon2idKey(newPassword, newSalt, newParams)
+	defer clear(kek)
 
-	v.salt = newSalt
-	v.masterKey = newKey
-	v.kdfParams = newParams
-
-	if err := v.Save(); err != nil {
-		v.salt = oldSalt
-		v.masterKey = oldKey
-		v.kdfParams = oldParams
-
-		clear(newKey)
-
+	nonce, wrapped, err := wrapDEK(v.dek, kek, v.fileID, oldSlot.ID, SlotTypePassword)
+	if err != nil {
 		return err
 	}
 
-	clear(oldKey)
+	v.slots[idx] = Slot{
+		Type:       SlotTypePassword,
+		ID:         oldSlot.ID,
+		KDFParams:  newParams,
+		Salt:       newSalt,
+		Nonce:      nonce,
+		WrappedDEK: wrapped,
+	}
+
+	if err := v.Save(); err != nil {
+		v.slots[idx] = oldSlot
+		return err
+	}
 
 	return nil
 }

@@ -63,11 +63,23 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	entries, skipped, err := config.ParseBackupWithOptions(data, format, config.BackupParseOpts{
-		Password: func() (string, error) {
+	var (
+		entries []config.NewOpts
+		skipped int
+	)
+
+	if (format == config.FormatAuto || format == config.FormatFob) && vault.HasVaultMagic(data) {
+		entries, skipped, err = vault.UnmarshalEncryptedBackup(data, func() (string, error) {
 			return vault.GetBackupPassword(false)
-		},
-	})
+		})
+	} else {
+		entries, skipped, err = config.ParseBackupWithOptions(data, format, config.BackupParseOpts{
+			Password: func() (string, error) {
+				return vault.GetBackupPassword(false)
+			},
+		})
+	}
+
 	if err != nil {
 		return err
 	}
@@ -104,12 +116,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 
 	path := cfg.Paths.Vault
 
-	password, err := vault.GetMasterPassword(!vault.Exists(path))
-	if err != nil {
-		return err
-	}
-
-	v, err := vault.Load(path, password)
+	v, err := openOrCreateVault(cmd, path)
 	if err != nil {
 		return err
 	}

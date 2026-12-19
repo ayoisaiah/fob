@@ -35,12 +35,7 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	pass, err := vault.GetMasterPassword(false)
-	if err != nil {
-		return err
-	}
-
-	v, err := vault.Load(cfg.Paths.Vault, pass)
+	v, err := openVault(cmd, cfg.Paths.Vault)
 	if err != nil {
 		return err
 	}

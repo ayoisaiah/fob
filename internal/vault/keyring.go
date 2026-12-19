@@ -2,7 +2,6 @@ package vault
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -14,10 +13,20 @@ import (
 
 const (
 	defaultArgonTime    uint32 = 3
-	defaultArgonMemory  uint32 = 64 * 1024 // 64 MiB
+	defaultArgonMemory  uint32 = 64 * 1024 // 64 MiB in KiB
 	defaultArgonThreads uint8  = 4
 	defaultKeyLen       uint32 = 32 // AES-256
 	defaultSaltLen             = 16
+
+	minArgonTime    uint32 = 1
+	maxArgonTime    uint32 = 10
+	minArgonMemory  uint32 = 19 * 1024   // 19 MiB in KiB
+	maxArgonMemory  uint32 = 1024 * 1024 // 1 GiB in KiB
+	minArgonThreads uint8  = 1
+	maxArgonThreads uint8  = 16
+
+	minSaltLen = 16
+	maxSaltLen = 64
 )
 
 type argon2Params struct {
@@ -34,13 +43,42 @@ func defaultArgon2Params() argon2Params {
 	}
 }
 
-func generateSalt() ([]byte, error) {
-	salt := make([]byte, defaultSaltLen)
-	if _, err := io.ReadFull(rand.Reader, salt); err != nil {
-		return nil, fmt.Errorf("failed to generate salt: %w", err)
+func validateArgon2Params(p argon2Params) error {
+	if p.Time < minArgonTime || p.Time > maxArgonTime {
+		return fmt.Errorf("%w: invalid kdf time parameter", ErrCorruptVault)
 	}
 
-	return salt, nil
+	if p.Memory < minArgonMemory || p.Memory > maxArgonMemory {
+		return fmt.Errorf("%w: invalid kdf memory parameter", ErrCorruptVault)
+	}
+
+	if p.Threads < minArgonThreads || p.Threads > maxArgonThreads {
+		return fmt.Errorf("%w: invalid kdf threads parameter", ErrCorruptVault)
+	}
+
+	return nil
+}
+
+func generateSalt() ([]byte, error) {
+	return generateRandomBytes(defaultSaltLen, "salt")
+}
+
+func generateRandomBytes(n int, label string) ([]byte, error) {
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(rand.Reader, buf); err != nil {
+		return nil, fmt.Errorf("failed to generate %s: %w", label, err)
+	}
+
+	return buf, nil
+}
+
+func generateID(label string) ([idLen]byte, error) {
+	var id [idLen]byte
+	if _, err := io.ReadFull(rand.Reader, id[:]); err != nil {
+		return [idLen]byte{}, fmt.Errorf("failed to generate %s: %w", label, err)
+	}
+
+	return id, nil
 }
 
 func deriveArgon2idKey(password string, salt []byte, p argon2Params) []byte {
@@ -52,11 +90,6 @@ func deriveArgon2idKey(password string, salt []byte, p argon2Params) []byte {
 		p.Threads,
 		defaultKeyLen,
 	)
-}
-
-func deriveLegacySHA256Key(password string) []byte {
-	hash := sha256.Sum256([]byte(password))
-	return hash[:]
 }
 
 // Exists reports whether a vault file already exists at path.

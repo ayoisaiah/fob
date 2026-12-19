@@ -92,7 +92,12 @@ func PrintRenamed(w io.Writer, oldLabel, newLabel string) {
 // PrintPasswordChanged displays a vault password change confirmation.
 func PrintPasswordChanged(w io.Writer, vaultName string) {
 	check := styleSuccess.Render("✓ Updated")
-	fmt.Fprintf(reportWriter(w), "%s password for vault %s\n", check, vaultName)
+	fmt.Fprintf(
+		reportWriter(w),
+		"%s password for vault %s (older backups still use the previous password)\n",
+		check,
+		vaultName,
+	)
 }
 
 // PrintMatches renders a table of matching items with their codes and remaining time.

@@ -76,14 +76,15 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		if reserved {
 			return errors.New("refusing to export to a vault file")
 		}
+	} else if format == config.FormatFob && encrypt {
+		if f, ok := cmd.Writer.(*os.File); ok && isTerminal(f) {
+			return errors.New(
+				"refusing to write binary encrypted fob export to a terminal; pass --output <file> or redirect stdout",
+			)
+		}
 	}
 
-	pass, err := vault.GetMasterPassword(false)
-	if err != nil {
-		return err
-	}
-
-	v, err := vault.Load(cfg.Paths.Vault, pass)
+	v, err := openVault(cmd, cfg.Paths.Vault)
 	if err != nil {
 		return err
 	}
@@ -192,7 +193,7 @@ func serializeExport(
 	}
 
 	if format == config.FormatFob {
-		return config.FormatEncryptedFobBackup(entries, backupPass)
+		return vault.MarshalEncryptedBackup(entries, backupPass)
 	}
 
 	if format == config.FormatAegis {

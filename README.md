@@ -69,6 +69,20 @@ fob --vault work          # Use a named vault (created on first enrollment)
 fob vaults                # List existing vaults
 ```
 
+### Unlock with the OS keychain
+
+After creating a vault, you can enable automatic unlock for your current OS account. Other programs running as you may be able to read the stored key while your session is unlocked.
+
+```sh
+fob keychain enable
+fob keychain status
+fob keychain disable
+fob --password ls         # Bypass the keychain for one command
+fob passwd                # Change the vault password
+```
+
+Use `fob --vault work keychain enable` for a named vault. To disable automatic unlock, enter your current vault password when prompted or supply it through `FOB_PASS`. Linux requires `secret-tool` and a running Secret Service.
+
 ### Import & export
 
 Plaintext import/export supports `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`otpauth-migration://`), `bitwarden`, and `fob` JSON:
@@ -101,7 +115,7 @@ Copied codes are cleared from the clipboard after `clipboard_clear` (default `60
 
 - **Vaults:** `$XDG_DATA_HOME/fob/` (`vault.enc` for `default`, `vault-<name>.enc` for named vaults)
 - **Config:** `$XDG_CONFIG_HOME/fob/config.yaml`
-- **Password env var:** `FOB_PASS` for non-interactive/scripted runs (interactive unlock always prompts)
+- **Password env var:** `FOB_PASS` for non-interactive/scripted runs (takes precedence over the keychain)
 
 Example `config.yaml`:
 
