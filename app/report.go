@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -126,6 +127,42 @@ func printList(w io.Writer, items []account.Entry) {
 	for i := range items {
 		fmt.Fprintln(w, items[i].Label())
 	}
+}
+
+type listEntryJSON struct {
+	Label     string `json:"label"`
+	Issuer    string `json:"issuer"`
+	Account   string `json:"account,omitempty"`
+	Algorithm string `json:"algorithm"`
+	Digits    int    `json:"digits"`
+	Period    int    `json:"period"`
+	Pinned    bool   `json:"pinned,omitempty"`
+}
+
+func printListJSON(w io.Writer, items []account.Entry) error {
+	out := make([]listEntryJSON, len(items))
+	for i := range items {
+		item := &items[i]
+		out[i] = listEntryJSON{
+			Label:     item.Label(),
+			Issuer:    item.Issuer,
+			Account:   item.Account,
+			Algorithm: string(item.Algorithm),
+			Digits:    item.Digits,
+			Period:    item.Period,
+			Pinned:    item.IsPinned(),
+		}
+	}
+
+	return writeJSON(w, out)
+}
+
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+
+	return enc.Encode(v)
 }
 
 // Fatal prints an error to stderr and exits with a non-zero status code.

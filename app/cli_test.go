@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"log"
 	"os"
@@ -139,6 +140,36 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Errorf("unexpected ls output: %q", out)
 	}
 
+	// 4b. List accounts as JSON without leaking secrets
+	out, _, err = runFob("", "ls", "--json")
+	if err != nil {
+		t.Fatalf("ls --json failed: %v", err)
+	}
+
+	if strings.Contains(out, "JBSWY3DPEHPK3PXP") || strings.Contains(out, "GEZDGNBVGY3TQOJQ") ||
+		strings.Contains(out, `"secret"`) {
+		t.Fatalf("ls --json leaked secret material: %s", out)
+	}
+
+	var listJSON []struct {
+		Label     string `json:"label"`
+		Issuer    string `json:"issuer"`
+		Account   string `json:"account"`
+		Algorithm string `json:"algorithm"`
+		Digits    int    `json:"digits"`
+		Period    int    `json:"period"`
+		Pinned    bool   `json:"pinned"`
+	}
+	if err := json.Unmarshal([]byte(out), &listJSON); err != nil {
+		t.Fatalf("invalid ls --json output: %v\n%s", err, out)
+	}
+
+	if len(listJSON) != 2 || listJSON[0].Label != "github:personal" ||
+		listJSON[1].Label != "github:work" || listJSON[0].Algorithm != "SHA1" ||
+		listJSON[0].Digits != 6 || listJSON[0].Period != 30 {
+		t.Fatalf("unexpected ls --json entries: %+v", listJSON)
+	}
+
 	// The same account label can exist independently in two vaults.
 	if _, _, err := runFob("JBSWY3DPEHPK3PXP\n", "--vault", "work", "new", "github:work"); err != nil {
 		t.Fatal("named enrollment failed", err)
@@ -148,12 +179,32 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatal("expected default and work vaults")
 	}
 
+	out, _, err = runFob("", "vaults", "--json")
+	if err != nil {
+		t.Fatalf("vaults --json failed: %v", err)
+	}
+
+	var vaultsJSON []string
+	if err := json.Unmarshal([]byte(out), &vaultsJSON); err != nil {
+		t.Fatalf("invalid vaults --json output: %v\n%s", err, out)
+	}
+
+	if len(vaultsJSON) != 2 || vaultsJSON[0] != "default" || vaultsJSON[1] != "work" {
+		t.Fatalf("unexpected vaults --json output: %+v", vaultsJSON)
+	}
+
 	if out, _, err := runFob("", "--vault", "Work", "ls"); err != nil || out != "github:work\n" {
 		t.Fatal("wrong named vault listing")
 	}
 
 	if _, _, err := runFob("", "--vault", "work", "rm", "--force", "github:work"); err != nil {
 		t.Fatal("named removal failed")
+	}
+
+	// Empty vault should return [] for ls --json
+	out, _, err = runFob("", "--vault", "work", "ls", "--json")
+	if err != nil || strings.TrimSpace(out) != "[]" {
+		t.Fatalf("expected empty JSON array for empty vault, got err=%v out=%q", err, out)
 	}
 
 	if out, _, err := runFob("", "--vault", "default", "ls"); err != nil ||

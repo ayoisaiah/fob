@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+- Added `--json` output flag to `fob ls` (omitting secrets) and `fob vaults`.
+
 ### Breaking
 
 - Renamed config key `smart_copy` to `min_validity` to match the `--min-validity` CLI flag.

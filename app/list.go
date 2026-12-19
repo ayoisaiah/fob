@@ -11,10 +11,16 @@ import (
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
+var flagJSON = &cli.BoolFlag{
+	Name:  "json",
+	Usage: "Output as JSON",
+}
+
 var listCmd = cli.Command{
 	Name:    "ls",
 	Aliases: []string{"list"},
 	Usage:   localize.T("cmd.ls.usage"),
+	Flags:   []cli.Flag{flagJSON},
 	Action:  listAction,
 }
 
@@ -41,6 +47,10 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 	defer v.Lock()
 
 	items := v.List()
+	if cmd.Bool("json") {
+		return printListJSON(cmd.Writer, items)
+	}
+
 	if len(items) == 0 {
 		fmt.Fprintf(
 			cmd.ErrWriter,
@@ -59,10 +69,19 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 var vaultsCmd = cli.Command{
 	Name:  "vaults",
 	Usage: localize.T("cmd.vaults.usage"),
+	Flags: []cli.Flag{flagJSON},
 	Action: func(_ context.Context, cmd *cli.Command) error {
 		names, err := config.VaultNames()
 		if err != nil {
 			return err
+		}
+
+		if cmd.Bool("json") {
+			if names == nil {
+				names = []string{}
+			}
+
+			return writeJSON(cmd.Writer, names)
 		}
 
 		for _, name := range names {
