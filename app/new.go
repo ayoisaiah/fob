@@ -70,6 +70,10 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
+	if _, err := config.EnsureConfigFile(cfg.Paths.Config); err != nil {
+		return err
+	}
+
 	if validateErr := otp.ValidateParams(
 		cfg.New.Secret,
 		cfg.New.Period,

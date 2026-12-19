@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -33,14 +34,8 @@ func WithViperConfig() Option {
 		setupViper(v)
 
 		err := v.ReadInConfig()
-		if err != nil {
-			if !errors.Is(err, os.ErrNotExist) {
-				return errReadConfig.Wrap(err)
-			}
-
-			if writeErr := v.WriteConfig(); writeErr != nil {
-				return errWriteConfig.Wrap(writeErr)
-			}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return errReadConfig.Wrap(err)
 		}
 
 		if err := v.Unmarshal(c); err != nil {
@@ -81,6 +76,31 @@ func WithViperConfig() Option {
 
 		return validateDefaults(c.New)
 	}
+}
+
+// EnsureConfigFile creates a default config.yaml at path if it does not exist.
+// It returns true when a new file was written.
+func EnsureConfigFile(path string) (bool, error) {
+	if _, err := os.Stat(path); err == nil {
+		return false, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, errReadConfig.Wrap(err)
+	}
+
+	if err := os.MkdirAll(filepath.Dir(path), privateDirMode); err != nil {
+		return false, errWriteConfig.Wrap(err)
+	}
+
+	v := viper.New()
+	v.SetConfigFile(path)
+	v.SetConfigType("yaml")
+	setupViper(v)
+
+	if err := v.WriteConfig(); err != nil {
+		return false, errWriteConfig.Wrap(err)
+	}
+
+	return true, nil
 }
 
 func parseDuration(v *viper.Viper, key, example string) (time.Duration, error) {

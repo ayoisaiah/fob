@@ -172,6 +172,10 @@ func tuiAction(_ context.Context, cmd *cli.Command) error {
 		return errNoVault.Fmt(enrollmentCommand(cfg.VaultName))
 	}
 
+	if _, err := config.EnsureConfigFile(cfg.Paths.Config); err != nil {
+		return err
+	}
+
 	v, err := openVault(cmd, cfg.Paths.Vault)
 	if err != nil {
 		return err

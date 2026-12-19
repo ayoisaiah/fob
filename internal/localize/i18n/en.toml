@@ -61,6 +61,9 @@ Run 'fob <command> --help' for more information on a command.
   [cmd.keychain]
     usage = "Manage automatic vault unlock with the OS keychain"
 
+  [cmd.config]
+    usage = "Initialize, locate, or edit the configuration file"
+
 [flag]
   [flag.vault]
     usage = "Select a vault by name"

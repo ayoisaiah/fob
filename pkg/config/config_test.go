@@ -145,7 +145,25 @@ func TestViperConfig(t *testing.T) {
 	}
 
 	if err := WithViperConfig()(c); err != nil {
-		t.Fatalf("WithViperConfig default creation failed: %v", err)
+		t.Fatalf("WithViperConfig default loading failed: %v", err)
+	}
+
+	if _, err := os.Stat(cfgPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("WithViperConfig should not create config.yaml on read, err=%v", err)
+	}
+
+	created, err := EnsureConfigFile(cfgPath)
+	if err != nil || !created {
+		t.Fatalf("EnsureConfigFile first call: created=%v err=%v", created, err)
+	}
+
+	if _, err := os.Stat(cfgPath); err != nil {
+		t.Fatalf("expected config.yaml to exist after EnsureConfigFile: %v", err)
+	}
+
+	created, err = EnsureConfigFile(cfgPath)
+	if err != nil || created {
+		t.Fatalf("EnsureConfigFile second call should be a no-op: created=%v err=%v", created, err)
 	}
 
 	if c.New.Digits != 6 || c.New.Period != 30 || c.New.Algorithm != AlgoSHA1 ||

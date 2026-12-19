@@ -65,6 +65,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 			&rmCmd,
 			&passwdCmd,
 			newKeychainCmd(),
+			newConfigCmd(),
 		},
 		Action: defaultAction,
 		Flags: []cli.Flag{

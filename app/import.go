@@ -114,6 +114,10 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
+	if _, err := config.EnsureConfigFile(cfg.Paths.Config); err != nil {
+		return err
+	}
+
 	path := cfg.Paths.Vault
 
 	v, err := openOrCreateVault(cmd, path)
