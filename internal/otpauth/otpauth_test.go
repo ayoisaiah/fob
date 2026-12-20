@@ -245,3 +245,19 @@ func TestDecodeQRText_RejectsOversizedAndMalformedImage(t *testing.T) {
 		t.Fatalf("truncated PNG: got %v, want ErrDecodeImage", err)
 	}
 }
+
+func TestParseURI_ErrorRedaction(t *testing.T) {
+	t.Parallel()
+
+	const canaryURI = "otpauth://hotp/SecretService:alice?secret=CANARYSECRETBASE32&issuer=SecretService"
+
+	_, err := otpauth.ParseURI(canaryURI)
+	if err == nil {
+		t.Fatal("expected error for unsupported hotp URI")
+	}
+
+	if strings.Contains(err.Error(), "CANARYSECRETBASE32") ||
+		strings.Contains(err.Error(), "otpauth://") {
+		t.Fatalf("ParseURI leaked secret or URI in error: %v", err)
+	}
+}
