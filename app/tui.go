@@ -42,7 +42,7 @@ type (
 	clearClipMsg   struct{ code string }
 	pendingCopyMsg struct {
 		label string
-		gen   uint64 // incremented on lock, unlock, vault switch, edit, and delete
+		gen   uint64 // incremented on new copy, lock, unlock, vault switch, edit, and delete
 		quit  bool
 	}
 )
@@ -519,6 +519,7 @@ func (m *tuiModel) copyItem(it *account.Entry, next, quit bool) tea.Cmd {
 		rem := otp.RemainingDuration(it.Period, m.now)
 		if rem < m.settings.smartCopy {
 			label := it.Label()
+			m.copyGen++
 			gen := m.copyGen
 			m.pendingCopyAt = m.now.Add(rem)
 			m.pendingCopyLabel = label
@@ -534,6 +535,7 @@ func (m *tuiModel) copyItem(it *account.Entry, next, quit bool) tea.Cmd {
 }
 
 func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
+	m.copyGen++
 	m.clearPendingCopy()
 
 	code, err := generateCode(it, m.now, next)

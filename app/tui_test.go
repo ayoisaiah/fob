@@ -1138,7 +1138,8 @@ func TestTUISmartCopy(t *testing.T) {
 		t.Fatalf("expected countdown to 1s, got toast=%q", m.toast)
 	}
 
-	// Pressing 'n' (next) copies immediately without waiting.
+	// Pressing 'n' (next) copies immediately without waiting and cancels the earlier wait.
+	staleGen := m.copyGen
 	_, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 
 	wantNext, err := otp.GenerateTOTPAt(
@@ -1152,10 +1153,34 @@ func TestTUISmartCopy(t *testing.T) {
 		t.Fatalf("next copy got %q, want %q (err=%v)", copied, wantNext, err)
 	}
 
-	// Completing pending copy at the new window copies the fresh code.
+	// Stale pending copy from before 'n' is ignored.
 	copied = ""
 	now = time.Unix(30, 0)
-	_, cmd = m.Update(pendingCopyMsg{label: testGitHubWork, quit: true})
+
+	_, cmd = m.Update(pendingCopyMsg{label: testGitHubWork, gen: staleGen, quit: true})
+	if copied != "" || cmd != nil {
+		t.Fatalf("expected stale pending copy to be ignored, copied=%q cmd=%v", copied, cmd)
+	}
+
+	// Switching to a new waiting copy cancels the previous one; the latest fires.
+	now = time.Unix(27, 0)
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	firstGen := m.copyGen
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	latestGen := m.copyGen
+
+	if firstGen == latestGen {
+		t.Fatal("expected second waiting copy to increment copyGen")
+	}
+
+	now = time.Unix(30, 0)
+
+	_, cmd = m.Update(pendingCopyMsg{label: testGitHubWork, gen: firstGen, quit: false})
+	if copied != "" || cmd != nil {
+		t.Fatalf("expected superseded pending copy to be ignored, copied=%q cmd=%v", copied, cmd)
+	}
+
+	_, cmd = m.Update(pendingCopyMsg{label: testGitHubWork, gen: latestGen, quit: true})
 
 	if copied != wantNext {
 		t.Fatalf("pending copy got %q, want %q", copied, wantNext)
@@ -1172,7 +1197,7 @@ func TestTUISmartCopy(t *testing.T) {
 	// Pending copy is ignored when locked.
 	copied = ""
 	m.screen = screenLocked
-	_, cmd = m.Update(pendingCopyMsg{label: testGitHubWork, quit: true})
+	_, cmd = m.Update(pendingCopyMsg{label: testGitHubWork, gen: m.copyGen, quit: true})
 
 	if copied != "" || cmd != nil {
 		t.Fatalf("expected locked pending copy to be ignored, copied=%q cmd=%v", copied, cmd)
@@ -1673,7 +1698,7 @@ func TestRowCopyFeedback(t *testing.T) {
 			// Copying pinned item while cursor is on the other row shows ✓ on pinned row only.
 			m.cursor = otherIdx
 			now = time.Unix(30, 0)
-			_, _ = m.Update(pendingCopyMsg{label: "github:alice"})
+			_, _ = m.Update(pendingCopyMsg{label: "github:alice", gen: m.copyGen})
 
 			pinnedRow := ansi.Strip(m.columns(width, pinnedIdx))
 			if !strings.Contains(pinnedRow, "✓") {
