@@ -948,6 +948,76 @@ func TestPinOrderPersistence(t *testing.T) {
 	}
 }
 
+func TestCompareImport(t *testing.T) {
+	v, err := NewVault(filepath.Join(t.TempDir(), "vault.enc"), "test-pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const (
+		reasonNew = "New"
+		homeAcct  = "home"
+	)
+
+	existing := []account.Entry{
+		{Issuer: "Google", Account: homeAcct, Secret: testSecret},
+		{Issuer: "AWS", Account: "production", Secret: "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"},
+	}
+	for i := range existing {
+		if err := v.Add(existing[i], false); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	incoming := []account.Entry{
+		{Issuer: "Fastmail", Account: homeAcct, Secret: "KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ"},
+		{Issuer: "GitLab", Account: "work", Secret: "GEZDGNBVGY3TQOJQ"},
+		{Issuer: "Google", Account: homeAcct, Secret: testSecret},
+		{Issuer: "AWS", Account: "production", Secret: "NB2W45DFOIZA"},
+		{Issuer: "Other", Account: "dup-secret", Secret: testSecret},
+	}
+
+	diff, err := v.CompareImport(incoming)
+	if err != nil {
+		t.Fatalf("CompareImport failed: %v", err)
+	}
+
+	if diff.New != 2 || diff.Duplicates != 1 || diff.Conflicts != 2 {
+		t.Fatalf("unexpected counts: %+v", diff)
+	}
+
+	want := []ImportDiffEntry{
+		{Label: "Fastmail:home", Reason: reasonNew, Status: ImportStatusNew},
+		{Label: "GitLab:work", Reason: reasonNew, Status: ImportStatusNew},
+		{Label: "Google:home", Reason: "Already exists", Status: ImportStatusDuplicate},
+		{
+			Label:  "AWS:production",
+			Reason: "Same label, different secret",
+			Status: ImportStatusConflict,
+		},
+		{
+			Label:  "Other:dup-secret",
+			Reason: "Same secret as Google:home",
+			Status: ImportStatusConflict,
+		},
+	}
+
+	if len(diff.Entries) != len(want) {
+		t.Fatalf("got %d entries, want %d", len(diff.Entries), len(want))
+	}
+
+	for i := range want {
+		if diff.Entries[i] != want[i] {
+			t.Errorf("entry %d = %+v, want %+v", i, diff.Entries[i], want[i])
+		}
+	}
+
+	// Vault must remain unmodified.
+	if len(v.List()) != 2 {
+		t.Fatalf("expected vault untouched with 2 entries, got %d", len(v.List()))
+	}
+}
+
 // loadOrNew opens the vault at path, or returns a new unsaved one if it does not exist.
 func loadOrNew(path, password string) (*Vault, error) {
 	v, err := OpenExisting(path, password)

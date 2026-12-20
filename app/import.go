@@ -38,6 +38,10 @@ var importCmd = cli.Command{
 			Usage: "Validate the backup without opening your vault",
 		},
 		&cli.BoolFlag{
+			Name:  "compare",
+			Usage: "Compare --dry-run entries against the vault (opens vault read-only)",
+		},
+		&cli.BoolFlag{
 			Name:    "interactive",
 			Aliases: []string{"i"},
 			Usage:   "Interactively select accounts to import",
@@ -107,6 +111,10 @@ func readImportData(cmd *cli.Command) ([]byte, error) {
 }
 
 func importAction(_ context.Context, cmd *cli.Command) error {
+	if cmd.Bool("compare") && !cmd.Bool("dry-run") {
+		return errors.New("--compare requires --dry-run")
+	}
+
 	format, err := backup.Lookup(cmd.String("format"), true)
 	if err != nil {
 		return err
@@ -164,6 +172,19 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	skipDuplicates := cmd.Bool("skip-duplicates")
 
 	if cmd.Bool("dry-run") {
+		if cmd.Bool("compare") {
+			return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+				diff, err := v.CompareImport(entries)
+				if err != nil {
+					return err
+				}
+
+				printImportDiff(cmd.Writer, &diff, skipped)
+
+				return nil
+			})
+		}
+
 		res, err := vault.PreviewImport(entries, skipDuplicates)
 		if err != nil {
 			return err

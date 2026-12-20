@@ -27,6 +27,93 @@ type ImportResult struct {
 	Duplicates int
 }
 
+// ImportStatus classifies an entry when comparing an import batch against a vault.
+type ImportStatus int
+
+const (
+	ImportStatusNew ImportStatus = iota
+	ImportStatusDuplicate
+	ImportStatusConflict
+)
+
+// ImportDiffEntry holds the comparison outcome for one normalized import entry.
+type ImportDiffEntry struct {
+	Label  string
+	Reason string
+	Status ImportStatus
+}
+
+// ImportDiff summarizes a vault-aware import preview without modifying the vault.
+type ImportDiff struct {
+	Entries    []ImportDiffEntry
+	New        int
+	Duplicates int
+	Conflicts  int
+}
+
+// CompareImport validates entries and classifies each one against the vault's
+// current contents as new, duplicate, or conflict without modifying the vault.
+func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
+	itemsByLabel := make(map[string]account.Entry, len(v.Items)+len(entries))
+	labelsBySecret := make(map[string]string, len(v.Items)+len(entries))
+
+	for label := range v.Items {
+		item := v.Items[label]
+		itemsByLabel[label] = item
+		labelsBySecret[item.Secret] = item.Label()
+	}
+
+	diff := ImportDiff{
+		Entries: make([]ImportDiffEntry, 0, len(entries)),
+	}
+
+	for i := range entries {
+		entry := entries[i]
+		if err := entry.Normalize(); err != nil {
+			return ImportDiff{}, fmt.Errorf("TOTP entry %d: %w", i+1, err)
+		}
+
+		label := entry.Label()
+		existing, labelExists := itemsByLabel[label]
+		secretLabel, secretExists := labelsBySecret[entry.Secret]
+
+		switch {
+		case labelExists && existing.Secret == entry.Secret:
+			diff.Duplicates++
+			diff.Entries = append(diff.Entries, ImportDiffEntry{
+				Label:  label,
+				Reason: "Already exists",
+				Status: ImportStatusDuplicate,
+			})
+		case labelExists:
+			diff.Conflicts++
+			diff.Entries = append(diff.Entries, ImportDiffEntry{
+				Label:  label,
+				Reason: "Same label, different secret",
+				Status: ImportStatusConflict,
+			})
+		case secretExists:
+			diff.Conflicts++
+			diff.Entries = append(diff.Entries, ImportDiffEntry{
+				Label:  label,
+				Reason: "Same secret as " + secretLabel,
+				Status: ImportStatusConflict,
+			})
+		default:
+			diff.New++
+			itemsByLabel[label] = entry
+			labelsBySecret[entry.Secret] = label
+			diff.Entries = append(diff.Entries, ImportDiffEntry{
+				Label:  label,
+				Reason: "New",
+				Status: ImportStatusNew,
+			})
+		}
+	}
+
+	return diff, nil
+}
+
 // Add validates, normalizes, and stores a TOTP entry in the vault, then saves to disk.
 //
 //nolint:gocritic // Entry value avoids caller-side mutation and matches List/Get ergonomics.

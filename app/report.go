@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"text/tabwriter"
 
 	"charm.land/lipgloss/v2"
@@ -14,6 +15,7 @@ import (
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
+	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 type matchOutput struct {
@@ -88,6 +90,51 @@ func printMoved(w io.Writer, label, srcVault, dstVault string) {
 	t := reportTheme()
 	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Moved")
 	fmt.Fprintf(reportWriter(w), "%s %s (%s → %s)\n", check, label, srcVault, dstVault)
+}
+
+func printImportDiff(w io.Writer, diff *vault.ImportDiff, skipped int) {
+	t := reportTheme()
+	out := reportWriter(w)
+
+	const columnPadding = 4
+
+	maxLabel := 0
+	for i := range diff.Entries {
+		maxLabel = max(maxLabel, lipgloss.Width(diff.Entries[i].Label))
+	}
+
+	for i := range diff.Entries {
+		e := &diff.Entries[i]
+
+		var glyph, reason string
+
+		switch e.Status {
+		case vault.ImportStatusNew:
+			glyph = lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓")
+			reason = t.body.Render(e.Reason)
+		case vault.ImportStatusDuplicate:
+			glyph = t.dim.Render("=")
+			reason = t.dim.Render(e.Reason)
+		case vault.ImportStatusConflict:
+			glyph = lipgloss.NewStyle().Foreground(t.urgent).Bold(true).Render("!")
+			reason = lipgloss.NewStyle().Foreground(t.urgent).Render(e.Reason)
+		}
+
+		pad := strings.Repeat(" ", maxLabel-lipgloss.Width(e.Label)+columnPadding)
+		fmt.Fprintf(out, "  %s %s%s%s\n", glyph, e.Label, pad, reason)
+	}
+
+	summary := fmt.Sprintf(
+		"%d new · %d duplicate · %d conflict",
+		diff.New,
+		diff.Duplicates,
+		diff.Conflicts,
+	)
+	if skipped > 0 {
+		summary += fmt.Sprintf(" · %d skipped", skipped)
+	}
+
+	fmt.Fprintf(out, "\n  %s\n", summary)
 }
 
 // PrintPasswordChanged displays a vault password change confirmation.

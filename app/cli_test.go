@@ -861,6 +861,17 @@ func TestMoveBetweenVaultsAndSelectiveExport(t *testing.T) {
 		t.Fatalf("expected interactive import TTY error, got %v", err)
 	}
 
+	// --compare requires --dry-run.
+	if _, err := runFob("import", "--compare", devOut); err == nil ||
+		!strings.Contains(err.Error(), "--compare requires --dry-run") {
+		t.Fatalf("expected --compare without --dry-run error, got %v", err)
+	}
+
+	// --dry-run --compare opens the vault read-only without modifying it.
+	if errOut, err := runFob("import", "--dry-run", "--compare", devOut); err != nil {
+		t.Fatalf("import --dry-run --compare failed: err=%v errOut=%q", err, errOut)
+	}
+
 	// mv --to-vault without an account defaults to interactive selection.
 	if _, err := runFob("mv", "--to-vault", "work"); err == nil ||
 		!strings.Contains(err.Error(), "requires a terminal") {

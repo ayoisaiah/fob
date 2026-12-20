@@ -10,6 +10,7 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
+	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 func TestPlainReports(t *testing.T) {
@@ -80,5 +81,44 @@ func TestFatalExitCode(t *testing.T) {
 
 	if exit.ExitCode() != 2 || string(exit.Stderr) != "missing github\n" {
 		t.Fatalf("unexpected fatal result %v, stderr %q", err, exit.Stderr)
+	}
+}
+
+func TestPrintImportDiff(t *testing.T) {
+	t.Setenv("TTY_FORCE", "0")
+	t.Setenv("CLICOLOR_FORCE", "")
+
+	var out strings.Builder
+
+	diff := vault.ImportDiff{
+		New:        2,
+		Duplicates: 1,
+		Conflicts:  1,
+		Entries: []vault.ImportDiffEntry{
+			{Label: "GitHub:personal", Reason: "New", Status: vault.ImportStatusNew},
+			{Label: "GitLab:work", Reason: "New", Status: vault.ImportStatusNew},
+			{
+				Label:  "Google:personal",
+				Reason: "Already exists",
+				Status: vault.ImportStatusDuplicate,
+			},
+			{
+				Label:  "AWS:production",
+				Reason: "Same label, different secret",
+				Status: vault.ImportStatusConflict,
+			},
+		},
+	}
+
+	printImportDiff(&out, &diff, 0)
+
+	const want = "  ✓ GitHub:personal    New\n" +
+		"  ✓ GitLab:work        New\n" +
+		"  = Google:personal    Already exists\n" +
+		"  ! AWS:production     Same label, different secret\n" +
+		"\n  2 new · 1 duplicate · 1 conflict\n"
+
+	if out.String() != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", out.String(), want)
 	}
 }
