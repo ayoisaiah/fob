@@ -1,0 +1,102 @@
+//nolint:testpackage // Tests unexported importSelectModel state directly.
+package app
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/ayoisaiah/fob/internal/account"
+)
+
+func TestImportSelectModel_FilterToggleConfirmAndCancel(t *testing.T) {
+	entries := []account.Entry{
+		{Issuer: "GitHub", Account: "eng"},
+		{Issuer: "GitLab", Account: "ci"},
+		{Issuer: "Fastmail", Account: "me"},
+	}
+
+	m := newAccountSelectModel(entries, "Select accounts to import", "import", true)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+
+	// All entries start selected.
+	if got := m.selectedCount(); got != 3 {
+		t.Fatalf("expected 3 initially selected, got %d", got)
+	}
+
+	// Search for "git" -> filters to GitHub:work and GitLab:ops.
+	_, _ = m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	for _, r := range "git" {
+		_, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+
+	if len(m.filtered) != 2 {
+		t.Fatalf("expected 2 filtered entries, got %d", len(m.filtered))
+	}
+
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "GitHub:eng") || !strings.Contains(view, "GitLab:ci") ||
+		strings.Contains(view, "Fastmail:me") {
+		t.Fatalf("unexpected filtered view:\n%s", view)
+	}
+
+	// Leave search mode (first esc clears query, or we can keep query by testing toggle directly).
+	// Wait: test 'a' toggles only currently visible items.
+	m.searching = false
+	m.query.Blur()
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+	if got := m.selectedCount(); got != 1 {
+		t.Fatalf("expected only Fastmail:me selected after toggling visible off, got %d", got)
+	}
+
+	// Toggle single visible item back on with space.
+	_, _ = m.Update(tea.KeyPressMsg{Code: ' ', Text: " "})
+	if got := m.selectedCount(); got != 2 {
+		t.Fatalf("expected 2 selected after space toggle, got %d", got)
+	}
+
+	// Confirm with enter.
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil || !m.confirmed || m.cancelled {
+		t.Fatalf("expected confirmed quit, got confirmed=%v cancelled=%v", m.confirmed, m.cancelled)
+	}
+
+	selected := m.selectedEntries()
+	gotLabels := make([]string, 0, len(selected))
+
+	for i := range selected {
+		gotLabels = append(gotLabels, selected[i].Label())
+	}
+
+	wantLabels := []string{"GitHub:eng", "Fastmail:me"}
+	if !slices.Equal(gotLabels, wantLabels) {
+		t.Fatalf("selected labels = %v, want %v", gotLabels, wantLabels)
+	}
+
+	// Cancel with esc and verify selectAll=false (used by mv --to-vault).
+	m2 := newAccountSelectModel(entries, "Select accounts to move to work", "move", false)
+	if got := m2.selectedCount(); got != 0 {
+		t.Fatalf("expected 0 initially selected when selectAll=false, got %d", got)
+	}
+
+	if v := ansi.Strip(m2.View().Content); !strings.Contains(
+		v,
+		"Select accounts to move to work",
+	) ||
+		!strings.Contains(v, "⏎ move") {
+		t.Fatalf("expected custom title and confirm label in view:\n%s", v)
+	}
+
+	_, cmd = m2.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if cmd == nil || !m2.cancelled || m2.confirmed {
+		t.Fatalf(
+			"expected cancelled quit, got confirmed=%v cancelled=%v",
+			m2.confirmed,
+			m2.cancelled,
+		)
+	}
+}

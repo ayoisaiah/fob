@@ -37,6 +37,11 @@ var importCmd = cli.Command{
 			Name:  "dry-run",
 			Usage: "Validate the backup without opening your vault",
 		},
+		&cli.BoolFlag{
+			Name:    "interactive",
+			Aliases: []string{"i"},
+			Usage:   "Interactively select accounts to import",
+		},
 	},
 	Action: importAction,
 }
@@ -130,6 +135,30 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 
 	if err != nil {
 		return err
+	}
+
+	if cmd.Bool("interactive") {
+		var cancelled bool
+
+		entries, cancelled, err = selectEntries(
+			entries,
+			"Select accounts to import",
+			"import",
+			true,
+		)
+		if err != nil {
+			return err
+		}
+
+		if cancelled {
+			fmt.Fprintln(cmd.Writer, "Import cancelled.")
+			return nil
+		}
+
+		if len(entries) == 0 {
+			fmt.Fprintln(cmd.Writer, "No accounts selected; nothing imported.")
+			return nil
+		}
 	}
 
 	skipDuplicates := cmd.Bool("skip-duplicates")

@@ -16,11 +16,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/adrg/xdg"
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
 
 	"github.com/ayoisaiah/fob/app"
 	bak "github.com/ayoisaiah/fob/internal/backup"
+	"github.com/ayoisaiah/fob/internal/config"
+	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 func TestMain(m *testing.M) {
@@ -774,5 +777,156 @@ func TestCLIHelp(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("help output missing %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestMoveBetweenVaultsAndSelectiveExport(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", tmpDir)
+	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+	t.Setenv("FOB_PASS", "test-pass")
+	t.Setenv("FOB_BACKUP_PASS", "backup-pass")
+
+	runFob := func(args ...string) (string, error) {
+		t.Helper()
+
+		var outBuf, errBuf bytes.Buffer
+
+		cliApp := app.CreateCLIApp(strings.NewReader(""), &outBuf, &errBuf)
+		err := cliApp.Run(t.Context(), append([]string{"fob"}, args...))
+
+		return errBuf.String(), err
+	}
+
+	// Seed default vault with three accounts.
+	if _, err := runFob("new", "--algo", "SHA256", "--digits", "8", "--period", "60", "github:work", "JBSWY3DPEHPK3PXP"); err != nil {
+		t.Fatalf("seed github:work failed: %v", err)
+	}
+
+	if _, err := runFob("new", "github:personal", "GEZDGNBVGY3TQOJQ"); err != nil {
+		t.Fatalf("seed github:personal failed: %v", err)
+	}
+
+	if _, err := runFob("new", "gitlab:ops", "MZXW6YTBOI======"); err != nil {
+		t.Fatalf("seed gitlab:ops failed: %v", err)
+	}
+
+	// Reject moving to the same vault.
+	if _, err := runFob("mv", "github:work", "--to-vault", "default"); err == nil {
+		t.Fatal("expected same-vault move to fail")
+	}
+
+	// Selective export of a single exact account.
+	singleOut := filepath.Join(tmpDir, "github.json")
+	if errOut, err := runFob("export", "--format", "aegis", "--unencrypted", "--yes", "--output", singleOut, "github:work"); err != nil {
+		t.Fatalf("single export failed: err=%v errOut=%q", err, errOut)
+	}
+
+	singleData, err := os.ReadFile(singleOut)
+	if err != nil {
+		t.Fatalf("read single export: %v", err)
+	}
+
+	if got := strings.Count(string(singleData), `"secret"`); got != 1 ||
+		!strings.Contains(string(singleData), `"issuer": "github"`) ||
+		!strings.Contains(string(singleData), `"name": "work"`) {
+		t.Fatalf("unexpected single export contents:\n%s", singleData)
+	}
+
+	// Selective export of multiple issuers with deduplication (github matches both, github:work deduplicated).
+	devOut := filepath.Join(tmpDir, "dev.json")
+	if errOut, err := runFob("export", "--format", "aegis", "--unencrypted", "--yes", "--output", devOut, "github", "gitlab", "github:work"); err != nil {
+		t.Fatalf("multi export failed: err=%v errOut=%q", err, errOut)
+	}
+
+	devData, err := os.ReadFile(devOut)
+	if err != nil {
+		t.Fatalf("read multi export: %v", err)
+	}
+
+	if got := strings.Count(string(devData), `"secret"`); got != 3 {
+		t.Fatalf("expected 3 deduplicated entries in multi export, got %d:\n%s", got, devData)
+	}
+
+	// Non-matching selective export returns exit code 2.
+	if _, err := runFob("export", "--format", "otpauth", "--yes", "missing"); err == nil {
+		t.Fatal("expected missing selective export to fail")
+	}
+
+	// Interactive import without a TTY fails cleanly.
+	if _, err := runFob("import", "--interactive", devOut); err == nil ||
+		!strings.Contains(err.Error(), "requires a terminal") {
+		t.Fatalf("expected interactive import TTY error, got %v", err)
+	}
+
+	// mv --to-vault without an account defaults to interactive selection.
+	if _, err := runFob("mv", "--to-vault", "work"); err == nil ||
+		!strings.Contains(err.Error(), "requires a terminal") {
+		t.Fatalf("expected mv interactive TTY error, got %v", err)
+	}
+
+	// Move github:work to a new 'work' vault, preserving metadata.
+	if errOut, err := runFob("mv", "github:work", "--to-vault", "work"); err != nil {
+		t.Fatalf("mv --to-vault work failed: err=%v errOut=%q", err, errOut)
+	}
+
+	openVaultForTest := func(name string) *vault.Vault {
+		t.Helper()
+
+		cfg, err := config.Load(name)
+		if err != nil {
+			t.Fatalf("load config %s: %v", name, err)
+		}
+
+		v, err := vault.OpenExisting(cfg.Paths.Vault, "test-pass")
+		if err != nil {
+			t.Fatalf("open vault %s: %v", name, err)
+		}
+
+		t.Cleanup(v.Lock)
+
+		return v
+	}
+
+	// Verify source no longer has github:work and destination has it with metadata preserved.
+	if _, ok := openVaultForTest("default").Get("github:work"); ok {
+		t.Fatal("expected github:work removed from default vault")
+	}
+
+	moved, ok := openVaultForTest("work").Get("github:work")
+	if !ok {
+		t.Fatal("expected github:work in work vault")
+	}
+
+	if moved.Algorithm != "SHA256" || moved.Digits != 8 || moved.Period != 60 {
+		t.Fatalf("expected metadata preserved in work vault, got %+v", moved)
+	}
+
+	// Destination conflict must reject the move and keep the source intact.
+	if _, err := runFob("new", "github:work", "JBSWY3DPEHPK3PXP"); err != nil {
+		t.Fatalf("re-seed conflict failed: %v", err)
+	}
+
+	if _, err := runFob("mv", "github:work", "--to-vault", "work"); err == nil {
+		t.Fatal("expected destination conflict to fail")
+	}
+
+	if _, ok := openVaultForTest("default").Get("github:work"); !ok {
+		t.Fatal("expected source intact after destination conflict")
+	}
+
+	// Move from 'work' to 'personal' vault.
+	if errOut, err := runFob("--vault", "work", "mv", "github:work", "--to-vault", "personal"); err != nil {
+		t.Fatalf("mv work -> personal failed: err=%v errOut=%q", err, errOut)
+	}
+
+	if _, ok := openVaultForTest("work").Get("github:work"); ok {
+		t.Fatal("expected github:work removed from work vault")
+	}
+
+	if _, ok := openVaultForTest("personal").Get("github:work"); !ok {
+		t.Fatal("expected github:work in personal vault")
 	}
 }

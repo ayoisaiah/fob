@@ -1,11 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/config"
@@ -18,8 +21,9 @@ import (
 )
 
 var exportCmd = cli.Command{
-	Name:  "export",
-	Usage: localize.T("cmd.export.usage"),
+	Name:      "export",
+	Usage:     localize.T("cmd.export.usage"),
+	ArgsUsage: "[<issuer>[:<account>] ...]",
 	Flags: []cli.Flag{
 		&cli.StringFlag{
 			Name:    "format",
@@ -81,7 +85,11 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			}
 		}
 
-		items := v.List()
+		items, err := selectExportItems(v, cmd.Args().Slice())
+		if err != nil {
+			return err
+		}
+
 		if len(items) == 0 {
 			return errors.New("vault contains no accounts to export")
 		}
@@ -134,6 +142,45 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 
 		return err
 	})
+}
+
+func selectExportItems(v *vault.Vault, queries []string) ([]account.Entry, error) {
+	if len(queries) == 0 {
+		return v.List(), nil
+	}
+
+	seen := make(map[string]struct{})
+
+	var selected []account.Entry
+
+	for _, raw := range queries {
+		query := strings.TrimSpace(raw)
+		if query == "" {
+			continue
+		}
+
+		matches := v.Find(query)
+		if len(matches) == 0 {
+			return nil, errServiceNotFound(query)
+		}
+
+		for i := range matches {
+			label := matches[i].Label()
+			if _, ok := seen[label]; ok {
+				continue
+			}
+
+			seen[label] = struct{}{}
+
+			selected = append(selected, matches[i])
+		}
+	}
+
+	slices.SortFunc(selected, func(a, b account.Entry) int {
+		return cmp.Compare(a.Label(), b.Label())
+	})
+
+	return selected, nil
 }
 
 func writeExport(path string, data []byte, overwrite bool) error {

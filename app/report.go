@@ -83,6 +83,13 @@ func printRenamed(w io.Writer, oldLabel, newLabel string) {
 	fmt.Fprintf(reportWriter(w), "%s %s → %s\n", check, oldLabel, newLabel)
 }
 
+// printMoved displays a cross-vault move confirmation.
+func printMoved(w io.Writer, label, srcVault, dstVault string) {
+	t := reportTheme()
+	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Moved")
+	fmt.Fprintf(reportWriter(w), "%s %s (%s → %s)\n", check, label, srcVault, dstVault)
+}
+
 // PrintPasswordChanged displays a vault password change confirmation.
 func printPasswordChanged(w io.Writer, vaultName string) {
 	t := reportTheme()
