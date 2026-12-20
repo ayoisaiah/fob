@@ -1593,3 +1593,123 @@ func TestTUIQROverlay(t *testing.T) {
 		)
 	}
 }
+
+func TestRowCopyFeedback(t *testing.T) {
+	origWrite := writeClipboard
+
+	t.Cleanup(func() { writeClipboard = origWrite })
+
+	writeClipboard = func(string) error { return nil }
+
+	for _, width := range []int{80, 34} {
+		t.Run(fmt.Sprintf("width_%d", width), func(t *testing.T) {
+			items := []account.Entry{
+				{
+					Issuer:    "github",
+					Account:   "alice",
+					Secret:    testTUIPrivacySecret,
+					Period:    30,
+					Digits:    6,
+					Algorithm: account.AlgoSHA1,
+					PinOrder:  1,
+				},
+				{
+					Issuer:    "stripe",
+					Account:   "dev",
+					Secret:    testTUIPrivacySecret,
+					Period:    30,
+					Digits:    6,
+					Algorithm: account.AlgoSHA1,
+				},
+			}
+
+			now := time.Unix(27, 0) // 3s remaining
+			m := newTUIAt(items, func() time.Time { return now })
+			m.width = width
+			m.height = 24
+			m.settings.smartCopy = 5 * time.Second
+
+			// Find row indices for pinned and unpinned items.
+			pinnedIdx, otherIdx := -1, -1
+
+			for i := range m.rows {
+				if m.rows[i].item == nil {
+					continue
+				}
+
+				if m.rows[i].item.Issuer == "github" {
+					pinnedIdx = i
+				} else {
+					otherIdx = i
+				}
+			}
+
+			if pinnedIdx < 0 || otherIdx < 0 {
+				t.Fatalf("missing rows: pinnedIdx=%d otherIdx=%d", pinnedIdx, otherIdx)
+			}
+
+			// Smart copy wait shows ⧗ on the waiting row.
+			m.cursor = pinnedIdx
+			_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+			row := ansi.Strip(m.columns(width, pinnedIdx))
+			if !strings.Contains(row, "⧗") {
+				t.Fatalf("expected waiting glyph ⧗ on row, got %q", row)
+			}
+
+			// Copying pinned item while cursor is on the other row shows ✓ on pinned row only.
+			m.cursor = otherIdx
+			now = time.Unix(30, 0)
+			_, _ = m.Update(pendingCopyMsg{label: "github:alice"})
+
+			pinnedRow := ansi.Strip(m.columns(width, pinnedIdx))
+			if !strings.Contains(pinnedRow, "✓") {
+				t.Fatalf("expected copied glyph ✓ on pinned row, got %q", pinnedRow)
+			}
+
+			unselectedCol := strings.Index(pinnedRow, "✓")
+
+			// Moving cursor onto the copied row keeps ✓ in the same column.
+			m.cursor = pinnedIdx
+
+			selectedRow := ansi.Strip(m.columns(width, pinnedIdx))
+			if selectedCol := strings.Index(selectedRow, "✓"); selectedCol != unselectedCol {
+				t.Fatalf(
+					"expected ✓ in same column when selected (%d) vs unselected (%d): %q vs %q",
+					selectedCol,
+					unselectedCol,
+					selectedRow,
+					pinnedRow,
+				)
+			}
+
+			m.cursor = otherIdx
+
+			otherRow := ansi.Strip(m.columns(width, otherIdx))
+			if strings.Contains(otherRow, "✓") || !strings.Contains(otherRow, "▌") {
+				t.Fatalf("expected cursor ▌ without ✓ on other row, got %q", otherRow)
+			}
+
+			// Still visible before 2s elapse.
+			now = time.Unix(31, 0)
+			_, _ = m.Update(TickMsg(now))
+
+			if got := ansi.Strip(m.columns(width, pinnedIdx)); !strings.Contains(got, "✓") {
+				t.Fatalf("expected ✓ to remain after 1s, got %q", got)
+			}
+
+			// Clears after 2s elapse.
+			now = time.Unix(32, 0)
+			_, _ = m.Update(TickMsg(now))
+
+			got := ansi.Strip(m.columns(width, pinnedIdx))
+			if strings.Contains(got, "✓") {
+				t.Fatalf("expected ✓ to clear after 2s, got %q", got)
+			}
+
+			if width >= compactColumnsMinWidth && !strings.Contains(got, "1") {
+				t.Fatalf("expected pin badge 1 to return after ✓ clears, got %q", got)
+			}
+		})
+	}
+}

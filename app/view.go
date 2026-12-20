@@ -408,6 +408,31 @@ func maskedCode(digits int) string {
 	}
 }
 
+func (m *tuiModel) rowGutter(
+	isSelected bool,
+	pinBadge, copyGlyph string,
+	rowBg color.Color,
+) (string, lipgloss.Style) {
+	if copyGlyph != "" {
+		style := m.theme.body.Foreground(m.theme.code)
+		if isSelected {
+			style = style.Background(rowBg)
+		}
+
+		return copyGlyph, style
+	}
+
+	if isSelected {
+		return "▌" + pinBadge, m.theme.accent.Background(rowBg)
+	}
+
+	if pinBadge != "" {
+		return " " + pinBadge, m.theme.dim
+	}
+
+	return "", m.theme.accent
+}
+
 func (m *tuiModel) columns(width, index int) string {
 	cols := layoutFor(width)
 	match := m.theme.warn
@@ -418,6 +443,7 @@ func (m *tuiModel) columns(width, index int) string {
 
 	var (
 		gutterVal, issuerVal, accountVal, combinedVal, codeVal, nextVal string
+		copyGlyph                                                       string
 		issuerMatches, accountMatches                                   []int
 		timerColor                                                      color.Color
 		gutterStyle                                                     = m.theme.accent
@@ -461,18 +487,16 @@ func (m *tuiModel) columns(width, index int) string {
 			pinBadge = fmt.Sprintf("%d", r.pinIndex)
 		}
 
+		copyGlyph = m.rowCopyGlyph(it.Label())
+		gutterVal, gutterStyle = m.rowGutter(isSelected, pinBadge, copyGlyph, rowBg)
+
 		if isSelected {
-			gutterVal = "▌" + pinBadge
 			match = match.Background(rowBg)
-			gutterStyle = gutterStyle.Background(rowBg)
 			issuerStyle = issuerStyle.Background(rowBg)
 			accountStyle = accountStyle.Background(rowBg)
 			combinedStyle = combinedStyle.Background(rowBg)
 			codeStyle = codeStyle.Background(rowBg)
 			nextStyle = nextStyle.Background(rowBg)
-		} else if pinBadge != "" {
-			gutterVal = " " + pinBadge
-			gutterStyle = m.theme.dim
 		}
 	}
 
@@ -523,7 +547,15 @@ func (m *tuiModel) columns(width, index int) string {
 			val, style = combinedVal, combinedStyle
 
 			prefix := " "
-			if isSelected {
+
+			if copyGlyph != "" {
+				prefixStyle := m.theme.body.Foreground(m.theme.code)
+				if isSelected {
+					prefixStyle = prefixStyle.Background(rowBg)
+				}
+
+				prefix = prefixStyle.Render(copyGlyph)
+			} else if isSelected {
 				prefix = m.theme.accent.Background(rowBg).Render("▌")
 			}
 
@@ -532,7 +564,7 @@ func (m *tuiModel) columns(width, index int) string {
 			textPart := ansi.Truncate(val, max(1, col.width-combinedPrefixAndGap), "…")
 
 			cell := prefix + style.Render(textPart)
-			if isSelected {
+			if isSelected || copyGlyph != "" {
 				line.WriteString(cell)
 			} else {
 				line.WriteString(style.Render(prefix + textPart))

@@ -29,6 +29,7 @@ const (
 	defaultTermWidth   = 80
 	defaultTermHeight  = 24
 	searchInputPadding = 24
+	copyFlashDuration  = 2 * time.Second
 	templateSeconds    = "Seconds"
 	templateVault      = "Vault"
 	templateLabel      = "Label"
@@ -73,9 +74,10 @@ type tuiSettings struct {
 }
 
 type copiedToast struct {
-	validAt   time.Time
-	expiresAt time.Time
-	label     string
+	validAt    time.Time
+	expiresAt  time.Time
+	flashUntil time.Time
+	label      string
 }
 
 type cachedCode struct {
@@ -102,6 +104,7 @@ type tuiModel struct {
 	help              help.Model
 	vaultName         string
 	toast             string
+	pendingCopyLabel  string
 	unlockError       string
 	vaultPath         string
 	rows              []row
@@ -472,15 +475,32 @@ func (m *tuiModel) copyPinned(slot int) tea.Cmd {
 	return nil
 }
 
+func (m *tuiModel) clearPendingCopy() {
+	m.pendingCopyAt = time.Time{}
+	m.pendingCopyLabel = ""
+}
+
+func (m *tuiModel) rowCopyGlyph(label string) string {
+	if !m.pendingCopyAt.IsZero() && m.pendingCopyLabel == label {
+		return "⧗"
+	}
+
+	if m.copied != nil && m.copied.label == label && m.now.Before(m.copied.flashUntil) {
+		return "✓"
+	}
+
+	return ""
+}
+
 func (m *tuiModel) copyItem(it *account.Entry, next, quit bool) tea.Cmd {
 	if !next && m.settings.smartCopy > 0 &&
 		m.settings.smartCopy <= time.Duration(it.Period)*time.Second {
 		rem := otp.RemainingDuration(it.Period, m.now)
 		if rem < m.settings.smartCopy {
-			m.pendingCopyAt = m.now.Add(rem)
-			m.updateWaitingToast(rem)
-
 			label := it.Label()
+			m.pendingCopyAt = m.now.Add(rem)
+			m.pendingCopyLabel = label
+			m.updateWaitingToast(rem)
 
 			return tea.Tick(rem, func(time.Time) tea.Msg {
 				return pendingCopyMsg{label: label, quit: quit}
@@ -492,7 +512,7 @@ func (m *tuiModel) copyItem(it *account.Entry, next, quit bool) tea.Cmd {
 }
 
 func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
-	m.pendingCopyAt = time.Time{}
+	m.clearPendingCopy()
 
 	code, err := generateCode(it, m.now, next)
 	if err != nil {
@@ -511,8 +531,9 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 
 	rem := otp.RemainingDuration(it.Period, m.now)
 	ct := &copiedToast{
-		label:     it.Label(),
-		expiresAt: m.now.Add(rem),
+		label:      it.Label(),
+		expiresAt:  m.now.Add(rem),
+		flashUntil: m.now.Add(copyFlashDuration),
 	}
 
 	if next {
@@ -667,7 +688,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if left := m.pendingCopyAt.Sub(m.now); left > 0 {
 				m.updateWaitingToast(left)
 			} else {
-				m.pendingCopyAt = time.Time{}
+				m.clearPendingCopy()
 			}
 		}
 
@@ -681,7 +702,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.notify(localize.T("tui.toast.clipboard_clear_error"))
 		}
 	case pendingCopyMsg:
-		m.pendingCopyAt = time.Time{}
+		m.clearPendingCopy()
 
 		if m.screen == screenLocked {
 			return m, nil
