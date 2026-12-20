@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"slices"
 	"time"
@@ -13,10 +14,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/urfave/cli/v3"
+	"golang.design/x/clipboard"
 
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
+	"github.com/ayoisaiah/fob/internal/otpauth"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
@@ -49,6 +52,7 @@ const (
 	screenList screen = iota
 	screenLocked
 	screenEdit
+	screenDelete
 	screenSwitcher
 	screenQR
 )
@@ -63,6 +67,7 @@ const (
 
 type tuiSettings struct {
 	themeMode      string
+	defaults       account.Entry
 	autoLock       time.Duration
 	clipboardClear time.Duration
 	smartCopy      time.Duration
@@ -91,11 +96,13 @@ type tuiModel struct {
 	decodedKeys       map[string][]byte
 	codeCache         map[string]cachedCode
 	readClip          func() string
+	readEnrollClip    func() (*account.Entry, error)
 	nowFunc           func() time.Time
 	listVaults        func() ([]string, error)
 	openVaultKeychain func(string) (*vault.Vault, error)
 	copied            *copiedToast
 	edit              *editState
+	confirmDelete     *deleteState
 	switcher          *vaultSwitcherState
 	qr                *qrState
 	unlocked          *vault.Vault
@@ -168,8 +175,11 @@ func newTUIAt(items []account.Entry, now func() time.Time) *tuiModel {
 		vaultName: config.DefaultVault, accounts: items, query: q,
 		width: defaultTermWidth, height: defaultTermHeight, now: now(), nowFunc: now,
 		readClip: readPlatformClipboard,
-		help:     newHelp(&t),
-		theme:    t,
+		readEnrollClip: func() (*account.Entry, error) {
+			return otpauth.ReadClipboard(context.Background(), clipboard.Init)
+		},
+		help:  newHelp(&t),
+		theme: t,
 		settings: tuiSettings{
 			themeMode:      config.ThemeAuto,
 			icons:          true,
@@ -231,6 +241,7 @@ func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 	m.vaultPath = cfg.Paths.Vault
 	m.settings = tuiSettings{
 		themeMode:      cfg.Theme,
+		defaults:       cfg.Defaults,
 		icons:          cfg.Icons,
 		autoLock:       cfg.AutoLock,
 		clipboardClear: cfg.ClipboardClear,
@@ -770,7 +781,7 @@ func (m *tuiModel) handleScreenMsg(msg tea.Msg) tea.Cmd {
 		return m.switcherPaste(msg)
 	case screenEdit:
 		return m.editPaste(msg)
-	case screenQR:
+	case screenDelete, screenQR:
 		return nil
 	case screenList:
 		if m.searching {
@@ -797,6 +808,9 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	case screenEdit:
 		m.lastActivity = m.now
 		return m.editKey(msg)
+	case screenDelete:
+		m.lastActivity = m.now
+		return m.deleteKey(msg)
 	case screenQR:
 		m.lastActivity = m.now
 		return m.qrKey(msg)
@@ -876,8 +890,12 @@ func (m *tuiModel) handleActionKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.cyclePrivacy()
 	case key.Matches(msg, keys.help):
 		m.help.ShowAll = !m.help.ShowAll
+	case key.Matches(msg, keys.add):
+		return m.startAdd()
 	case key.Matches(msg, keys.edit):
 		return m.startEdit()
+	case key.Matches(msg, keys.del):
+		return m.startDelete()
 	case key.Matches(msg, keys.qr):
 		return m.openQR()
 	default:

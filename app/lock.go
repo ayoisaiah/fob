@@ -57,6 +57,7 @@ func (m *tuiModel) lock() {
 		theme:             m.theme,
 		settings:          m.settings,
 		readClip:          m.readClip,
+		readEnrollClip:    m.readEnrollClip,
 		listVaults:        m.listVaults,
 		openVaultKeychain: m.openVaultKeychain,
 	}

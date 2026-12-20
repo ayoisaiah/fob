@@ -796,6 +796,8 @@ func (m *tuiModel) View() tea.View {
 		content = m.vaultSwitcherView()
 	case m.screen == screenEdit:
 		content = m.editView()
+	case m.screen == screenDelete:
+		content = m.deleteView()
 	case m.screen == screenQR:
 		content = m.qrView()
 	default:

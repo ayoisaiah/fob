@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
+	"github.com/ayoisaiah/fob/internal/otpauth"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
@@ -60,6 +62,8 @@ type editState struct {
 	digitsIdx        int
 	showSecret       bool
 	confirmSensitive bool
+	creating         bool
+	fromClipboard    bool
 }
 
 func newEditInput(value string, t *theme) textinput.Model {
@@ -71,13 +75,7 @@ func newEditInput(value string, t *theme) textinput.Model {
 	return in
 }
 
-func (m *tuiModel) startEdit() tea.Cmd {
-	if len(m.rows) == 0 || m.rows[m.cursor].item == nil {
-		return nil
-	}
-
-	it := m.rows[m.cursor].item
-
+func newFormState(it *account.Entry, t *theme) *editState {
 	algoIdx := max(0, slices.Index(editAlgorithms, it.Algorithm))
 	digitsIdx := max(0, slices.Index(editDigits, it.Digits))
 
@@ -86,7 +84,7 @@ func (m *tuiModel) startEdit() tea.Cmd {
 		period = defaultTOTPPeriod
 	}
 
-	secret := newEditInput(it.Secret, &m.theme)
+	secret := newEditInput(it.Secret, t)
 	secret.EchoMode = textinput.EchoPassword
 	secret.EchoCharacter = '•'
 
@@ -96,10 +94,10 @@ func (m *tuiModel) startEdit() tea.Cmd {
 		origAlgo:   it.Algorithm,
 		origDigits: it.Digits,
 		origPeriod: period,
-		issuer:     newEditInput(it.Issuer, &m.theme),
-		account:    newEditInput(it.Account, &m.theme),
+		issuer:     newEditInput(it.Issuer, t),
+		account:    newEditInput(it.Account, t),
 		secret:     secret,
-		period:     newEditInput(strconv.Itoa(period), &m.theme),
+		period:     newEditInput(strconv.Itoa(period), t),
 		algoIdx:    algoIdx,
 		digitsIdx:  digitsIdx,
 	}
@@ -109,11 +107,72 @@ func (m *tuiModel) startEdit() tea.Cmd {
 	ed.secret.Placeholder = localize.T("tui.edit.secret_placeholder")
 	ed.period.Placeholder = "30"
 
+	return ed
+}
+
+func (m *tuiModel) startEdit() tea.Cmd {
+	if len(m.rows) == 0 || m.rows[m.cursor].item == nil {
+		return nil
+	}
+
+	ed := newFormState(m.rows[m.cursor].item, &m.theme)
 	m.screen = screenEdit
 	m.edit = ed
 	m.edit.setFocus(editFieldIssuer)
 
 	return m.edit.issuer.Focus()
+}
+
+func (m *tuiModel) startAdd() tea.Cmd {
+	entry := m.settings.defaults
+	if entry.Algorithm == "" {
+		entry.Algorithm = account.AlgoSHA1
+	}
+
+	if entry.Digits == 0 {
+		entry.Digits = account.DefaultDigits
+	}
+
+	if entry.Period == 0 {
+		entry.Period = account.DefaultPeriod
+	}
+
+	var (
+		fromClip bool
+		clipErr  error
+	)
+
+	if m.readEnrollClip != nil {
+		var clipEntry *account.Entry
+
+		clipEntry, clipErr = m.readEnrollClip()
+		if clipEntry != nil {
+			applyParsedEntry(&entry, clipEntry)
+
+			fromClip = true
+		}
+	}
+
+	ed := newFormState(&entry, &m.theme)
+	ed.creating = true
+	ed.fromClipboard = fromClip
+
+	if clipErr != nil && !errors.Is(clipErr, otpauth.ErrClipboardEmpty) &&
+		!errors.Is(clipErr, otpauth.ErrClipboardInit) {
+		ed.err = clipErr.Error()
+	}
+
+	m.screen = screenEdit
+	m.edit = ed
+
+	focus := editFieldIssuer
+	if ed.issuer.Value() != "" && ed.secret.Value() == "" {
+		focus = editFieldSecret
+	}
+
+	m.edit.setFocus(focus)
+
+	return m.edit.activeInput().Focus()
 }
 
 func editInputWidthFor(cardWidth int) int {
@@ -329,13 +388,32 @@ func (m *tuiModel) submitEdit() {
 		return
 	}
 
-	if ed.sensitiveChanged() && !ed.confirmSensitive {
+	if !ed.creating && ed.sensitiveChanged() && !ed.confirmSensitive {
 		ed.confirmSensitive = true
 		return
 	}
 
 	if m.unlocked == nil {
 		ed.err = vault.ErrItemNotFound.Error()
+		return
+	}
+
+	if ed.creating {
+		candidate := account.Entry{
+			Issuer:    issuer,
+			Account:   acct,
+			Secret:    otp.NormalizeSecret(secret),
+			Algorithm: algo,
+			Digits:    digits,
+			Period:    period,
+		}
+		if err := m.unlocked.Add(candidate, false); err != nil {
+			ed.err = err.Error()
+			return
+		}
+
+		m.finishAccountChange(candidate.Label(), "✓ Added ")
+
 		return
 	}
 
@@ -361,16 +439,18 @@ func (m *tuiModel) submitEdit() {
 		return
 	}
 
+	m.finishAccountChange(updated.Label(), "✓ Updated ")
+}
+
+func (m *tuiModel) finishAccountChange(keepLabel, toastPrefix string) {
 	m.accounts = m.unlocked.List()
-
-	newLabel := updated.Label()
-
 	m.clearCodeCache()
 	m.recomputePeriods()
 	m.screen = screenList
 	m.edit = nil
-	m.rebuild(newLabel)
-	m.notify("✓ Updated " + newLabel)
+	m.confirmDelete = nil
+	m.rebuild(keepLabel)
+	m.notify(toastPrefix + keepLabel)
 }
 
 func (m *tuiModel) editView() string {
@@ -414,34 +494,49 @@ func (m *tuiModel) editView() string {
 	}
 	sep := t.dim.Background(t.panel).Render(" · ")
 
+	title := localize.T("tui.edit.title")
+	subtitle := ed.target
 	otpHeader := t.dim.Background(t.panel).Render(localize.T("tui.edit.otp_settings"))
-	if ed.sensitiveFocused() || ed.sensitiveChanged() {
+
+	if ed.creating {
+		title = "Add Account"
+		subtitle = ""
+
+		if ed.fromClipboard {
+			subtitle = "From clipboard — review before saving"
+		}
+	} else if ed.sensitiveFocused() || ed.sensitiveChanged() {
 		otpHeader = t.warn.Background(t.panel).
 			Render(localize.T("tui.edit.otp_warning"))
 	}
 
 	rows := []string{
-		t.text.Background(t.panel).Render(localize.T("tui.edit.title")),
-		t.dim.Background(t.panel).Render(ed.target),
+		t.text.Background(t.panel).Render(title),
+	}
+	if subtitle != "" {
+		rows = append(rows, t.dim.Background(t.panel).Render(subtitle))
+	}
+
+	rows = append(rows,
 		"",
-		labelStyle(editFieldIssuer).Render(localize.T("tui.edit.issuer")) + ed.issuer.View(),
-		labelStyle(editFieldAccount).Render(localize.T("tui.edit.account")) + ed.account.View(),
+		labelStyle(editFieldIssuer).Render(localize.T("tui.edit.issuer"))+ed.issuer.View(),
+		labelStyle(editFieldAccount).Render(localize.T("tui.edit.account"))+ed.account.View(),
 		"",
 		otpHeader,
-		labelStyle(editFieldSecret).Render(localize.T("tui.edit.secret")) + ed.secret.View(),
-		labelStyle(editFieldAlgorithm).Render(localize.T("tui.edit.algorithm")) +
+		labelStyle(editFieldSecret).Render(localize.T("tui.edit.secret"))+ed.secret.View(),
+		labelStyle(editFieldAlgorithm).Render(localize.T("tui.edit.algorithm"))+
 			renderSelector(editFieldAlgorithm, string(editAlgorithms[ed.algoIdx])),
-		labelStyle(editFieldDigits).Render(localize.T("tui.edit.digits")) +
+		labelStyle(editFieldDigits).Render(localize.T("tui.edit.digits"))+
 			renderSelector(editFieldDigits, strconv.Itoa(editDigits[ed.digitsIdx])),
-		labelStyle(editFieldPeriod).Render(localize.T("tui.edit.period")) + ed.period.View(),
+		labelStyle(editFieldPeriod).Render(localize.T("tui.edit.period"))+ed.period.View(),
 		"",
 		shortcut(
 			"tab/↑↓",
 			localize.T("tui.help.move"),
-		) + sep + shortcut(
+		)+sep+shortcut(
 			"←/→",
 			localize.T("tui.edit.select"),
-		) + sep +
+		)+sep+
 			shortcut(
 				"ctrl+r",
 				toggleAction,
@@ -449,13 +544,13 @@ func (m *tuiModel) editView() string {
 		shortcut(
 			"⏎",
 			localize.T("tui.edit.save"),
-		) + sep + shortcut(
+		)+sep+shortcut(
 			"esc",
 			localize.T("tui.edit.cancel"),
 		),
-	}
+	)
 
-	if ed.confirmSensitive {
+	if !ed.creating && ed.confirmSensitive {
 		rows = append(
 			rows,
 			"",
@@ -496,6 +591,136 @@ func (m *tuiModel) editView() string {
 		Padding(padY, editCardPadX).
 		Width(cardWidth).
 		Render(strings.Join(rows, "\n"))
+
+	return lipgloss.NewStyle().
+		MaxWidth(m.width).
+		MaxHeight(m.height).
+		Render(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card))
+}
+
+type deleteState struct {
+	label string
+	err   string
+}
+
+func (m *tuiModel) startDelete() tea.Cmd {
+	if len(m.rows) == 0 || m.rows[m.cursor].item == nil {
+		return nil
+	}
+
+	m.screen = screenDelete
+	m.confirmDelete = &deleteState{label: m.rows[m.cursor].item.Label()}
+
+	return nil
+}
+
+func (m *tuiModel) adjacentLabelAfterDelete(label string) string {
+	for i := m.cursor + 1; i < len(m.rows); i++ {
+		if m.rows[i].item != nil && m.rows[i].item.Label() != label {
+			return m.rows[i].item.Label()
+		}
+	}
+
+	for i := m.cursor - 1; i >= 0; i-- {
+		if m.rows[i].item != nil && m.rows[i].item.Label() != label {
+			return m.rows[i].item.Label()
+		}
+	}
+
+	return ""
+}
+
+func (m *tuiModel) deleteKey(msg tea.KeyPressMsg) tea.Cmd {
+	del := m.confirmDelete
+	if del == nil {
+		m.screen = screenList
+		return nil
+	}
+
+	switch msg.String() {
+	case keyEsc, "n", "q":
+		m.screen = screenList
+		m.confirmDelete = nil
+	case "y", keyEnter:
+		if m.unlocked == nil {
+			del.err = vault.ErrItemNotFound.Error()
+			return nil
+		}
+
+		if err := m.unlocked.Remove(del.label); err != nil {
+			del.err = err.Error()
+			return nil
+		}
+
+		keep := m.adjacentLabelAfterDelete(del.label)
+		label := del.label
+		m.accounts = m.unlocked.List()
+		m.clearCodeCache()
+		m.recomputePeriods()
+		m.screen = screenList
+		m.confirmDelete = nil
+		m.rebuild(keep)
+		m.notify("✓ Removed " + label)
+	}
+
+	return nil
+}
+
+func (m *tuiModel) deleteView() string {
+	del := m.confirmDelete
+	if del == nil {
+		return ""
+	}
+
+	t := m.theme
+	cardWidth := min(editCardWidth, max(1, m.width-editCardBorderPad))
+
+	shortcut := func(k, desc string) string {
+		return t.accent.Background(t.panel).Render(k) +
+			" " + t.body.Background(t.panel).Render(desc)
+	}
+	sep := t.dim.Background(t.panel).Render(" · ")
+
+	rows := []string{
+		t.text.Background(t.panel).Render("Remove authenticator '" + del.label + "'?"),
+		t.dim.Background(t.panel).Render("This cannot be undone."),
+		"",
+		shortcut("y/⏎", "delete") + sep + shortcut("esc/n", localize.T("tui.edit.cancel")),
+	}
+
+	if del.err != "" {
+		rows = append(rows, "", t.body.Background(t.panel).Foreground(t.urgent).Render(del.err))
+	}
+
+	renderCard := func(lines []string, padY int) string {
+		return lipgloss.NewStyle().
+			Background(t.panel).
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(t.urgent).
+			Padding(padY, editCardPadX).
+			Width(cardWidth).
+			Render(strings.Join(lines, "\n"))
+	}
+
+	card := renderCard(rows, 1)
+	if lipgloss.Height(card) > m.height {
+		card = renderCard(rows, 0)
+	}
+
+	if lipgloss.Height(card) > m.height {
+		compact := make([]string, 0, len(rows))
+		for _, r := range rows {
+			if r != "" {
+				compact = append(compact, r)
+			}
+		}
+
+		card = renderCard(compact, 0)
+	}
+
+	if lipgloss.Height(card) > m.height {
+		return m.tooSmallView()
+	}
 
 	return lipgloss.NewStyle().
 		MaxWidth(m.width).

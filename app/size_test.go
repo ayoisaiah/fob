@@ -15,6 +15,7 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/otp"
+	"github.com/ayoisaiah/fob/internal/otpauth"
 )
 
 var terminalSizes = [][2]int{
@@ -186,6 +187,13 @@ func TestAllScreensFitTerminalSizes(t *testing.T) {
 		}},
 		{name: "edit", setup: func(m *tuiModel) {
 			m.startEdit()
+		}},
+		{name: "add", setup: func(m *tuiModel) {
+			m.readEnrollClip = func() (*account.Entry, error) { return nil, otpauth.ErrClipboardEmpty }
+			m.startAdd()
+		}},
+		{name: "delete", setup: func(m *tuiModel) {
+			m.startDelete()
 		}},
 		{name: "switcher", setup: func(m *tuiModel) {
 			m.settings.multipleVaults = true

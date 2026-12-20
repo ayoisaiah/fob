@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/ayoisaiah/fob/internal/otp"
+	"github.com/ayoisaiah/fob/internal/otpauth"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -1711,5 +1712,329 @@ func TestRowCopyFeedback(t *testing.T) {
 				t.Fatalf("expected pin badge 1 to return after ✓ clears, got %q", got)
 			}
 		})
+	}
+}
+
+func TestTUIAddManualAndValidation(t *testing.T) {
+	items := []account.Entry{
+		{
+			Issuer:    testGitHubName,
+			Account:   testWorkAccount,
+			Secret:    testTUISecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: account.AlgoSHA1,
+		},
+	}
+
+	m := newEditTestModel(t, items)
+	m.readEnrollClip = func() (*account.Entry, error) { return nil, otpauth.ErrClipboardEmpty }
+	m.settings.defaults = account.Entry{
+		Algorithm: account.AlgoSHA256,
+		Digits:    8,
+		Period:    60,
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+	if m.screen != screenEdit || m.edit == nil || !m.edit.creating || m.edit.fromClipboard {
+		t.Fatalf("expected add form in manual mode, got screen=%v edit=%+v", m.screen, m.edit)
+	}
+
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Add Account") {
+		t.Fatalf("expected Add Account title, got:\n%s", view)
+	}
+
+	if got := editAlgorithms[m.edit.algoIdx]; got != account.AlgoSHA256 {
+		t.Fatalf("expected default algo SHA256, got %v", got)
+	}
+
+	if got := editDigits[m.edit.digitsIdx]; got != 8 {
+		t.Fatalf("expected default digits 8, got %d", got)
+	}
+
+	if got := m.edit.period.Value(); got != "60" {
+		t.Fatalf("expected default period 60, got %q", got)
+	}
+
+	// Empty issuer fails validation.
+	m.submitEdit()
+
+	if m.screen != screenEdit || m.edit.err == "" {
+		t.Fatal("expected empty issuer to fail validation")
+	}
+
+	// Duplicate label fails via vault.Add.
+	m.edit.issuer.SetValue(testGitHubName)
+	m.edit.account.SetValue(testWorkAccount)
+	m.edit.secret.SetValue(testCopySecret)
+	m.submitEdit()
+
+	if m.screen != screenEdit || !strings.Contains(m.edit.err, "already exists") {
+		t.Fatalf("expected duplicate label error, got screen=%v err=%q", m.screen, m.edit.err)
+	}
+
+	// Duplicate secret fails via vault.Add.
+	m.edit.issuer.SetValue("GitLab")
+	m.edit.account.SetValue("ops")
+	m.edit.secret.SetValue(testTUISecret)
+	m.submitEdit()
+
+	if m.screen != screenEdit || !strings.Contains(m.edit.err, "secret key already exists") {
+		t.Fatalf("expected duplicate secret error, got screen=%v err=%q", m.screen, m.edit.err)
+	}
+
+	// Valid manual account saves directly without sensitive-confirm double-enter.
+	m.edit.secret.SetValue(testCopySecret)
+	m.submitEdit()
+
+	if m.screen != screenList || m.edit != nil {
+		t.Fatalf("expected save to return to list, got screen=%v edit=%v", m.screen, m.edit)
+	}
+
+	if len(m.accounts) != 2 {
+		t.Fatalf("expected 2 accounts, got %d", len(m.accounts))
+	}
+
+	if m.toast != "✓ Added GitLab:ops" {
+		t.Fatalf("unexpected toast %q", m.toast)
+	}
+
+	if _, ok := m.unlocked.Get("GitLab:ops"); !ok {
+		t.Fatal("expected GitLab:ops saved in vault")
+	}
+
+	// Pressing esc cancels add without modifying the vault.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.screen != screenList || m.edit != nil || len(m.accounts) != 2 {
+		t.Fatalf("expected esc to cancel add, got screen=%v len=%d", m.screen, len(m.accounts))
+	}
+}
+
+func TestTUIAddFromClipboard(t *testing.T) {
+	m := newEditTestModel(t, nil)
+	m.readEnrollClip = func() (*account.Entry, error) {
+		return &account.Entry{
+			Issuer:    "Fastmail",
+			Account:   "admin@example.com",
+			Secret:    testCopySecret,
+			Algorithm: account.AlgoSHA512,
+			Digits:    8,
+			Period:    60,
+		}, nil
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+	if m.screen != screenEdit || m.edit == nil || !m.edit.creating || !m.edit.fromClipboard {
+		t.Fatalf("expected clipboard-prefilled add form, got screen=%v edit=%+v", m.screen, m.edit)
+	}
+
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "From clipboard") {
+		t.Fatalf("expected clipboard subtitle, got:\n%s", view)
+	}
+
+	if strings.Contains(view, "changing these may break codes") {
+		t.Fatalf("did not expect edit OTP warning in add mode, got:\n%s", view)
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.screen != screenList || len(m.accounts) != 1 ||
+		m.accounts[0].Label() != "Fastmail:admin@example.com" {
+		t.Fatalf(
+			"expected enter to save clipboard entry, got screen=%v accounts=%+v",
+			m.screen,
+			m.accounts,
+		)
+	}
+
+	// Clipboard migration error opens manual form with error displayed.
+	m.readEnrollClip = func() (*account.Entry, error) {
+		return nil, otpauth.ErrMigrationURI
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+	if m.screen != screenEdit || m.edit == nil || !m.edit.creating || m.edit.fromClipboard {
+		t.Fatalf(
+			"expected manual add form on migration URI, got screen=%v edit=%+v",
+			m.screen,
+			m.edit,
+		)
+	}
+
+	if !strings.Contains(m.edit.err, otpauth.ErrMigrationURI.Error()) {
+		t.Fatalf("expected migration URI error, got %q", m.edit.err)
+	}
+}
+
+func TestTUIDeleteConfirmation(t *testing.T) {
+	items := []account.Entry{
+		{
+			Issuer:    "Alpha",
+			Account:   "one",
+			Secret:    testTUISecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: account.AlgoSHA1,
+		},
+		{
+			Issuer:    "Beta",
+			Account:   "two",
+			Secret:    testCopySecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: account.AlgoSHA1,
+		},
+	}
+
+	m := newEditTestModel(t, items)
+
+	// Open confirmation with d; cancel with n.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+	if m.screen != screenDelete || m.confirmDelete == nil || m.confirmDelete.label != "Alpha:one" {
+		t.Fatalf(
+			"expected delete confirmation for Alpha:one, got screen=%v del=%+v",
+			m.screen,
+			m.confirmDelete,
+		)
+	}
+
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "Remove authenticator 'Alpha:one'?") ||
+		!strings.Contains(view, "This cannot be undone.") {
+		t.Fatalf("unexpected delete confirmation view:\n%s", view)
+	}
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	if m.screen != screenList || m.confirmDelete != nil || len(m.accounts) != 2 {
+		t.Fatalf("expected n to cancel delete, got screen=%v len=%d", m.screen, len(m.accounts))
+	}
+
+	// Open confirmation with d; cancel with esc.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.screen != screenList || m.confirmDelete != nil || len(m.accounts) != 2 {
+		t.Fatalf("expected esc to cancel delete, got screen=%v len=%d", m.screen, len(m.accounts))
+	}
+
+	// Confirm with y removes Alpha:one and selects adjacent Beta:two.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if m.screen != screenList || m.confirmDelete != nil {
+		t.Fatalf(
+			"expected return to list after delete, got screen=%v del=%+v",
+			m.screen,
+			m.confirmDelete,
+		)
+	}
+
+	if len(m.accounts) != 1 || m.accounts[0].Label() != "Beta:two" {
+		t.Fatalf("expected only Beta:two remaining, got %+v", m.accounts)
+	}
+
+	if m.toast != "✓ Removed Alpha:one" {
+		t.Fatalf("unexpected toast %q", m.toast)
+	}
+
+	if m.rows[m.cursor].item == nil || m.rows[m.cursor].item.Label() != "Beta:two" {
+		t.Fatalf("expected cursor on Beta:two, got %+v", m.rows[m.cursor].item)
+	}
+
+	// Confirm last remaining account with enter leaves empty vault cleanly.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if len(m.accounts) != 0 || len(m.rows) != 0 {
+		t.Fatalf(
+			"expected empty vault after removing last account, got %d accounts",
+			len(m.accounts),
+		)
+	}
+
+	// Pressing d on an empty vault is a safe no-op.
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+	if m.screen != screenList || m.confirmDelete != nil {
+		t.Fatalf("expected d on empty vault to be a no-op, got screen=%v", m.screen)
+	}
+}
+
+func TestTUIAddDeleteIgnoredInSearchAndHelpListsKeys(t *testing.T) {
+	items := []account.Entry{
+		{
+			Issuer:    testGitHubName,
+			Account:   testWorkAccount,
+			Secret:    testTUISecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: account.AlgoSHA1,
+		},
+	}
+
+	m := newEditTestModel(t, items)
+	m.readEnrollClip = func() (*account.Entry, error) { return nil, otpauth.ErrClipboardEmpty }
+
+	// Search mode treats a and d as query text.
+	_, _ = m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+	if m.screen != screenList || m.query.Value() != "ad" {
+		t.Fatalf(
+			"expected search query 'ad' on list screen, got screen=%v query=%q",
+			m.screen,
+			m.query.Value(),
+		)
+	}
+
+	// Full help lists both add and delete bindings.
+	m.help.ShowAll = true
+
+	helpText := ansi.Strip(m.help.View(&keys))
+	if !strings.Contains(helpText, "add") || !strings.Contains(helpText, "delete") {
+		t.Fatalf("expected full help to list add and delete, got:\n%s", helpText)
+	}
+}
+
+func TestTUILockClearsDeleteAndPreservesEnrollHook(t *testing.T) {
+	items := []account.Entry{
+		{
+			Issuer:    testGitHubName,
+			Account:   testWorkAccount,
+			Secret:    testTUISecret,
+			Digits:    6,
+			Period:    30,
+			Algorithm: account.AlgoSHA1,
+		},
+	}
+
+	called := false
+	m := newEditTestModel(t, items)
+	m.readEnrollClip = func() (*account.Entry, error) {
+		called = true
+		return nil, otpauth.ErrClipboardEmpty
+	}
+
+	m.startDelete()
+	m.lock()
+
+	if m.screen != screenLocked || m.confirmDelete != nil {
+		t.Fatalf(
+			"expected lock to clear confirmDelete, got screen=%v del=%+v",
+			m.screen,
+			m.confirmDelete,
+		)
+	}
+
+	if m.readEnrollClip == nil {
+		t.Fatal("expected lock to preserve readEnrollClip")
+	}
+
+	_, _ = m.readEnrollClip()
+
+	if !called {
+		t.Fatal("expected preserved readEnrollClip hook to be called")
 	}
 }
