@@ -116,9 +116,9 @@ Run 'fob <command> --help' for more information on a command.
     clipboard_unavailable = "clipboard unavailable"
     pin_error = "Could not save pin"
     clipboard_clear_error = "Could not clear clipboard"
-    privacy_selected = "Privacy: selected account only"
-    privacy_hidden = "Privacy: all codes hidden"
-    privacy_off = "Privacy: all codes visible"
+    privacy_selected = "◉ selected account only"
+    privacy_hidden = "◉ all codes hidden"
+    privacy_off = "◉ all codes visible"
 
   [tui.status]
     seconds_left = "{{.Seconds}}s left"

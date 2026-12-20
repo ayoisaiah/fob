@@ -1115,6 +1115,14 @@ func TestTUISmartCopy(t *testing.T) {
 		t.Fatalf("expected waiting state, copied=%q toast=%q cmd=%v", copied, m.toast, cmd)
 	}
 
+	if got, want := m.notice(), m.theme.body.Render(m.toast); got != want {
+		t.Fatalf("expected neutral waiting notice %q, got %q", want, got)
+	}
+
+	if !strings.HasPrefix(m.toast, "◉ ") {
+		t.Fatalf("expected waiting toast to start with status dot, got %q", m.toast)
+	}
+
 	// Waiting toast counts down on subsequent ticks.
 	now = time.Unix(28, 0)
 	_, _ = m.Update(TickMsg(now))
@@ -1236,6 +1244,10 @@ func TestTUIPrivacyMode(t *testing.T) {
 	if m.settings.privacy != privacySelectedOnly ||
 		!strings.Contains(m.toast, "selected account only") {
 		t.Fatalf("expected privacySelectedOnly, got mode=%v toast=%q", m.settings.privacy, m.toast)
+	}
+
+	if got, want := m.notice(), m.theme.body.Render(m.toast); got != want {
+		t.Fatalf("expected neutral privacy notice %q, got %q", want, got)
 	}
 
 	view = ansi.Strip(m.View().Content)

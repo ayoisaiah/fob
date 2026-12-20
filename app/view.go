@@ -653,8 +653,11 @@ func (m *tuiModel) list(width, height int) string {
 
 func (m *tuiModel) notice() string {
 	style := m.theme.body.Foreground(m.theme.urgent)
-	if strings.HasPrefix(m.toast, "✓") {
+	switch {
+	case strings.HasPrefix(m.toast, "✓"):
 		style = m.theme.body.Foreground(m.theme.code)
+	case m.toastNeutral:
+		style = m.theme.body
 	}
 
 	return style.Render(m.toast)

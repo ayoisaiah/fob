@@ -129,6 +129,7 @@ type tuiModel struct {
 	searching         bool
 	mixedPeriods      bool
 	pendingG          bool
+	toastNeutral      bool
 }
 
 func newPanelInput(placeholder string, t *theme) textinput.Model {
@@ -341,7 +342,13 @@ func (m *tuiModel) notify(text string) {
 
 	m.copied = nil
 	m.toast = text
+	m.toastNeutral = false
 	m.toastUntil = m.now.Add(toastDuration)
+}
+
+func (m *tuiModel) notifyInfo(text string) {
+	m.notify(text)
+	m.toastNeutral = true
 }
 
 func (m *tuiModel) refreshToast() {
@@ -352,6 +359,7 @@ func (m *tuiModel) refreshToast() {
 
 	if !m.now.Before(m.toastUntil) {
 		m.toast = ""
+		m.toastNeutral = false
 	}
 }
 
@@ -376,6 +384,7 @@ func (m *tuiModel) updateCopiedToast() {
 	}
 
 	secs := int(max(1, (left+time.Second-1)/time.Second))
+	m.toastNeutral = false
 	m.toast = localize.Tf(msgID, map[string]any{
 		templateLabel:   m.copied.label,
 		templateSeconds: secs,
@@ -464,7 +473,8 @@ func generateCode(it *account.Entry, now time.Time, next bool) (string, error) {
 func (m *tuiModel) updateWaitingToast(left time.Duration) {
 	secs := int(max(1, (left+time.Second-1)/time.Second))
 	m.copied = nil
-	m.toast = localize.Tf("tui.toast.waiting_next", map[string]any{templateSeconds: secs})
+	m.toastNeutral = true
+	m.toast = "◉ " + localize.Tf("tui.toast.waiting_next", map[string]any{templateSeconds: secs})
 	m.toastUntil = m.now.Add(left + time.Second)
 }
 
@@ -583,13 +593,13 @@ func (m *tuiModel) cyclePrivacy() {
 	switch m.settings.privacy {
 	case privacyOff:
 		m.settings.privacy = privacySelectedOnly
-		m.notify(localize.T("tui.toast.privacy_selected"))
+		m.notifyInfo(localize.T("tui.toast.privacy_selected"))
 	case privacySelectedOnly:
 		m.settings.privacy = privacyHideAll
-		m.notify(localize.T("tui.toast.privacy_hidden"))
+		m.notifyInfo(localize.T("tui.toast.privacy_hidden"))
 	case privacyHideAll:
 		m.settings.privacy = privacyOff
-		m.notify(localize.T("tui.toast.privacy_off"))
+		m.notifyInfo(localize.T("tui.toast.privacy_off"))
 	}
 }
 
