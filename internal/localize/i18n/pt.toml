@@ -157,4 +157,4 @@ Execute 'fob <command> --help' para mais informações sobre um comando.
     title = "🔒 Cofre {{.Vault}}"
     hint = "⏎ desbloquear · esc sair"
     open_error = "Não foi possível abrir o cofre"
-    auth_error = "Senha incorreta ou cofre danificado"
+    auth_error = "Senha incorreta"

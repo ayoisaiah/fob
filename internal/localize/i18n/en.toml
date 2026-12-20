@@ -190,4 +190,4 @@ Run 'fob <command> --help' for more information on a command.
     title = "🔒 Vault {{.Vault}}"
     hint = "⏎ unlock · esc quit"
     open_error = "Unable to open vault"
-    auth_error = "Incorrect password or damaged vault"
+    auth_error = "Incorrect password"

@@ -157,4 +157,4 @@ fob [OPTIONS] [QUERY]
     title = "🔒 الخزنة {{.Vault}}"
     hint = "⏎ فتح · esc خروج"
     open_error = "تعذر فتح الخزنة"
-    auth_error = "كلمة المرور غير صحيحة أو الخزنة تالفة"
+    auth_error = "كلمة المرور غير صحيحة"

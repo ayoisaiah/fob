@@ -157,4 +157,4 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
     title = "🔒 Tresor {{.Vault}}"
     hint = "⏎ entsperren · esc beenden"
     open_error = "Tresor konnte nicht geöffnet werden"
-    auth_error = "Falsches Passwort oder beschädigter Tresor"
+    auth_error = "Falsches Passwort"

@@ -157,4 +157,4 @@ fob [OPTIONS] [QUERY]
     title = "🔒 保險庫 {{.Vault}}"
     hint = "⏎ 解鎖 · esc 離開"
     open_error = "無法開啟保險庫"
-    auth_error = "密碼錯誤或保險庫已損毀"
+    auth_error = "密碼錯誤"

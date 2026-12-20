@@ -157,4 +157,4 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
     title = "🔒 Almacén {{.Vault}}"
     hint = "⏎ desbloquear · esc salir"
     open_error = "No se pudo abrir el almacén"
-    auth_error = "Contraseña incorrecta o almacén dañado"
+    auth_error = "Contraseña incorrecta"

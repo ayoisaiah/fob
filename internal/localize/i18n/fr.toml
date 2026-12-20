@@ -157,4 +157,4 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
     title = "🔒 Coffre {{.Vault}}"
     hint = "⏎ déverrouiller · esc quitter"
     open_error = "Impossible d'ouvrir le coffre"
-    auth_error = "Mot de passe incorrect ou coffre endommagé"
+    auth_error = "Mot de passe incorrect"
