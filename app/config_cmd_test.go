@@ -54,10 +54,21 @@ func TestConfigCommandsAndReadOnlyCommands(t *testing.T) {
 		t.Fatalf("fob config path should not create config.yaml, err=%v", err)
 	}
 
+	// config check reports defaults when config.yaml does not exist yet.
+	out, err = run("config", "check")
+	if err != nil || !strings.Contains(out, "using defaults") {
+		t.Fatalf("fob config check (missing file) got (%q, %v)", out, err)
+	}
+
 	// config init creates config.yaml once and reports existing file on repeat.
 	out, err = run("config", "init")
 	if err != nil || !strings.Contains(out, "Created config file:") {
 		t.Fatalf("fob config init got (%q, %v)", out, err)
+	}
+
+	out, err = run("config", "check")
+	if err != nil || !strings.Contains(out, "Config valid:") {
+		t.Fatalf("fob config check (valid file) got (%q, %v)", out, err)
 	}
 
 	if _, err := os.Stat(cfgPath); err != nil {
@@ -106,6 +117,10 @@ func TestConfigCommandsAndReadOnlyCommands(t *testing.T) {
 		if _, err := run("config", "edit"); err == nil ||
 			!strings.Contains(err.Error(), "invalid config after edit") {
 			t.Fatalf("expected post-edit validation error, got %v", err)
+		}
+
+		if _, err := run("config", "check"); err == nil {
+			t.Fatal("expected fob config check to fail on invalid config")
 		}
 	}
 }

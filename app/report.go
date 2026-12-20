@@ -19,9 +19,12 @@ import (
 )
 
 type matchOutput struct {
-	Label     string
-	Code      string
-	Remaining int
+	Issuer    string `json:"issuer"`
+	Account   string `json:"account,omitempty"`
+	Code      string `json:"code"`
+	Label     string `json:"-"`
+	Period    int    `json:"period"`
+	Remaining int    `json:"remaining"`
 }
 
 func reportTheme() theme {

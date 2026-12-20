@@ -26,8 +26,9 @@ const (
 
 var (
 	errFlagNeedsQuery = errors.New(
-		"specify an account when using --raw, --copy, --next, or --min-validity",
+		"specify an account when using --raw, --copy, --next, --min-validity, or --json",
 	)
+	errJSONWithRaw        = errors.New("--json and --raw cannot be used together")
 	errClipboardWrite     = errors.New("clipboard unavailable")
 	errInvalidMinValidity = errors.New("min-validity must be a non-negative duration")
 )
@@ -109,6 +110,7 @@ var writeClipboard = writePlatformClipboard
 // defaultAction is the default command (e.g. `fob` for TUI or `fob github`).
 func defaultAction(ctx context.Context, cmd *cli.Command) error {
 	raw := cmd.Bool("raw")
+	jsonOut := cmd.Bool("json")
 	copyCode := cmd.Bool("copy")
 	next := cmd.Bool("next")
 	minValiditySet := cmd.IsSet("min-validity")
@@ -119,8 +121,12 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 		return errInvalidMinValidity
 	}
 
+	if jsonOut && raw {
+		return errJSONWithRaw
+	}
+
 	if serviceName == "" {
-		if raw || copyCode || next || minValiditySet {
+		if raw || copyCode || next || minValiditySet || jsonOut {
 			return errFlagNeedsQuery
 		}
 
@@ -167,8 +173,11 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 			}
 
 			matches = append(matches, matchOutput{
+				Issuer:    item.Issuer,
+				Account:   item.Account,
 				Label:     item.Label(),
 				Code:      code,
+				Period:    item.Period,
 				Remaining: otp.RemainingSeconds(item.Period, now),
 			})
 		}
@@ -178,10 +187,18 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 				return err
 			}
 
-			if !raw {
+			if !raw && !jsonOut {
 				printCopied(cmd.Writer, matches[0].Label)
 				return nil
 			}
+		}
+
+		if jsonOut {
+			if len(matches) == 1 {
+				return writeJSON(cmd.Writer, matches[0])
+			}
+
+			return writeJSON(cmd.Writer, matches)
 		}
 
 		if raw {

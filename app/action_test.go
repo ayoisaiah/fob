@@ -356,4 +356,43 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 			t.Errorf("%v: exit code = %d, want %d (err=%v)", args, got, exitNoMatch, err)
 		}
 	}
+
+	// --json requires a query and cannot be combined with --raw.
+	if _, err := run("", "--json"); err == nil {
+		t.Error("expected --json without query to fail")
+	}
+
+	if _, err := run("", "github:work", "--json", "--raw"); err == nil {
+		t.Error("expected --json with --raw to fail")
+	}
+
+	// Single match --json returns one object with no secret.
+	singleJSON, err := run("", "github:work", "--json")
+	if err != nil {
+		t.Fatalf("single --json failed: %v", err)
+	}
+
+	if !strings.Contains(singleJSON, `"issuer": "GitHub"`) ||
+		!strings.Contains(singleJSON, `"account": "work"`) ||
+		!strings.Contains(singleJSON, `"code":`) ||
+		!strings.Contains(singleJSON, `"period": 30`) ||
+		!strings.Contains(singleJSON, `"remaining":`) ||
+		strings.Contains(singleJSON, "secret") ||
+		strings.Contains(singleJSON, testCopySecret) {
+		t.Fatalf("unexpected single --json output:\n%s", singleJSON)
+	}
+
+	// Multiple matches --json returns a JSON array with no secrets.
+	multiJSON, err := run("", "github", "--json")
+	if err != nil {
+		t.Fatalf("multi --json failed: %v", err)
+	}
+
+	if !strings.HasPrefix(strings.TrimSpace(multiJSON), "[") ||
+		!strings.Contains(multiJSON, `"issuer": "GitHub"`) ||
+		!strings.Contains(multiJSON, `"issuer": "github"`) ||
+		strings.Contains(multiJSON, "secret") ||
+		strings.Contains(multiJSON, testCopySecret) {
+		t.Fatalf("unexpected multi --json output:\n%s", multiJSON)
+	}
 }

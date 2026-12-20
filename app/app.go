@@ -69,6 +69,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 			},
 			flagCopy,
 			flagRaw,
+			flagJSON,
 			flagNext,
 			flagMinValidity,
 			flagPassword,

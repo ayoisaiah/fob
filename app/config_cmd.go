@@ -11,6 +11,8 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 )
@@ -37,8 +39,40 @@ func newConfigCmd() *cli.Command {
 				Usage:  "Print the path to config.yaml",
 				Action: configPathAction,
 			},
+			{
+				Name:   "check",
+				Usage:  "Validate config.yaml and report any errors",
+				Action: configCheckAction,
+			},
 		},
 	}
+}
+
+func configCheckAction(_ context.Context, cmd *cli.Command) error {
+	cfg, err := config.Load("")
+	if err != nil {
+		return err
+	}
+
+	if _, err := os.Stat(cfg.Paths.Config); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintf(
+				cmd.Writer,
+				"No config file found (using defaults): %s\n",
+				cfg.Paths.Config,
+			)
+
+			return nil
+		}
+
+		return err
+	}
+
+	t := reportTheme()
+	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Config valid:")
+	fmt.Fprintf(reportWriter(cmd.Writer), "%s %s\n", check, cfg.Paths.Config)
+
+	return nil
 }
 
 func configInitAction(_ context.Context, cmd *cli.Command) error {
