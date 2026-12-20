@@ -1,12 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### Features
-
-- Added `--json` output flag to `fob ls` (omitting secrets) and `fob vaults`.
-- Added QR code image file support (PNG, JPEG, GIF) to `fob new <image>` and `fob import <image...>`, including multi-part Google Authenticator `otpauth-migration://` QR batches.
-- Added `fob qr <query>` and the `Q` TUI shortcut to display a scannable QR code for an account.
+## v0.3.0 (2026-12-20)
 
 ### Breaking
 
@@ -14,7 +8,24 @@
 - Removed config key `defaults.type` (`fob` is TOTP-only).
 - Dropped command aliases `delete` (use `rm` or `remove`), `password`, and `change-password` (use `passwd`).
 - Trimmed backup format aliases to one each: dropped `uris` (keep `uri`), `authenticatorpro` (keep `authenticator-pro`), and `google-auth` (keep `otpauth-migration`).
+- Removed legacy v0.2.0 vault and backup migration shims.
 - Vaults with more than one password slot are now rejected as corrupt to prevent repeated Argon2id derivations on crafted files.
+
+### Features
+
+- **Account management in TUI:** Add (`a`) and delete (`d`) accounts directly inside the TUI alongside editing (`e`).
+- **Cross-vault moves & selective import/export:** Move accounts between vaults with `fob mv <query> --to-vault <name>`, interactively select accounts to import with `fob import --interactive` (`-i`), preview imports against your vault with `fob import --dry-run --compare`, and filter exports by account query (`fob export [<issuer>[:<account>] ...]`).
+- **QR code import & display:** Added QR code image file support (PNG, JPEG, GIF) to `fob new <image>` and `fob import <image...>`, including multi-part Google Authenticator `otpauth-migration://` QR batches. Added `fob qr <query>` (displayed on the alternate screen, refusing non-TTY output unless `--force` is passed) and the `Q` TUI shortcut to display a scannable QR code.
+- **JSON output & config check:** Added `--json` output to `fob <query>` (cannot be combined with `--raw`), `fob ls` (omitting secrets), and `fob vaults`. Added `fob config check` to validate `config.yaml`.
+- **Light & dark themes:** Added `theme` config option (`auto`, `dark`, `light`) with automatic terminal background detection, plus expanded Nerd Font issuer icon coverage.
+- **Small terminal layout & copy feedback:** Improved TUI layout for small terminals (dropped the TTL column) and moved copy confirmation to a row-gutter checkmark that stays visible until the code expires.
+- **Unix install script:** Added `install.sh` for one-line `curl` installation on Linux and macOS.
+
+### Security & Fixes
+
+- Tightened secret clearing, child-process environment scrubbing (stripping password env vars), and import/OTP input bounds.
+- Preserved TUI settings across vault lock and tightened clipboard handling.
+- Batched source removal and added preflight checks for `fob mv --to-vault`.
 
 ## v0.2.0 (2026-12-19)
 
