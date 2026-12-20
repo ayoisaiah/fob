@@ -91,8 +91,6 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
     clear_leave = "limpiar / salir"
 
   [tui.toast]
-    copied = "✓ {{.Issuer}} copiado"
-    copied_clear = "✓ {{.Issuer}} copiado · el portapapeles se limpia en {{.Delay}}"
     waiting_next = "Esperando {{.Seconds}}s al siguiente código…"
     generate_error = "No se pudo generar el código"
     clipboard_unavailable = "portapapeles no disponible"
@@ -111,8 +109,6 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
     secret_placeholder = "Secreto Base32"
     issuer_empty = "el emisor no puede estar vacío"
     period_invalid = "el periodo debe ser un entero positivo"
-    duplicate_label = "el autenticador '{{.Label}}' ya existe"
-    duplicate_secret = "ya existe un autenticador con esta clave secreta: {{.Label}}"
     show = "mostrar"
     hide = "ocultar"
     otp_settings = "Ajustes OTP"
@@ -138,7 +134,6 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
     account = "CUENTA"
     code = "CÓDIGO"
     next = "SIGUIENTE"
-    ttl = "TTL"
 
   [tui.group]
     pinned = "FIJADAS"
@@ -154,9 +149,6 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
     period = "Periodo"
     digits = "Dígitos"
     algorithm = "Algoritmo"
-    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
-    pin = "fijar"
-    unpin = "desfijar"
 
   [tui.lock]
     status_min = "🔓 bloquea en {{.Minutes}}m"

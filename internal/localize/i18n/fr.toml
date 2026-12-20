@@ -91,8 +91,6 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
     clear_leave = "effacer / quitter"
 
   [tui.toast]
-    copied = "✓ {{.Issuer}} copié"
-    copied_clear = "✓ {{.Issuer}} copié · presse-papiers effacé dans {{.Delay}}"
     waiting_next = "Attente du prochain code ({{.Seconds}}s)…"
     generate_error = "Impossible de générer le code"
     clipboard_unavailable = "presse-papiers indisponible"
@@ -111,8 +109,6 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
     secret_placeholder = "Secret Base32"
     issuer_empty = "l'émetteur ne peut pas être vide"
     period_invalid = "la période doit être un entier positif"
-    duplicate_label = "l'authentificateur '{{.Label}}' existe déjà"
-    duplicate_secret = "un authentificateur avec cette clé secrète existe déjà : {{.Label}}"
     show = "afficher"
     hide = "masquer"
     otp_settings = "Paramètres OTP"
@@ -138,7 +134,6 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
     account = "COMPTE"
     code = "CODE"
     next = "SUIVANT"
-    ttl = "TTL"
 
   [tui.group]
     pinned = "ÉPINGLÉS"
@@ -154,9 +149,6 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
     period = "Période"
     digits = "Chiffres"
     algorithm = "Algorithme"
-    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
-    pin = "épingler"
-    unpin = "détacher"
 
   [tui.lock]
     status_min = "🔓 verrouillage dans {{.Minutes}}m"

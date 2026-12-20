@@ -2,7 +2,6 @@ package backup
 
 import (
 	"bytes"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,13 +75,23 @@ func Lookup(raw string, allowAuto bool) (Format, error) {
 	return Format{}, fmt.Errorf("unsupported backup format %q (supported: %s)", raw, formatList())
 }
 
-func formatList() string {
-	names := make([]string, len(formats))
-	for i, f := range formats {
-		names[i] = f.Name
+// FormatList returns the registered format names in canonical display order.
+// When includeAuto is true, "auto" is prepended for import usage.
+func FormatList(includeAuto bool) string {
+	names := make([]string, 0, len(formats)+1)
+	if includeAuto {
+		names = append(names, FormatAuto)
+	}
+
+	for _, f := range formats {
+		names = append(names, f.Name)
 	}
 
 	return strings.Join(names, ", ")
+}
+
+func formatList() string {
+	return FormatList(false)
 }
 
 // Parse parses a backup in the specified format name (or auto-detects when empty or "auto"),
@@ -217,17 +226,6 @@ func marshalIndentedJSON(v any) ([]byte, error) {
 	}
 
 	return append(data, '\n'), nil
-}
-
-func newUUIDv4() string {
-	var b [16]byte
-
-	_, _ = rand.Read(b[:])
-	b[6] = (b[6] & 0x0f) | 0x40
-	b[8] = (b[8] & 0x3f) | 0x80
-
-	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
-		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
 func optionalParam(value *int, fallback int) int {

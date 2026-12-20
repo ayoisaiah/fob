@@ -207,17 +207,9 @@ func buildRows(accounts []account.Entry, query string) []row {
 
 		slices.SortFunc(group, func(a, b row) int {
 			pinOrder := 0
-
 			if isPinned {
-				aOrdered, bOrdered := a.item.PinOrder > 0, b.item.PinOrder > 0
-				switch {
-				case aOrdered && !bOrdered:
-					pinOrder = -1
-				case !aOrdered && bOrdered:
-					pinOrder = 1
-				case aOrdered && bOrdered:
-					pinOrder = cmp.Compare(a.item.PinOrder, b.item.PinOrder)
-				}
+				// Entry.IsPinned guarantees positive PinOrder for every item in this group.
+				pinOrder = cmp.Compare(a.item.PinOrder, b.item.PinOrder)
 			}
 
 			return cmp.Or(

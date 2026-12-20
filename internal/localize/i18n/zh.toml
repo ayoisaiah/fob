@@ -91,8 +91,6 @@ fob [OPTIONS] [QUERY]
     clear_leave = "清除 / 離開"
 
   [tui.toast]
-    copied = "✓ 已複製 {{.Issuer}}"
-    copied_clear = "✓ 已複製 {{.Issuer}} · 剪貼簿將於 {{.Delay}} 後清除"
     waiting_next = "正在等待下一個驗證碼（{{.Seconds}}秒）…"
     generate_error = "無法產生驗證碼"
     clipboard_unavailable = "無法使用剪貼簿"
@@ -111,8 +109,6 @@ fob [OPTIONS] [QUERY]
     secret_placeholder = "Base32 密鑰"
     issuer_empty = "發行者不可為空"
     period_invalid = "週期必須為正整數"
-    duplicate_label = "驗證器 '{{.Label}}' 已存在"
-    duplicate_secret = "已有使用此密鑰的驗證器：{{.Label}}"
     show = "顯示"
     hide = "隱藏"
     otp_settings = "OTP 設定"
@@ -138,7 +134,6 @@ fob [OPTIONS] [QUERY]
     account = "帳號"
     code = "驗證碼"
     next = "下一個"
-    ttl = "剩餘"
 
   [tui.group]
     pinned = "已釘選"
@@ -154,9 +149,6 @@ fob [OPTIONS] [QUERY]
     period = "週期"
     digits = "位數"
     algorithm = "演算法"
-    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
-    pin = "釘選"
-    unpin = "取消釘選"
 
   [tui.lock]
     status_min = "🔓 {{.Minutes}} 分鐘後鎖定"

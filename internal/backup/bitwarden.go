@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"uuid"
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/otpauth"
@@ -113,7 +114,7 @@ func formatBitwardenBackup(entries []account.Entry) ([]byte, error) {
 	for i := range entries {
 		e := &entries[i]
 		items[i] = bwItem{
-			ID:   newUUIDv4(),
+			ID:   uuid.NewV4().String(),
 			Type: 1,
 			Name: e.Issuer,
 			Login: bwLogin{

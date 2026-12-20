@@ -29,7 +29,7 @@ var exportCmd = cli.Command{
 			Name:    "format",
 			Aliases: []string{"f"},
 			Value:   backup.FormatFob,
-			Usage:   "Export format (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
+			Usage:   fmt.Sprintf("Export format (%s)", backup.FormatList(false)),
 		},
 		&cli.StringFlag{
 			Name:    "output",

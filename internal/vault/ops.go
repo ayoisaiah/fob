@@ -240,13 +240,6 @@ func stageImport(
 	return res, nil
 }
 
-type duplicateError struct {
-	err error
-}
-
-func (e duplicateError) Error() string { return e.err.Error() }
-func (e duplicateError) Unwrap() error { return e.err }
-
 func stageItem(items map[string]account.Entry, entry *account.Entry, force bool) error {
 	if err := entry.Normalize(); err != nil {
 		return err
@@ -256,7 +249,7 @@ func stageItem(items map[string]account.Entry, entry *account.Entry, force bool)
 
 	existing, exists := items[key]
 	if exists && !force {
-		return duplicateError{err: errDuplicateAuth(key)}
+		return errDuplicateAuth(key)
 	}
 
 	// Stored secrets are already normalized, so compare directly.
@@ -266,7 +259,7 @@ func stageItem(items map[string]account.Entry, entry *account.Entry, force bool)
 		}
 
 		if entry.Secret == items[existingKey].Secret {
-			return duplicateError{err: errDuplicateSecret(items[existingKey].Label())}
+			return errDuplicateSecret(items[existingKey].Label())
 		}
 	}
 
@@ -347,9 +340,7 @@ func (v *Vault) Update(oldKey string, updated account.Entry) (account.Entry, err
 		newKey := updated.Label()
 		if newKey != oldKey {
 			if _, exists := items[newKey]; exists {
-				return duplicateError{
-					err: fmt.Errorf("authenticator '%s' already exists", newKey),
-				}
+				return fmt.Errorf("authenticator '%s' already exists", newKey)
 			}
 		}
 
@@ -360,7 +351,7 @@ func (v *Vault) Update(oldKey string, updated account.Entry) (account.Entry, err
 			}
 
 			if updated.Secret == items[existingKey].Secret {
-				return duplicateError{err: errDuplicateSecret(items[existingKey].Label())}
+				return errDuplicateSecret(items[existingKey].Label())
 			}
 		}
 

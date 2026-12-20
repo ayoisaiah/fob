@@ -27,7 +27,7 @@ var importCmd = cli.Command{
 			Name:    "format",
 			Aliases: []string{"f"},
 			Value:   backup.FormatAuto,
-			Usage:   "Backup format (auto, otpauth, stratum, aegis, 2fas, google, bitwarden, fob)",
+			Usage:   fmt.Sprintf("Backup format (%s)", backup.FormatList(true)),
 		},
 		&cli.BoolFlag{
 			Name:  "skip-duplicates",

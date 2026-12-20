@@ -91,8 +91,6 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
     clear_leave = "leeren / verlassen"
 
   [tui.toast]
-    copied = "✓ {{.Issuer}} kopiert"
-    copied_clear = "✓ {{.Issuer}} kopiert · Zwischenablage wird in {{.Delay}} geleert"
     waiting_next = "Warte {{.Seconds}}s auf den nächsten Code…"
     generate_error = "Code konnte nicht erzeugt werden"
     clipboard_unavailable = "Zwischenablage nicht verfügbar"
@@ -111,8 +109,6 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
     secret_placeholder = "Base32-Secret"
     issuer_empty = "Anbieter darf nicht leer sein"
     period_invalid = "Intervall muss eine positive Ganzzahl sein"
-    duplicate_label = "Authenticator '{{.Label}}' existiert bereits"
-    duplicate_secret = "Ein Authenticator mit diesem geheimen Schlüssel existiert bereits: {{.Label}}"
     show = "anzeigen"
     hide = "verbergen"
     otp_settings = "OTP-Einstellungen"
@@ -138,7 +134,6 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
     account = "KONTO"
     code = "CODE"
     next = "NÄCHSTER"
-    ttl = "TTL"
 
   [tui.group]
     pinned = "ANGEHEFTET"
@@ -154,9 +149,6 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
     period = "Intervall"
     digits = "Ziffern"
     algorithm = "Algorithmus"
-    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
-    pin = "anheften"
-    unpin = "lösen"
 
   [tui.lock]
     status_min = "🔓 sperrt in {{.Minutes}}m"

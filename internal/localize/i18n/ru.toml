@@ -91,8 +91,6 @@ fob [OPTIONS] [QUERY]
     clear_leave = "очистить / выйти"
 
   [tui.toast]
-    copied = "✓ Скопировано: {{.Issuer}}"
-    copied_clear = "✓ Скопировано: {{.Issuer}} · буфер очистится через {{.Delay}}"
     waiting_next = "Ожидание следующего кода ({{.Seconds}}с)…"
     generate_error = "Не удалось сгенерировать код"
     clipboard_unavailable = "буфер обмена недоступен"
@@ -111,8 +109,6 @@ fob [OPTIONS] [QUERY]
     secret_placeholder = "Секрет Base32"
     issuer_empty = "сервис не может быть пустым"
     period_invalid = "период должен быть положительным целым числом"
-    duplicate_label = "аккаунт '{{.Label}}' уже существует"
-    duplicate_secret = "аккаунт с таким секретным ключом уже существует: {{.Label}}"
     show = "показать"
     hide = "скрыть"
     otp_settings = "Настройки OTP"
@@ -138,7 +134,6 @@ fob [OPTIONS] [QUERY]
     account = "АККАУНТ"
     code = "КОД"
     next = "СЛЕД."
-    ttl = "TTL"
 
   [tui.group]
     pinned = "ЗАКРЕПЛЁННЫЕ"
@@ -154,9 +149,6 @@ fob [OPTIONS] [QUERY]
     period = "Период"
     digits = "Цифры"
     algorithm = "Алгоритм"
-    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
-    pin = "закрепить"
-    unpin = "открепить"
 
   [tui.lock]
     status_min = "🔓 блок. через {{.Minutes}}м"

@@ -58,7 +58,6 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"tui.columns.account",
 		"tui.columns.code",
 		"tui.columns.next",
-		"tui.columns.ttl",
 		"tui.group.pinned",
 		"tui.group.matches",
 		"tui.group.all",
@@ -67,8 +66,6 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"tui.detail.period",
 		"tui.detail.digits",
 		"tui.detail.algorithm",
-		"tui.detail.pin",
-		"tui.detail.unpin",
 		"tui.toast.generate_error",
 		"tui.toast.clipboard_unavailable",
 		"tui.toast.pin_error",
@@ -99,10 +96,7 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"tui.edit.confirm_sensitive",
 	}
 
-	const (
-		testIssuer = "GitHub"
-		keySeconds = "Seconds"
-	)
+	const keySeconds = "Seconds"
 
 	for _, lang := range locales {
 		loc := i18n.NewLocalizer(bundle, lang)
@@ -118,20 +112,15 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 			data map[string]any
 			id   string
 		}{
-			{id: "tui.toast.copied", data: map[string]any{"Issuer": testIssuer}},
-			{id: "tui.toast.copied_clear", data: map[string]any{"Issuer": testIssuer, "Delay": "60s"}},
 			{id: "tui.toast.waiting_next", data: map[string]any{keySeconds: 3}},
 			{id: "tui.status.seconds_left", data: map[string]any{keySeconds: 15}},
 			{id: "tui.status.no_match", data: map[string]any{"Query": `"git"`}},
 			{id: "tui.status.no_authenticators", data: map[string]any{"Cmd": "fob new"}},
 			{id: "tui.header.accounts", data: map[string]any{"Total": 3, "Pinned": 1}},
 			{id: "tui.detail.next", data: map[string]any{"Code": "123 456"}},
-			{id: "tui.detail.actions", data: map[string]any{"Copy": "copy", "Next": "copy next", "Pin": "pin"}},
 			{id: "tui.lock.status_min", data: map[string]any{"Minutes": 5}},
 			{id: "tui.lock.status_sec", data: map[string]any{keySeconds: 30}},
 			{id: "tui.lock.title", data: map[string]any{"Vault": "default"}},
-			{id: "tui.edit.duplicate_label", data: map[string]any{"Label": testIssuer}},
-			{id: "tui.edit.duplicate_secret", data: map[string]any{"Label": testIssuer}},
 		} {
 			got, err := loc.Localize(&i18n.LocalizeConfig{
 				MessageID:    tc.id,

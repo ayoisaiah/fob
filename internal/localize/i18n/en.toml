@@ -109,8 +109,6 @@ Run 'fob <command> --help' for more information on a command.
     clear_leave = "clear / leave"
 
   [tui.toast]
-    copied = "✓ Copied {{.Issuer}}"
-    copied_clear = "✓ Copied {{.Issuer}} · clipboard clears in {{.Delay}}"
     copied_valid_for = "✓ Copied {{.Label}} · valid for {{.Seconds}}s"
     copied_valid_in = "✓ Copied {{.Label}} · valid in {{.Seconds}}s"
     waiting_next = "Waiting {{.Seconds}}s for next code…"
@@ -134,8 +132,6 @@ Run 'fob <command> --help' for more information on a command.
     secret_placeholder = "Base32 secret"
     issuer_empty = "issuer cannot be empty"
     period_invalid = "period must be a positive integer"
-    duplicate_label = "authenticator '{{.Label}}' already exists"
-    duplicate_secret = "an authenticator with this secret key already exists: {{.Label}}"
     show = "show"
     hide = "hide"
     otp_settings = "OTP Settings"
@@ -161,7 +157,6 @@ Run 'fob <command> --help' for more information on a command.
     account = "ACCOUNT"
     code = "CODE"
     next = "NEXT"
-    ttl = "TTL"
 
   [tui.group]
     pinned = "PINNED"
@@ -177,9 +172,6 @@ Run 'fob <command> --help' for more information on a command.
     period = "Period"
     digits = "Digits"
     algorithm = "Algorithm"
-    actions = "⏎ {{.Copy}}   n {{.Next}}   p {{.Pin}}"
-    pin = "pin"
-    unpin = "unpin"
 
   [tui.vaults]
     title = "Switch Vault"

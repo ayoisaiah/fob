@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"uuid"
 
 	"golang.org/x/crypto/scrypt"
 
@@ -125,7 +126,7 @@ func encryptAegisBackup(dbJSON []byte, password string) ([]byte, error) {
 	out.Header.Slots = []aegisSlot{
 		{
 			Type:      aegisPasswordSlotType,
-			UUID:      newUUIDv4(),
+			UUID:      uuid.NewV4().String(),
 			Key:       hex.EncodeToString(keyCiphertext),
 			KeyParams: &keyParams,
 			N:         aegisScryptN,
@@ -335,7 +336,7 @@ func buildAegisDB(entries []account.Entry) aegisExportDB {
 		e := &entries[i]
 		aegisEntries[i] = aegisExportEntry{
 			Type:     "totp",
-			UUID:     newUUIDv4(),
+			UUID:     uuid.NewV4().String(),
 			Name:     e.Account,
 			Issuer:   e.Issuer,
 			Favorite: e.IsPinned(),
