@@ -1018,6 +1018,200 @@ func TestCompareImport(t *testing.T) {
 	}
 }
 
+func TestBatchImportMatcher(t *testing.T) {
+	t.Parallel()
+
+	const (
+		alphaLabel       = "alpha"
+		midLabel         = "mid"
+		zetaLabel        = "zeta"
+		existingLabel    = "existing"
+		labelOwnerLabel  = "label-owner"
+		secretOwnerLabel = "secret-owner"
+	)
+
+	t.Run("duplicate stored secrets resolve to smallest label", func(t *testing.T) {
+		t.Parallel()
+
+		v := &Vault{
+			Items: map[string]account.Entry{
+				zetaLabel:  {Issuer: zetaLabel, Secret: testSecret},
+				alphaLabel: {Issuer: alphaLabel, Secret: testSecret},
+				midLabel:   {Issuer: midLabel, Secret: testSecret},
+			},
+		}
+
+		incoming := []account.Entry{
+			{Issuer: "unrelated", Secret: testSecret},
+		}
+
+		for range 10 {
+			diff, err := v.CompareImport(incoming)
+			if err != nil {
+				t.Fatalf("CompareImport: %v", err)
+			}
+
+			if len(diff.Entries) != 1 || diff.Entries[0].Reason != "Same secret as "+alphaLabel {
+				t.Fatalf(
+					"expected deterministic match against %s, got %+v",
+					alphaLabel,
+					diff.Entries,
+				)
+			}
+
+			itemsCopy := map[string]account.Entry{
+				zetaLabel:  {Issuer: zetaLabel, Secret: testSecret},
+				alphaLabel: {Issuer: alphaLabel, Secret: testSecret},
+				midLabel:   {Issuer: midLabel, Secret: testSecret},
+			}
+
+			_, err = stageImport(itemsCopy, incoming, false)
+			if err == nil || !strings.Contains(err.Error(), alphaLabel) {
+				t.Fatalf("expected duplicate secret error citing %s, got %v", alphaLabel, err)
+			}
+		}
+	})
+
+	t.Run("rejected entries do not pollute batch index", func(t *testing.T) {
+		t.Parallel()
+
+		v := &Vault{
+			Items: map[string]account.Entry{
+				existingLabel: {Issuer: existingLabel, Secret: testSecret},
+			},
+		}
+
+		incoming := []account.Entry{
+			{Issuer: existingLabel, Secret: testSecret2}, // conflict: label exists
+			{
+				Issuer: "fresh",
+				Secret: testSecret2,
+			}, // new: rejected entry must not claim testSecret2
+		}
+
+		diff, err := v.CompareImport(incoming)
+		if err != nil {
+			t.Fatalf("CompareImport: %v", err)
+		}
+
+		if diff.New != 1 || diff.Conflicts != 1 || diff.Duplicates != 0 {
+			t.Fatalf("unexpected diff counts: %+v", diff)
+		}
+
+		if diff.Entries[1].Status != ImportStatusNew {
+			t.Fatalf("expected fresh entry to be new, got %+v", diff.Entries[1])
+		}
+
+		itemsCopy := map[string]account.Entry{
+			existingLabel: {Issuer: existingLabel, Secret: testSecret},
+		}
+
+		res, err := stageImport(itemsCopy, incoming, true)
+		if err != nil {
+			t.Fatalf("stageImport: %v", err)
+		}
+
+		if res.Imported != 1 || res.Duplicates != 1 {
+			t.Fatalf("unexpected import result: %+v", res)
+		}
+
+		if _, ok := itemsCopy["fresh"]; !ok {
+			t.Fatal("expected fresh entry to be imported")
+		}
+	})
+
+	t.Run("label collision takes precedence over secret collision", func(t *testing.T) {
+		t.Parallel()
+
+		v := &Vault{
+			Items: map[string]account.Entry{
+				labelOwnerLabel:  {Issuer: labelOwnerLabel, Secret: testSecret},
+				secretOwnerLabel: {Issuer: secretOwnerLabel, Secret: testSecret2},
+			},
+		}
+
+		incoming := []account.Entry{
+			{Issuer: labelOwnerLabel, Secret: testSecret2},
+		}
+
+		diff, err := v.CompareImport(incoming)
+		if err != nil {
+			t.Fatalf("CompareImport: %v", err)
+		}
+
+		if diff.Entries[0].Status != ImportStatusConflict ||
+			diff.Entries[0].Reason != "Same label, different secret" {
+			t.Fatalf("expected label-first conflict, got %+v", diff.Entries[0])
+		}
+
+		itemsCopy := map[string]account.Entry{
+			labelOwnerLabel:  {Issuer: labelOwnerLabel, Secret: testSecret},
+			secretOwnerLabel: {Issuer: secretOwnerLabel, Secret: testSecret2},
+		}
+
+		_, err = stageImport(itemsCopy, incoming, false)
+		if err == nil || err.Error() != "TOTP entry 1: duplicate account label" {
+			t.Fatalf("expected duplicate account label error, got %v", err)
+		}
+	})
+
+	t.Run(
+		"intra-batch repeats and invalid final entry leave vault and disk unchanged",
+		func(t *testing.T) {
+			t.Parallel()
+
+			path := filepath.Join(t.TempDir(), "vault.enc")
+
+			v, err := NewVault(path, "pass")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := v.Add(account.Entry{Issuer: "seed", Secret: testSecret3}, false); err != nil {
+				t.Fatal(err)
+			}
+
+			// Intra-batch repeat on empty preview.
+			res, err := PreviewImport([]account.Entry{
+				{Issuer: "dup", Secret: testSecret},
+				{Issuer: "dup", Secret: testSecret},
+			}, true)
+			if err != nil {
+				t.Fatalf("PreviewImport: %v", err)
+			}
+
+			if res.Imported != 1 || res.Duplicates != 1 {
+				t.Fatalf("unexpected preview result: %+v", res)
+			}
+
+			// Valid entry followed by invalid final entry must fail atomically.
+			_, err = v.Import([]account.Entry{
+				{Issuer: "first", Secret: testSecret},
+				{Issuer: "bad", Secret: "!!!invalid!!!"},
+			}, true)
+			if err == nil || !strings.Contains(err.Error(), "TOTP entry 2:") {
+				t.Fatalf("expected error on entry 2, got %v", err)
+			}
+
+			if len(v.Items) != 1 {
+				t.Fatalf("expected in-memory vault unchanged with 1 item, got %d", len(v.Items))
+			}
+
+			reopened, err := OpenExisting(path, "pass")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if len(reopened.Items) != 1 {
+				t.Fatalf(
+					"expected on-disk vault unchanged with 1 item, got %d",
+					len(reopened.Items),
+				)
+			}
+		},
+	)
+}
+
 // loadOrNew opens the vault at path, or returns a new unsaved one if it does not exist.
 func loadOrNew(path, password string) (*Vault, error) {
 	v, err := OpenExisting(path, password)

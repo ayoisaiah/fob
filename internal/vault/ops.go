@@ -51,18 +51,65 @@ type ImportDiff struct {
 	Conflicts  int
 }
 
+type matchKind int
+
+const (
+	matchNew       matchKind = iota
+	matchDuplicate           // same label and same secret
+	matchConflict            // same label with new secret, or same secret under another label
+)
+
+type batchIndex struct {
+	byLabel  map[string]account.Entry
+	bySecret map[string]string // secret -> lexicographically smallest label
+}
+
+func newBatchIndex(items map[string]account.Entry, extra int) *batchIndex {
+	idx := &batchIndex{
+		byLabel:  make(map[string]account.Entry, len(items)+extra),
+		bySecret: make(map[string]string, len(items)+extra),
+	}
+
+	for key, item := range items {
+		idx.byLabel[key] = item
+		idx.recordSecret(item.Secret, item.Label())
+	}
+
+	return idx
+}
+
+func (idx *batchIndex) add(label string, entry *account.Entry) {
+	idx.byLabel[label] = *entry
+	idx.recordSecret(entry.Secret, entry.Label())
+}
+
+func (idx *batchIndex) recordSecret(secret, label string) {
+	if cur, exists := idx.bySecret[secret]; !exists || label < cur {
+		idx.bySecret[secret] = label
+	}
+}
+
+func (idx *batchIndex) classify(entry *account.Entry) (matchKind, string, bool) {
+	label := entry.Label()
+	existing, labelExists := idx.byLabel[label]
+	secretLabel, secretExists := idx.bySecret[entry.Secret]
+
+	switch {
+	case labelExists && existing.Secret == entry.Secret:
+		return matchDuplicate, "", true
+	case labelExists:
+		return matchConflict, "", true
+	case secretExists:
+		return matchConflict, secretLabel, false
+	default:
+		return matchNew, "", false
+	}
+}
+
 // CompareImport validates entries and classifies each one against the vault's
 // current contents as new, duplicate, or conflict without modifying the vault.
 func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
-	itemsByLabel := make(map[string]account.Entry, len(v.Items)+len(entries))
-	labelsBySecret := make(map[string]string, len(v.Items)+len(entries))
-
-	for label := range v.Items {
-		item := v.Items[label]
-		itemsByLabel[label] = item
-		labelsBySecret[item.Secret] = item.Label()
-	}
-
+	idx := newBatchIndex(v.Items, len(entries))
 	diff := ImportDiff{
 		Entries: make([]ImportDiffEntry, 0, len(entries)),
 	}
@@ -74,35 +121,33 @@ func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
 		}
 
 		label := entry.Label()
-		existing, labelExists := itemsByLabel[label]
-		secretLabel, secretExists := labelsBySecret[entry.Secret]
+		kind, secretLabel, labelExists := idx.classify(&entry)
 
-		switch {
-		case labelExists && existing.Secret == entry.Secret:
+		switch kind {
+		case matchDuplicate:
 			diff.Duplicates++
 			diff.Entries = append(diff.Entries, ImportDiffEntry{
 				Label:  label,
 				Reason: "Already exists",
 				Status: ImportStatusDuplicate,
 			})
-		case labelExists:
+		case matchConflict:
 			diff.Conflicts++
+
+			reason := "Same secret as " + secretLabel
+			if labelExists {
+				reason = "Same label, different secret"
+			}
+
 			diff.Entries = append(diff.Entries, ImportDiffEntry{
 				Label:  label,
-				Reason: "Same label, different secret",
+				Reason: reason,
 				Status: ImportStatusConflict,
 			})
-		case secretExists:
-			diff.Conflicts++
-			diff.Entries = append(diff.Entries, ImportDiffEntry{
-				Label:  label,
-				Reason: "Same secret as " + secretLabel,
-				Status: ImportStatusConflict,
-			})
-		default:
+		case matchNew:
 			diff.New++
-			itemsByLabel[label] = entry
-			labelsBySecret[entry.Secret] = label
+
+			idx.add(label, &entry)
 			diff.Entries = append(diff.Entries, ImportDiffEntry{
 				Label:  label,
 				Reason: "New",
@@ -152,6 +197,8 @@ func stageImport(
 	entries []account.Entry,
 	skipDuplicates bool,
 ) (ImportResult, error) {
+	idx := newBatchIndex(items, len(entries))
+
 	var res ImportResult
 
 	for i := range entries {
@@ -161,23 +208,31 @@ func stageImport(
 			return ImportResult{}, fmt.Errorf("TOTP entry %d: %w", i+1, err)
 		}
 
-		if _, exists := items[entry.Label()]; exists {
+		kind, secretLabel, labelExists := idx.classify(&entry)
+		if kind != matchNew {
 			if skipDuplicates {
 				res.Duplicates++
 				continue
 			}
 
-			return ImportResult{}, fmt.Errorf("TOTP entry %d: duplicate account label", i+1)
-		}
-
-		if err := stageItem(items, &entry, false); err != nil {
-			if skipDuplicates && isDuplicateError(err) {
-				res.Duplicates++
-				continue
+			if labelExists {
+				return ImportResult{}, fmt.Errorf("TOTP entry %d: duplicate account label", i+1)
 			}
 
-			return ImportResult{}, fmt.Errorf("TOTP entry %d: %w", i+1, err)
+			return ImportResult{}, fmt.Errorf(
+				"TOTP entry %d: %w",
+				i+1,
+				errDuplicateSecret(secretLabel),
+			)
 		}
+
+		if entry.CreatedAt.IsZero() {
+			entry.CreatedAt = time.Now()
+		}
+
+		label := entry.Label()
+		items[label] = entry
+		idx.add(label, &entry)
 
 		res.Imported++
 	}
@@ -191,11 +246,6 @@ type duplicateError struct {
 
 func (e duplicateError) Error() string { return e.err.Error() }
 func (e duplicateError) Unwrap() error { return e.err }
-
-func isDuplicateError(err error) bool {
-	_, ok := errors.AsType[duplicateError](err)
-	return ok
-}
 
 func stageItem(items map[string]account.Entry, entry *account.Entry, force bool) error {
 	if err := entry.Normalize(); err != nil {
