@@ -239,11 +239,7 @@ func (m *tuiModel) header() string {
 		"Pinned": m.pinnedCount(),
 	}))
 	identity := m.theme.dim.Render(
-		localize.T("tui.header.vault"),
-	) + m.theme.text.Render(
-		m.vaultName,
-	) + m.theme.dim.Render(
-		" · "+VersionString,
+		localize.T("tui.header.vault") + m.vaultName + " · " + VersionString,
 	)
 	status := m.theme.dim.Render(m.lockStatus())
 

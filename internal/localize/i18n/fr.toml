@@ -126,7 +126,7 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
 
   [tui.header]
     accounts = "{{.Total}} comptes · {{.Pinned}} épinglés"
-    vault = "Coffre "
+    vault = "🔑 "
     timer_30s = "comptes 30s  "
 
   [tui.columns]

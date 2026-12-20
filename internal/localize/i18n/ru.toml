@@ -126,7 +126,7 @@ fob [OPTIONS] [QUERY]
 
   [tui.header]
     accounts = "{{.Total}} акк. · {{.Pinned}} закр."
-    vault = "Хранилище "
+    vault = "🔑 "
     timer_30s = "акк. 30с  "
 
   [tui.columns]

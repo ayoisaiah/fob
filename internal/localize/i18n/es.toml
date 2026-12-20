@@ -126,7 +126,7 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
 
   [tui.header]
     accounts = "{{.Total}} cuentas · {{.Pinned}} fijadas"
-    vault = "Almacén "
+    vault = "🔑 "
     timer_30s = "cuentas 30s  "
 
   [tui.columns]

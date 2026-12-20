@@ -126,7 +126,7 @@ fob [OPTIONS] [QUERY]
 
   [tui.header]
     accounts = "{{.Total}} 個帳號 · {{.Pinned}} 個已釘選"
-    vault = "保險庫 "
+    vault = "🔑 "
     timer_30s = "30 秒帳號  "
 
   [tui.columns]

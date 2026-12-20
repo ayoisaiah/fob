@@ -149,7 +149,7 @@ Run 'fob <command> --help' for more information on a command.
 
   [tui.header]
     accounts = "{{.Total}} accounts · {{.Pinned}} pinned"
-    vault = "Vault "
+    vault = "🔑 "
     timer_30s = "30s accounts  "
 
   [tui.columns]
