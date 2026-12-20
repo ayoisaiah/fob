@@ -19,7 +19,13 @@
 
 ## Instalación
 
-Descarga un archivo precompilado para Linux, macOS o Windows (`amd64` / `arm64`) desde [GitHub Releases](https://github.com/ayoisaiah/fob/releases), o instala desde el código fuente (Go 1.27.5+):
+Instala en Linux o macOS con:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ayoisaiah/fob/master/install.sh | sh
+```
+
+O descarga un archivo precompilado para Linux, macOS o Windows (`amd64` / `arm64`) desde [GitHub Releases](https://github.com/ayoisaiah/fob/releases), o instala desde el código fuente (Go 1.27.5+):
 
 ```sh
 go install github.com/ayoisaiah/fob/cmd/fob@latest

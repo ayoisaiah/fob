@@ -19,7 +19,13 @@
 
 ## 安裝
 
-從 [GitHub Releases](https://github.com/ayoisaiah/fob/releases) 下載適用於 Linux、macOS 或 Windows（`amd64` / `arm64`）的預編譯壓縮檔，或從原始碼安裝（需 Go 1.27.5+）：
+在 Linux 或 macOS 上使用以下指令安裝：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ayoisaiah/fob/master/install.sh | sh
+```
+
+或從 [GitHub Releases](https://github.com/ayoisaiah/fob/releases) 下載適用於 Linux、macOS 或 Windows（`amd64` / `arm64`）的預編譯壓縮檔，或從原始碼安裝（需 Go 1.27.5+）：
 
 ```sh
 go install github.com/ayoisaiah/fob/cmd/fob@latest

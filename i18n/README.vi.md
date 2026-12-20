@@ -19,7 +19,13 @@
 
 ## Cài đặt
 
-Tải bản dựng sẵn cho Linux, macOS hoặc Windows (`amd64` / `arm64`) từ [GitHub Releases](https://github.com/ayoisaiah/fob/releases), hoặc cài đặt từ mã nguồn (Go 1.27.5+):
+Cài đặt trên Linux hoặc macOS bằng lệnh:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ayoisaiah/fob/master/install.sh | sh
+```
+
+Hoặc tải bản dựng sẵn cho Linux, macOS hoặc Windows (`amd64` / `arm64`) từ [GitHub Releases](https://github.com/ayoisaiah/fob/releases), hoặc cài đặt từ mã nguồn (Go 1.27.5+):
 
 ```sh
 go install github.com/ayoisaiah/fob/cmd/fob@latest

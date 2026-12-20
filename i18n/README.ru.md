@@ -19,7 +19,13 @@
 
 ## Установка
 
-Скачайте готовый архив для Linux, macOS или Windows (`amd64` / `arm64`) со страницы [GitHub Releases](https://github.com/ayoisaiah/fob/releases) или соберите из исходников (Go 1.27.5+):
+Установите на Linux или macOS с помощью:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ayoisaiah/fob/master/install.sh | sh
+```
+
+Или скачайте готовый архив для Linux, macOS или Windows (`amd64` / `arm64`) со страницы [GitHub Releases](https://github.com/ayoisaiah/fob/releases) или соберите из исходников (Go 1.27.5+):
 
 ```sh
 go install github.com/ayoisaiah/fob/cmd/fob@latest
