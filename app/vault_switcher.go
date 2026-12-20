@@ -256,6 +256,7 @@ func (m *tuiModel) load(name, path string, v *vault.Vault) {
 	next.vaultName = name
 	next.vaultPath = path
 	next.settings = m.settings
+	next.applyTheme(m.theme.isDark)
 	next.readClip = m.readClip
 	next.listVaults = m.listVaults
 	next.openVaultKeychain = m.openVaultKeychain
@@ -281,6 +282,7 @@ func (m *tuiModel) vaultSwitcherView() string {
 		return ""
 	}
 
+	t := m.theme
 	cardWidth := min(vaultCardWidth, max(1, m.width-vaultCardBorderPad))
 
 	const borderWidth = 2
@@ -288,15 +290,18 @@ func (m *tuiModel) vaultSwitcherView() string {
 	innerWidth := max(1, cardWidth-2*vaultCardPadX-borderWidth)
 
 	shortcut := func(k, desc string) string {
-		return accent.Background(panel).Render(k) + " " + body.Background(panel).Render(desc)
+		return t.accent.Background(t.panel).
+			Render(k) +
+			" " + t.body.Background(t.panel).
+			Render(desc)
 	}
-	sep := dim.Background(panel).Render(" · ")
+	sep := t.dim.Background(t.panel).Render(" · ")
 
 	var rows []string
 
 	if sw.needsPassword {
 		rows = []string{
-			primary.Background(panel).Render(
+			t.text.Background(t.panel).Render(
 				localize.Tf("tui.lock.title", map[string]any{templateVault: sw.target}),
 			),
 			"",
@@ -307,7 +312,7 @@ func (m *tuiModel) vaultSwitcherView() string {
 		}
 	} else {
 		rows = []string{
-			primary.Background(panel).Render(localize.T("tui.vaults.title")),
+			t.text.Background(t.panel).Render(localize.T("tui.vaults.title")),
 			"",
 		}
 
@@ -317,26 +322,27 @@ func (m *tuiModel) vaultSwitcherView() string {
 		for i := sw.offset; i < end; i++ {
 			name := sw.names[i]
 			marker := "  "
-			nameStyle := body.Background(panel)
+			nameStyle := t.body.Background(t.panel)
 
 			if i == sw.cursor {
-				marker = accent.Background(selected).Render("▌ ")
-				nameStyle = primary.Background(selected)
+				marker = t.accent.Background(t.selected).Render("▌ ")
+				nameStyle = t.text.Background(t.selected)
 			}
 
 			suffix := ""
 			if name == m.vaultName {
-				suffix = dim.Background(panel).Render(" " + localize.T("tui.vaults.current"))
+				suffix = t.dim.Background(t.panel).Render(" " + localize.T("tui.vaults.current"))
 				if i == sw.cursor {
-					suffix = dim.Background(selected).Render(" " + localize.T("tui.vaults.current"))
+					suffix = t.dim.Background(t.selected).
+						Render(" " + localize.T("tui.vaults.current"))
 				}
 			}
 
 			line := marker + nameStyle.Render(name) + suffix
 			if i == sw.cursor {
-				line = lipgloss.NewStyle().Background(selected).Width(innerWidth).Render(line)
+				line = lipgloss.NewStyle().Background(t.selected).Width(innerWidth).Render(line)
 			} else {
-				line = lipgloss.NewStyle().Background(panel).Width(innerWidth).Render(line)
+				line = lipgloss.NewStyle().Background(t.panel).Width(innerWidth).Render(line)
 			}
 
 			rows = append(rows, line)
@@ -352,13 +358,13 @@ func (m *tuiModel) vaultSwitcherView() string {
 	}
 
 	if sw.err != "" {
-		rows = append(rows, "", body.Background(panel).Foreground(red).Render(sw.err))
+		rows = append(rows, "", t.body.Background(t.panel).Foreground(t.urgent).Render(sw.err))
 	}
 
 	card := lipgloss.NewStyle().
-		Background(panel).
+		Background(t.panel).
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("#a78bfa")).
+		BorderForeground(t.accentColor).
 		Padding(1, vaultCardPadX).
 		Width(cardWidth).
 		Render(strings.Join(rows, "\n"))

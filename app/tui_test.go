@@ -410,21 +410,23 @@ func TestStartInSearchMode(t *testing.T) {
 }
 
 func TestCountdown(t *testing.T) {
+	dark := newTheme(true)
+
 	for _, tt := range []struct {
 		color  color.Color
 		period int
 		second int
 		left   int
 	}{
-		{period: 30, second: 24, left: 6, color: green},
-		{period: 30, second: 25, left: 5, color: red},
-		{period: 60, second: 25, left: 35, color: green},
-		{period: 60, second: 55, left: 5, color: red},
-		{period: 60, second: 60, left: 60, color: green},
+		{period: 30, second: 24, left: 6, color: dark.code},
+		{period: 30, second: 25, left: 5, color: dark.urgent},
+		{period: 60, second: 25, left: 35, color: dark.code},
+		{period: 60, second: 55, left: 5, color: dark.urgent},
+		{period: 60, second: 60, left: 60, color: dark.code},
 	} {
 		m := newTUIAt(nil, func() time.Time { return time.Unix(int64(tt.second), 0) })
 
-		left, c := countdown(tt.period, m.now)
+		left, c := m.countdown(tt.period, m.now)
 		if left != tt.left || c != tt.color {
 			t.Errorf("period %d second %d: got %d %v", tt.period, tt.second, left, c)
 		}
@@ -703,11 +705,13 @@ func TestSharedCountdown(t *testing.T) {
 }
 
 func TestContinuousProgress(t *testing.T) {
+	dark := newTheme(true)
+
 	for _, period := range []int{30, 60} {
 		previous := ""
 
 		for left := period; left >= 0; left-- {
-			bar := ansi.Strip(progress(left, period, paneContentWidth, &body, &dim))
+			bar := ansi.Strip(progress(left, period, paneContentWidth, &dark.body, &dark.dim))
 			if lipgloss.Width(bar) != paneContentWidth || bar == previous {
 				t.Fatalf("bar width or movement at %d/%d", left, period)
 			}
@@ -716,7 +720,9 @@ func TestContinuousProgress(t *testing.T) {
 		}
 	}
 
-	if got := ansi.Strip(progress(1, 30, 15, &body, &dim)); got != "╸"+strings.Repeat("─", 14) {
+	if got := ansi.Strip(
+		progress(1, 30, 15, &dark.body, &dark.dim),
+	); got != "╸"+strings.Repeat("─", 14) {
 		t.Fatal("expected a fractional block at one second")
 	}
 }
@@ -731,7 +737,7 @@ func TestIssuerIcons(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 
 	for name, want := range map[string]string{"GITHUB": "\uf09b  ", "GitHub.com": "\uf09b  ", "GitHub.example": "\uf084  ", "": ""} {
-		if ansi.Strip(m.icon(name, &body)) != want {
+		if ansi.Strip(m.icon(name, &m.theme.body)) != want {
 			t.Errorf("wrong icon for %q", name)
 		}
 	}

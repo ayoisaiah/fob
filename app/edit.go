@@ -62,8 +62,8 @@ type editState struct {
 	confirmSensitive bool
 }
 
-func newEditInput(value string) textinput.Model {
-	in := newPanelInput("")
+func newEditInput(value string, t *theme) textinput.Model {
+	in := newPanelInput("", t)
 	in.SetWidth(editInputWidth)
 	in.SetValue(value)
 	in.CursorEnd()
@@ -86,7 +86,7 @@ func (m *tuiModel) startEdit() tea.Cmd {
 		period = defaultTOTPPeriod
 	}
 
-	secret := newEditInput(it.Secret)
+	secret := newEditInput(it.Secret, &m.theme)
 	secret.EchoMode = textinput.EchoPassword
 	secret.EchoCharacter = '•'
 
@@ -96,10 +96,10 @@ func (m *tuiModel) startEdit() tea.Cmd {
 		origAlgo:   it.Algorithm,
 		origDigits: it.Digits,
 		origPeriod: period,
-		issuer:     newEditInput(it.Issuer),
-		account:    newEditInput(it.Account),
+		issuer:     newEditInput(it.Issuer, &m.theme),
+		account:    newEditInput(it.Account, &m.theme),
 		secret:     secret,
-		period:     newEditInput(strconv.Itoa(period)),
+		period:     newEditInput(strconv.Itoa(period), &m.theme),
 		algoIdx:    algoIdx,
 		digitsIdx:  digitsIdx,
 	}
@@ -363,24 +363,25 @@ func (m *tuiModel) editView() string {
 		return ""
 	}
 
+	t := m.theme
 	cardWidth := min(editCardWidth, max(1, m.width-editCardBorderPad))
 
 	labelStyle := func(idx int) lipgloss.Style {
 		if ed.focus == idx {
-			return accent.Background(panel).Bold(true).Width(editLabelWidth)
+			return t.accent.Background(t.panel).Bold(true).Width(editLabelWidth)
 		}
 
-		return dim.Background(panel).Width(editLabelWidth)
+		return t.dim.Background(t.panel).Width(editLabelWidth)
 	}
 
 	renderSelector := func(idx int, value string) string {
 		if ed.focus == idx {
-			return accent.Background(panel).Render("◀ ") +
-				primary.Background(panel).Render(value) +
-				accent.Background(panel).Render(" ▶")
+			return t.accent.Background(t.panel).Render("◀ ") +
+				t.text.Background(t.panel).Render(value) +
+				t.accent.Background(t.panel).Render(" ▶")
 		}
 
-		return body.Background(panel).Render(value)
+		return t.body.Background(t.panel).Render(value)
 	}
 
 	toggleAction := localize.T("tui.edit.show")
@@ -389,19 +390,22 @@ func (m *tuiModel) editView() string {
 	}
 
 	shortcut := func(k, desc string) string {
-		return accent.Background(panel).Render(k) + " " + body.Background(panel).Render(desc)
+		return t.accent.Background(t.panel).
+			Render(k) +
+			" " + t.body.Background(t.panel).
+			Render(desc)
 	}
-	sep := dim.Background(panel).Render(" · ")
+	sep := t.dim.Background(t.panel).Render(" · ")
 
-	otpHeader := dim.Background(panel).Render(localize.T("tui.edit.otp_settings"))
+	otpHeader := t.dim.Background(t.panel).Render(localize.T("tui.edit.otp_settings"))
 	if ed.sensitiveFocused() || ed.sensitiveChanged() {
-		otpHeader = yellow.Background(panel).
+		otpHeader = t.warn.Background(t.panel).
 			Render(localize.T("tui.edit.otp_warning"))
 	}
 
 	rows := []string{
-		primary.Background(panel).Render(localize.T("tui.edit.title")),
-		dim.Background(panel).Render(ed.target),
+		t.text.Background(t.panel).Render(localize.T("tui.edit.title")),
+		t.dim.Background(t.panel).Render(ed.target),
 		"",
 		labelStyle(editFieldIssuer).Render(localize.T("tui.edit.issuer")) + ed.issuer.View(),
 		labelStyle(editFieldAccount).Render(localize.T("tui.edit.account")) + ed.account.View(),
@@ -438,18 +442,18 @@ func (m *tuiModel) editView() string {
 		rows = append(
 			rows,
 			"",
-			yellow.Background(panel).Render(localize.T("tui.edit.confirm_sensitive")),
+			t.warn.Background(t.panel).Render(localize.T("tui.edit.confirm_sensitive")),
 		)
 	}
 
 	if ed.err != "" {
-		rows = append(rows, "", body.Background(panel).Foreground(red).Render(ed.err))
+		rows = append(rows, "", t.body.Background(t.panel).Foreground(t.urgent).Render(ed.err))
 	}
 
 	card := lipgloss.NewStyle().
-		Background(panel).
+		Background(t.panel).
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("#a78bfa")).
+		BorderForeground(t.accentColor).
 		Padding(1, editCardPadX).
 		Width(cardWidth).
 		Render(strings.Join(rows, "\n"))

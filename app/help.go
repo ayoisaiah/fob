@@ -82,19 +82,23 @@ func (k *keyMap) FullHelp() [][]key.Binding {
 	}
 }
 
-func newHelp() help.Model {
+func newHelp(t *theme) help.Model {
 	h := help.New()
 	h.ShortSeparator = " · "
-	h.Styles = help.Styles{
-		ShortKey:       accent,
-		ShortDesc:      body,
-		ShortSeparator: dim,
-		FullKey:        accent,
-		FullDesc:       body,
-		FullSeparator:  dim,
-	}
+	applyHelpTheme(&h, t)
 
 	return h
+}
+
+func applyHelpTheme(h *help.Model, t *theme) {
+	h.Styles = help.Styles{
+		ShortKey:       t.accent,
+		ShortDesc:      t.body,
+		ShortSeparator: t.dim,
+		FullKey:        t.accent,
+		FullDesc:       t.body,
+		FullSeparator:  t.dim,
+	}
 }
 
 func (m *tuiModel) footer() string {

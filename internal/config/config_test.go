@@ -33,6 +33,10 @@ func TestLoadAndEnsureConfigFile(t *testing.T) {
 		t.Fatalf("unexpected vault names: %+v", c)
 	}
 
+	if c.Theme != config.ThemeAuto {
+		t.Fatalf("unexpected theme default: %q", c.Theme)
+	}
+
 	if c.AutoLock != 5*time.Minute || c.ClipboardClear != 30*time.Second ||
 		c.MinValidity != 5*time.Second {
 		t.Fatalf("unexpected durations: %+v", c)
@@ -59,6 +63,7 @@ func TestLoadAndEnsureConfigFile(t *testing.T) {
 
 	custom := `
 default_vault: work
+theme: light
 auto_lock: 2m
 clipboard_clear: 15s
 min_validity: 7s
@@ -80,6 +85,7 @@ defaults:
 	}
 
 	if loaded.VaultName != "work" || loaded.DefaultVaultName != "work" ||
+		loaded.Theme != config.ThemeLight ||
 		loaded.AutoLock != 2*time.Minute || loaded.ClipboardClear != 15*time.Second ||
 		loaded.MinValidity != 7*time.Second || loaded.Icons || !loaded.SearchOnStart ||
 		!loaded.PrivacyMode || loaded.Defaults.Digits != 8 || loaded.Defaults.Period != 60 ||
@@ -112,5 +118,14 @@ defaults:
 
 	if _, err := config.Load(""); err == nil {
 		t.Fatal("expected error for negative clipboard_clear duration")
+	}
+
+	// Bad theme must fail.
+	if err := os.WriteFile(c.Paths.Config, []byte("theme: solarized\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := config.Load(""); err == nil {
+		t.Fatal("expected error for invalid theme")
 	}
 }

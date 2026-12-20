@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"slices"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/config"
@@ -60,6 +62,7 @@ const (
 )
 
 type tuiSettings struct {
+	themeMode      string
 	autoLock       time.Duration
 	clipboardClear time.Duration
 	smartCopy      time.Duration
@@ -105,6 +108,7 @@ type tuiModel struct {
 	accounts          []account.Entry
 	password          textinput.Model
 	query             textinput.Model
+	theme             theme
 	settings          tuiSettings
 	screen            screen
 	cursor            int
@@ -117,32 +121,56 @@ type tuiModel struct {
 	pendingG          bool
 }
 
-func newPanelInput(placeholder string) textinput.Model {
+func newPanelInput(placeholder string, t *theme) textinput.Model {
 	in := textinput.New()
 	in.Prompt = ""
 	in.SetWidth(defaultTermWidth - searchInputPadding)
 	in.Placeholder = placeholder
-	styles := in.Styles()
-	styles.Cursor.Blink = false
-	styles.Focused.Placeholder = dim.Background(panel)
-	styles.Blurred.Placeholder = dim.Background(panel)
-	styles.Focused.Text = body.Background(panel)
-	styles.Blurred.Text = body.Background(panel)
-	in.SetStyles(styles)
+	applyPanelInputTheme(&in, t)
 
 	return in
+}
+
+func applyPanelInputTheme(in *textinput.Model, t *theme) {
+	styles := in.Styles()
+	styles.Cursor.Blink = false
+	styles.Focused.Placeholder = t.dim.Background(t.panel)
+	styles.Blurred.Placeholder = t.dim.Background(t.panel)
+	styles.Focused.Text = t.body.Background(t.panel)
+	styles.Blurred.Text = t.body.Background(t.panel)
+	in.SetStyles(styles)
+}
+
+func (m *tuiModel) applyTheme(isDark bool) {
+	m.theme = newTheme(isDark)
+	applyPanelInputTheme(&m.query, &m.theme)
+	applyHelpTheme(&m.help, &m.theme)
+
+	if m.edit != nil {
+		applyPanelInputTheme(&m.edit.issuer, &m.theme)
+		applyPanelInputTheme(&m.edit.account, &m.theme)
+		applyPanelInputTheme(&m.edit.secret, &m.theme)
+		applyPanelInputTheme(&m.edit.period, &m.theme)
+	}
+}
+
+func (m *tuiModel) themeIsAuto() bool {
+	return m.settings.themeMode == "" || m.settings.themeMode == config.ThemeAuto
 }
 
 func newTUIModel(items []account.Entry) *tuiModel { return newTUIAt(items, time.Now) }
 
 func newTUIAt(items []account.Entry, now func() time.Time) *tuiModel {
-	q := newPanelInput(localize.T("tui.search.placeholder"))
+	t := newTheme(true)
+	q := newPanelInput(localize.T("tui.search.placeholder"), &t)
 	m := &tuiModel{
 		vaultName: config.DefaultVault, accounts: items, query: q,
 		width: defaultTermWidth, height: defaultTermHeight, now: now(), nowFunc: now,
 		readClip: readPlatformClipboard,
-		help:     newHelp(),
+		help:     newHelp(&t),
+		theme:    t,
 		settings: tuiSettings{
+			themeMode:      config.ThemeAuto,
 			icons:          true,
 			autoLock:       config.DefaultAutoLock,
 			clipboardClear: config.DefaultClipboardClear,
@@ -201,11 +229,24 @@ func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 	m.unlocked = v
 	m.vaultPath = cfg.Paths.Vault
 	m.settings = tuiSettings{
+		themeMode:      cfg.Theme,
 		icons:          cfg.Icons,
 		autoLock:       cfg.AutoLock,
 		clipboardClear: cfg.ClipboardClear,
 		smartCopy:      cfg.MinValidity,
 		usePassword:    cmd.Bool("password"),
+	}
+
+	switch cfg.Theme {
+	case config.ThemeLight:
+		m.applyTheme(false)
+	case config.ThemeDark:
+		m.applyTheme(true)
+	default:
+		// Detect before starting Bubble Tea so the first frame doesn't flash dark on light terminals.
+		if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
+			m.applyTheme(lipgloss.HasDarkBackground(os.Stdin, os.Stdout))
+		}
 	}
 
 	if names, err := config.VaultNames(); err == nil && len(names) > 1 {
@@ -229,13 +270,21 @@ func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 	return nil
 }
 
+func tickCmd() tea.Cmd {
+	return tea.Every(time.Second, func(t time.Time) tea.Msg { return TickMsg(t) })
+}
+
 func (m *tuiModel) Init() tea.Cmd {
-	tick := tea.Every(time.Second, func(t time.Time) tea.Msg { return TickMsg(t) })
-	if m.searching {
-		return tea.Batch(tick, m.query.Focus())
+	cmds := []tea.Cmd{tickCmd()}
+	if m.themeIsAuto() {
+		cmds = append(cmds, tea.RequestBackgroundColor)
 	}
 
-	return tick
+	if m.searching {
+		cmds = append(cmds, m.query.Focus())
+	}
+
+	return tea.Batch(cmds...)
 }
 
 func (m *tuiModel) rebuild(keep string) {
@@ -622,9 +671,11 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 
-		cmd := m.Init()
-
-		return m, cmd
+		return m, tickCmd()
+	case tea.BackgroundColorMsg:
+		if m.themeIsAuto() {
+			m.applyTheme(msg.IsDark())
+		}
 	case clearClipMsg:
 		if msg.code != "" && m.readClip() == msg.code && writeClipboard("") != nil {
 			m.notify(localize.T("tui.toast.clipboard_clear_error"))

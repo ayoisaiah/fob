@@ -20,6 +20,9 @@ const (
 	DefaultAutoLock       = 5 * time.Minute
 	DefaultClipboardClear = 30 * time.Second
 	DefaultMinValidity    = 5 * time.Second
+	ThemeAuto             = "auto"
+	ThemeDark             = "dark"
+	ThemeLight            = "light"
 	VaultFilename         = "vault.enc"
 	ConfigFilename        = "config.yaml"
 )
@@ -43,6 +46,7 @@ type Config struct {
 	Paths            *AppPaths     `mapstructure:"-"`
 	VaultName        string        `mapstructure:"-"`
 	DefaultVaultName string        `mapstructure:"default_vault"`
+	Theme            string        `mapstructure:"theme"`
 	Defaults         account.Entry `mapstructure:"defaults"`
 	AutoLock         time.Duration `mapstructure:"auto_lock"`
 	ClipboardClear   time.Duration `mapstructure:"clipboard_clear"`
@@ -84,6 +88,7 @@ func Load(vaultName string) (*Config, error) {
 	c := &Config{
 		Paths:          paths,
 		VaultName:      DefaultVault,
+		Theme:          ThemeAuto,
 		AutoLock:       DefaultAutoLock,
 		ClipboardClear: DefaultClipboardClear,
 		MinValidity:    DefaultMinValidity,
@@ -110,6 +115,13 @@ func Load(vaultName string) (*Config, error) {
 	if err := validateDurations(c); err != nil {
 		return nil, err
 	}
+
+	theme, err := normalizeTheme(c.Theme)
+	if err != nil {
+		return nil, err
+	}
+
+	c.Theme = theme
 
 	defaultVault := strings.TrimSpace(c.DefaultVaultName)
 	if defaultVault == "" {
@@ -168,6 +180,7 @@ func EnsureConfigFile(path string) (bool, error) {
 
 func setupViper(v *viper.Viper) {
 	v.SetDefault("default_vault", DefaultVault)
+	v.SetDefault("theme", ThemeAuto)
 	v.SetDefault("icons", true)
 	v.SetDefault("search_on_start", false)
 	v.SetDefault("privacy_mode", false)
@@ -177,6 +190,25 @@ func setupViper(v *viper.Viper) {
 	v.SetDefault("defaults.digits", account.DefaultDigits)
 	v.SetDefault("defaults.period", account.DefaultPeriod)
 	v.SetDefault("defaults.algorithm", account.AlgoSHA1)
+}
+
+func normalizeTheme(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", ThemeAuto:
+		return ThemeAuto, nil
+	case ThemeDark:
+		return ThemeDark, nil
+	case ThemeLight:
+		return ThemeLight, nil
+	default:
+		return "", fmt.Errorf(
+			"invalid config theme %q: must be one of %s, %s, or %s",
+			raw,
+			ThemeAuto,
+			ThemeDark,
+			ThemeLight,
+		)
+	}
 }
 
 func validateDurations(c *Config) error {

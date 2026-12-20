@@ -9,6 +9,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"golang.org/x/term"
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
@@ -21,27 +22,13 @@ type matchOutput struct {
 	Remaining int
 }
 
-type style struct {
-	success lipgloss.Style
-	error   lipgloss.Style
-}
+func reportTheme() theme {
+	isDark := true
+	if term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
+		isDark = lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
+	}
 
-var (
-	styleSuccess = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("42")).
-			Bold(true)
-	styleSubtle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("241"))
-	styleCode = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("212")).
-			Bold(true)
-)
-
-var defaultStyle = style{
-	success: lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#78BC61")),
-	error: lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#DA3E52")),
+	return newTheme(isDark)
 }
 
 func reportWriter(w io.Writer) *colorprofile.Writer {
@@ -55,12 +42,16 @@ func reportWriter(w io.Writer) *colorprofile.Writer {
 
 // PrintSuccess displays the confirmation and the immediate TOTP code.
 func printSuccess(w io.Writer, item *account.Entry, code string) {
+	t := reportTheme()
+	styleSuccess := lipgloss.NewStyle().Foreground(t.code).Bold(true)
+	styleCode := lipgloss.NewStyle().Foreground(t.accentColor).Bold(true)
+
 	w = reportWriter(w)
 	check := styleSuccess.Render("✓ Added")
 	name := styleSuccess.Render(item.Issuer)
 
 	if item.Account != "" {
-		acct := styleSubtle.Render(fmt.Sprintf("(%s)", item.Account))
+		acct := t.dim.Render(fmt.Sprintf("(%s)", item.Account))
 		fmt.Fprintf(w, "%s %s %s\n", check, name, acct)
 	} else {
 		fmt.Fprintf(w, "%s %s\n", check, name)
@@ -73,25 +64,29 @@ func printSuccess(w io.Writer, item *account.Entry, code string) {
 
 // PrintCopied displays a clipboard copy confirmation.
 func printCopied(w io.Writer, label string) {
-	check := styleSuccess.Render("✓ Copied")
+	t := reportTheme()
+	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Copied")
 	fmt.Fprintf(reportWriter(w), "%s %s code to clipboard\n", check, label)
 }
 
 // PrintRemoved displays a deletion confirmation.
 func printRemoved(w io.Writer, label string) {
-	check := styleSuccess.Render("✓ Removed")
+	t := reportTheme()
+	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Removed")
 	fmt.Fprintf(reportWriter(w), "%s %s\n", check, label)
 }
 
 // PrintRenamed displays a rename confirmation.
 func printRenamed(w io.Writer, oldLabel, newLabel string) {
-	check := styleSuccess.Render("✓ Renamed")
+	t := reportTheme()
+	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Renamed")
 	fmt.Fprintf(reportWriter(w), "%s %s → %s\n", check, oldLabel, newLabel)
 }
 
 // PrintPasswordChanged displays a vault password change confirmation.
 func printPasswordChanged(w io.Writer, vaultName string) {
-	check := styleSuccess.Render("✓ Updated")
+	t := reportTheme()
+	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Updated")
 	fmt.Fprintf(
 		reportWriter(w),
 		"%s password for vault %s\n",
@@ -102,9 +97,10 @@ func printPasswordChanged(w io.Writer, vaultName string) {
 
 // PrintMatches renders a table of matching items with their codes and remaining time.
 func printMatches(w io.Writer, matches []matchOutput) {
-	nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
-	codeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("212")).Bold(true)
-	timerStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
+	t := reportTheme()
+	nameStyle := t.body
+	codeStyle := lipgloss.NewStyle().Foreground(t.accentColor).Bold(true)
+	timerStyle := t.dim
 
 	const columnPadding = 4
 
@@ -167,6 +163,8 @@ func writeJSON(w io.Writer, v any) error {
 
 // Fatal prints an error to stderr and exits with a non-zero status code.
 func Fatal(err error) {
-	fmt.Fprintln(reportWriter(os.Stderr), defaultStyle.error.Render(err.Error()))
+	t := reportTheme()
+	errStyle := lipgloss.NewStyle().Foreground(t.urgent)
+	fmt.Fprintln(reportWriter(os.Stderr), errStyle.Render(err.Error()))
 	os.Exit(apperr.ExitCodeOf(err))
 }

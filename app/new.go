@@ -300,7 +300,7 @@ func promptNewEntry(entry *account.Entry) error {
 		)
 	}
 
-	return huh.NewForm(huh.NewGroup(fields...)).Run()
+	return huh.NewForm(huh.NewGroup(fields...)).WithTheme(huhTheme()).Run()
 }
 
 func isTerminal(f *os.File) bool {

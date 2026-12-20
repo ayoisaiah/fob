@@ -54,6 +54,7 @@ func (m *tuiModel) lock() {
 		height:            m.height,
 		now:               m.now,
 		nowFunc:           m.nowFunc,
+		theme:             m.theme,
 		settings:          m.settings,
 		readClip:          m.readClip,
 		listVaults:        m.listVaults,
@@ -112,13 +113,13 @@ func (m *tuiModel) lockedKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *tuiModel) lockView() string {
-	prompt := primary.Render(
+	prompt := m.theme.text.Render(
 		localize.Tf("tui.lock.title", map[string]any{templateVault: m.vaultName}),
-	) + "\n\n" + m.password.View() + "\n\n" + dim.Render(
+	) + "\n\n" + m.password.View() + "\n\n" + m.theme.dim.Render(
 		localize.T("tui.lock.hint"),
 	)
 	if m.unlockError != "" {
-		prompt += "\n" + body.Foreground(red).Render(m.unlockError)
+		prompt += "\n" + m.theme.body.Foreground(m.theme.urgent).Render(m.unlockError)
 	}
 
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, prompt)

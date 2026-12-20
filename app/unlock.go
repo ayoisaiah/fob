@@ -86,7 +86,7 @@ func confirm(
 				Negative("Cancel").
 				Value(&confirmed),
 		),
-	).WithKeyMap(km).WithOutput(w)
+	).WithKeyMap(km).WithTheme(huhTheme()).WithOutput(w)
 
 	if err := form.Run(); err != nil {
 		if errors.Is(err, huh.ErrUserAborted) {

@@ -185,7 +185,7 @@ func confirmExport(
 	overwrite, encrypt bool,
 ) (bool, error) {
 	title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", count, format.Name)
-	desc := yellow.Render("⚠ Anyone with this output can generate your 2FA codes.")
+	desc := reportTheme().warn.Render("⚠ Anyone with this output can generate your 2FA codes.")
 	nonInteractiveErr := errors.New(
 		"refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)",
 	)

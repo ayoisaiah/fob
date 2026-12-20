@@ -44,7 +44,11 @@ func qrAction(_ context.Context, cmd *cli.Command) error {
 			return err
 		}
 
-		fmt.Fprintln(reportWriter(cmd.Writer), renderQRCard(target.Label(), qrLines(matrix), ""))
+		t := reportTheme()
+		fmt.Fprintln(
+			reportWriter(cmd.Writer),
+			renderQRCard(target.Label(), qrLines(matrix), "", &t),
+		)
 
 		return nil
 	})
@@ -55,7 +59,7 @@ func qrLines(matrix *gozxing.BitMatrix) []string {
 	return strings.Split(rendered, "\n")
 }
 
-func renderQRCard(label string, lines []string, footer string) string {
+func renderQRCard(label string, lines []string, footer string, t *theme) string {
 	const cardPadX = 2
 
 	qrStyle := lipgloss.NewStyle().
@@ -73,7 +77,7 @@ func renderQRCard(label string, lines []string, footer string) string {
 	}
 
 	parts := []string{
-		primary.Background(panel).Render(label),
+		t.text.Background(t.panel).Render(label),
 		"",
 		b.String(),
 	}
@@ -82,9 +86,9 @@ func renderQRCard(label string, lines []string, footer string) string {
 	}
 
 	return lipgloss.NewStyle().
-		Background(panel).
+		Background(t.panel).
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("#a78bfa")).
+		BorderForeground(t.accentColor).
 		Padding(1, cardPadX).
 		AlignHorizontal(lipgloss.Center).
 		Render(strings.Join(parts, "\n"))
@@ -152,6 +156,7 @@ func (m *tuiModel) qrView() string {
 		cardPadX   = 2
 	)
 
+	t := m.theme
 	if state.width+borderPadX > m.width || state.height+chromeRows > m.height {
 		msg := fmt.Sprintf(
 			"Terminal too small for QR code (need %dx%d, have %dx%d)",
@@ -161,24 +166,27 @@ func (m *tuiModel) qrView() string {
 			m.height,
 		)
 		card := lipgloss.NewStyle().
-			Background(panel).
+			Background(t.panel).
 			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("#a78bfa")).
+			BorderForeground(t.accentColor).
 			Padding(1, cardPadX).
-			Render(primary.Background(panel).Render(state.label) + "\n\n" +
-				body.Background(panel).Render(msg) + "\n\n" +
-				dim.Background(panel).Render("esc/Q close · l lock"))
+			Render(t.text.Background(t.panel).Render(state.label) + "\n\n" +
+				t.body.Background(t.panel).Render(msg) + "\n\n" +
+				t.dim.Background(t.panel).Render("esc/Q close · l lock"))
 
 		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 	}
 
 	shortcut := func(k, desc string) string {
-		return accent.Background(panel).Render(k) + " " + body.Background(panel).Render(desc)
+		return t.accent.Background(t.panel).
+			Render(k) +
+			" " + t.body.Background(t.panel).
+			Render(desc)
 	}
-	sep := dim.Background(panel).Render(" · ")
+	sep := t.dim.Background(t.panel).Render(" · ")
 	footer := shortcut("esc/Q", "close") + sep + shortcut("l", localize.T("tui.help.lock"))
 
-	card := renderQRCard(state.label, state.lines, footer)
+	card := renderQRCard(state.label, state.lines, footer, &t)
 
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }

@@ -22,18 +22,6 @@ const (
 	paneContentWidth = paneWidth - 2*panePadding
 )
 
-var (
-	panel    = lipgloss.Color("#18181b")
-	selected = lipgloss.Color("#1f1f22")
-	green    = lipgloss.Color("#48b78c")
-	red      = lipgloss.Color("#e33238")
-	primary  = lipgloss.NewStyle().Foreground(lipgloss.Color("#ffffff")).Bold(true)
-	body     = lipgloss.NewStyle().Foreground(lipgloss.Color("#bdbdc0"))
-	dim      = lipgloss.NewStyle().Foreground(lipgloss.Color("#78787b"))
-	accent   = lipgloss.NewStyle().Foreground(lipgloss.Color("#a78bfa"))
-	yellow   = lipgloss.NewStyle().Foreground(lipgloss.Color("#ffe54f"))
-)
-
 const (
 	urgentCountdownSecs   = 5
 	wideLayoutMinWidth    = 100
@@ -50,13 +38,13 @@ const (
 	halvesPerCell         = 2
 )
 
-func countdown(period int, now time.Time) (int, color.Color) {
+func (m *tuiModel) countdown(period int, now time.Time) (int, color.Color) {
 	left := otp.RemainingSeconds(period, now)
 	if left <= urgentCountdownSecs {
-		return left, red
+		return left, m.theme.urgent
 	}
 
-	return left, green
+	return left, m.theme.code
 }
 
 const (
@@ -156,15 +144,15 @@ func (m *tuiModel) headerTimer(width int) string {
 		return ""
 	}
 
-	left, timerColor := countdown(m.sharedPeriod, m.now)
-	style := body.Foreground(timerColor)
+	left, timerColor := m.countdown(m.sharedPeriod, m.now)
+	style := m.theme.body.Foreground(timerColor)
 
 	return progress(
 		left,
 		m.sharedPeriod,
 		width,
 		&style,
-		&dim,
+		&m.theme.dim,
 	) + style.Render(
 		fmt.Sprintf(" %2ds", left),
 	)
@@ -172,24 +160,24 @@ func (m *tuiModel) headerTimer(width int) string {
 
 func (m *tuiModel) header() string {
 	innerWidth := max(1, m.width-2*headerPadding)
-	counts := dim.Render(localize.Tf("tui.header.accounts", map[string]any{
+	counts := m.theme.dim.Render(localize.Tf("tui.header.accounts", map[string]any{
 		"Total":  len(m.accounts),
 		"Pinned": m.pinnedCount(),
 	}))
-	identity := dim.Render(
+	identity := m.theme.dim.Render(
 		localize.T("tui.header.vault"),
-	) + primary.Render(
+	) + m.theme.text.Render(
 		m.vaultName,
-	) + dim.Render(
+	) + m.theme.dim.Render(
 		" · "+VersionString,
 	)
-	status := dim.Render(m.lockStatus())
+	status := m.theme.dim.Render(m.lockStatus())
 
 	timer := ""
 	if m.width < wideLayoutMinWidth {
 		timer = m.headerTimer(compactTimerWidth)
 		if timer != "" && m.showTTL {
-			timer = dim.Render(localize.T("tui.header.timer_30s")) + timer
+			timer = m.theme.dim.Render(localize.T("tui.header.timer_30s")) + timer
 		}
 	}
 
@@ -213,7 +201,7 @@ func (m *tuiModel) header() string {
 
 		return lipgloss.NewStyle().Padding(0, headerPadding).Render(
 			spread(
-				primary.Render("fob")+"  "+ansi.Truncate(summary, space, "…"),
+				m.theme.text.Render("fob")+"  "+ansi.Truncate(summary, space, "…"),
 				timer,
 				innerWidth,
 			),
@@ -222,7 +210,7 @@ func (m *tuiModel) header() string {
 
 	lines := make([]string, len(wordmark))
 	for i, line := range wordmark {
-		lines[i] = accent.Bold(true).Render(line)
+		lines[i] = m.theme.accent.Bold(true).Render(line)
 	}
 
 	start := lipgloss.Width(lines[2]) + 3
@@ -268,11 +256,11 @@ func (m *tuiModel) header() string {
 }
 
 func (m *tuiModel) searchBox() string {
-	border := lipgloss.Color("#27272a")
+	border := m.theme.border
 	count := ""
 
 	if m.searching {
-		border = lipgloss.Color("#a78bfa")
+		border = m.theme.accentColor
 		n := 0
 
 		for i := range m.rows {
@@ -281,16 +269,18 @@ func (m *tuiModel) searchBox() string {
 			}
 		}
 
-		count = dim.Background(panel).Render(fmt.Sprintf("%d of %d", n, len(m.accounts)))
+		count = m.theme.dim.Background(m.theme.panel).
+			Render(fmt.Sprintf("%d of %d", n, len(m.accounts)))
 	}
 
 	w := max(1, m.width-searchBoxOuterPadding)
-	prompt := accent.Background(panel).Render("/ ") + m.query.View()
+	prompt := m.theme.accent.Background(m.theme.panel).Render("/ ") + m.query.View()
 	gap := max(0, w-lipgloss.Width(prompt)-lipgloss.Width(count))
 
-	return lipgloss.NewStyle().Padding(0, 1).Width(w + searchBoxOuterPadding).Background(panel).
+	return lipgloss.NewStyle().Padding(0, 1).Width(w + searchBoxOuterPadding).
+		Background(m.theme.panel).
 		Border(lipgloss.RoundedBorder()).BorderForeground(border).
-		Render(prompt + body.Background(panel).Render(strings.Repeat(" ", gap)) + count)
+		Render(prompt + m.theme.body.Background(m.theme.panel).Render(strings.Repeat(" ", gap)) + count)
 }
 
 func (m *tuiModel) formatted(it *account.Entry, now time.Time, next bool) string {
@@ -335,18 +325,25 @@ func (m *tuiModel) columns(width, index int) string {
 		localize.T("tui.columns.next"),
 		localize.T("tui.columns.ttl"),
 	}
-	styles := []lipgloss.Style{accent, dim, dim, dim, dim, dim}
-	match := yellow
+	styles := []lipgloss.Style{
+		m.theme.accent,
+		m.theme.dim,
+		m.theme.dim,
+		m.theme.dim,
+		m.theme.dim,
+		m.theme.dim,
+	}
+	match := m.theme.warn
 
 	var positions [6][]int
 
 	if index >= 0 {
 		r := m.rows[index]
 		it := r.item
-		left, timerColor := countdown(it.Period, m.now)
-		styles[1], styles[2], styles[3], styles[5] = body, body, primary.Foreground(
+		left, timerColor := m.countdown(it.Period, m.now)
+		styles[1], styles[2], styles[3], styles[5] = m.theme.body, m.theme.body, m.theme.text.Foreground(
 			timerColor,
-		), yellow
+		), m.theme.warn
 
 		values[1] = ""
 		if r.showIssuer || m.searching || index == m.offset {
@@ -378,13 +375,13 @@ func (m *tuiModel) columns(width, index int) string {
 		if index == m.cursor {
 			values[0] = "▌" + pinBadge
 
-			match = match.Background(selected)
+			match = match.Background(m.theme.selected)
 			for i := range styles {
-				styles[i] = styles[i].Background(selected)
+				styles[i] = styles[i].Background(m.theme.selected)
 			}
 		} else if pinBadge != "" {
 			values[0] = " " + pinBadge
-			styles[0] = dim
+			styles[0] = m.theme.dim
 		}
 	}
 
@@ -394,15 +391,36 @@ func (m *tuiModel) columns(width, index int) string {
 		value := values[i]
 
 		style := styles[i]
+		if i == 1 && index >= 0 {
+			iconPart := m.icon(values[i], &style)
+			textPart := ansi.Truncate(
+				value,
+				max(0, issuerMaxWidth-lipgloss.Width(iconPart)),
+				"",
+			)
+
+			if len(positions[i]) > 0 {
+				textPart = lipgloss.StyleRunes(textPart, positions[i], match, style)
+			} else {
+				textPart = style.Render(textPart)
+			}
+
+			cell := iconPart + textPart
+			pad := max(0, widths[i]-lipgloss.Width(cell))
+			line.WriteString(cell)
+
+			if pad > 0 {
+				line.WriteString(style.Render(strings.Repeat(" ", pad)))
+			}
+
+			continue
+		}
+
 		if len(positions[i]) > 0 {
 			value = lipgloss.StyleRunes(value, positions[i], match, style)
 		}
 
 		if i == 1 {
-			if index >= 0 {
-				value = m.icon(values[i], &style) + value
-			}
-
 			value = ansi.Truncate(value, issuerMaxWidth, "")
 		}
 
@@ -423,7 +441,7 @@ func listHeaderHeight(height int) int {
 
 func (m *tuiModel) list(width, height int) string {
 	divider := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#27272a")).
+		Foreground(m.theme.border).
 		Render(strings.Repeat("─", max(0, width-listDividerPadding)))
 	divider = " " + divider
 
@@ -438,7 +456,7 @@ func (m *tuiModel) list(width, height int) string {
 			})
 		}
 
-		lines = append(lines, body.Width(width).Render(message))
+		lines = append(lines, m.theme.body.Width(width).Render(message))
 	}
 
 	for i := m.offset; i < len(m.rows) && len(lines) < height; i++ {
@@ -466,7 +484,7 @@ func (m *tuiModel) list(width, height int) string {
 			)
 		}
 
-		lines = append(lines, dim.Render("   "+label))
+		lines = append(lines, m.theme.dim.Render("   "+label))
 	}
 
 	return lipgloss.NewStyle().
@@ -477,9 +495,9 @@ func (m *tuiModel) list(width, height int) string {
 }
 
 func (m *tuiModel) notice() string {
-	style := body.Foreground(red)
+	style := m.theme.body.Foreground(m.theme.urgent)
 	if strings.HasPrefix(m.toast, "✓") {
-		style = body.Foreground(green)
+		style = m.theme.body.Foreground(m.theme.code)
 	}
 
 	return style.Render(m.toast)
@@ -488,13 +506,15 @@ func (m *tuiModel) notice() string {
 func (m *tuiModel) detail(height int) string {
 	const inner = paneContentWidth
 
-	title, text, muted := primary.Background(panel), body.Background(panel), dim.Background(panel)
+	title := m.theme.text.Background(m.theme.panel)
+	text := m.theme.body.Background(m.theme.panel)
+	muted := m.theme.dim.Background(m.theme.panel)
 
 	var content string
 
 	if len(m.rows) > 0 {
 		it := m.rows[m.cursor].item
-		left, timerColor := countdown(it.Period, m.now)
+		left, timerColor := m.countdown(it.Period, m.now)
 		field := func(label string, value any) string {
 			return muted.Render(fmt.Sprintf("%-14s", label)) + text.Render(fmt.Sprint(value))
 		}
@@ -528,7 +548,7 @@ func (m *tuiModel) detail(height int) string {
 			field(localize.T("tui.detail.algorithm"), it.Algorithm),
 		}, "\n")
 		shortcut := func(k, desc string) string {
-			return accent.Background(panel).Render(k) +
+			return m.theme.accent.Background(m.theme.panel).Render(k) +
 				muted.Render(" ") +
 				text.Render(desc)
 		}
@@ -560,7 +580,7 @@ func (m *tuiModel) detail(height int) string {
 	}
 
 	return lipgloss.NewStyle().
-		Background(panel).
+		Background(m.theme.panel).
 		Padding(0, panePadding).
 		Width(paneWidth).
 		Height(height).

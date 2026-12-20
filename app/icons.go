@@ -78,8 +78,13 @@ func (m *tuiModel) icon(issuer string, style *lipgloss.Style) string {
 
 	icon, ok := issuerIcons[name]
 	if !ok {
-		icon = issuerIcon{glyph: "\uf084", color: lipgloss.Color("#78787b")}
+		return style.Foreground(m.theme.defaultIconColor).Render("\uf084  ")
 	}
 
-	return style.Foreground(icon.color).Render(icon.glyph + "  ")
+	fg, ok := m.theme.iconColors[name]
+	if !ok {
+		fg = m.theme.accessibleIconColor(icon.color)
+	}
+
+	return style.Foreground(fg).Render(icon.glyph + "  ")
 }
