@@ -175,10 +175,11 @@ func readNewEntry(
 	if cmd.Args().Len() == 1 {
 		path := strings.TrimSpace(cmd.Args().First())
 		if info, statErr := os.Stat(path); statErr == nil && !info.IsDir() {
-			data, readErr := os.ReadFile(path)
+			data, readErr := readBoundedFile(path, maxImportBytes)
 			if readErr != nil {
 				return account.Entry{}, false, "", readErr
 			}
+			defer clear(data)
 
 			if otpauth.IsImageData(data) {
 				imgEntry, imgErr := otpauth.DecodeQRImage(data)
@@ -194,6 +195,9 @@ func readNewEntry(
 		}
 	}
 
+	// Explicit pre-confirmation trust boundary: when invoked with no arguments,
+	// `fob new` silently checks the clipboard for an otpauth:// URI or QR image.
+	// Any parsed entry is always shown to the user via confirmPrompt before saving.
 	if cmd.Args().Len() == 0 {
 		clipEntry, clipErr := otpauth.ReadClipboard(ctx, clipboard.Init)
 		if clipErr != nil && !errors.Is(clipErr, otpauth.ErrClipboardEmpty) &&

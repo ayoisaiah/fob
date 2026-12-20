@@ -81,6 +81,7 @@ func encryptAegisBackup(dbJSON []byte, password string) ([]byte, error) {
 	if _, err := rand.Read(masterKey); err != nil {
 		return nil, fmt.Errorf("generate Aegis master key: %w", err)
 	}
+	defer clear(masterKey)
 
 	salt := make([]byte, aegisSaltLen)
 	if _, err := rand.Read(salt); err != nil {
@@ -98,6 +99,7 @@ func encryptAegisBackup(dbJSON []byte, password string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("derive Aegis key: %w", err)
 	}
+	defer clear(kek)
 
 	keyCiphertext, keyParams, err := sealAegisGCM(kek, masterKey)
 	if err != nil {
@@ -179,6 +181,7 @@ func decryptAegisBackup(
 	if err != nil {
 		return nil, err
 	}
+	defer clear(masterKey)
 
 	dbJSON, err := openAegisGCM(masterKey, dbCiphertext, *params)
 	if err != nil {
@@ -242,6 +245,8 @@ func unlockAegisMasterKey(slots []aegisSlot, password string) ([]byte, error) {
 		}
 
 		masterKey, err := openAegisGCM(kek, keyCiphertext, *slot.KeyParams)
+		clear(kek)
+
 		if err == nil {
 			return masterKey, nil
 		}
@@ -318,6 +323,7 @@ var aegisFormat = Format{
 		if err != nil {
 			return nil, err
 		}
+		defer clear(dbJSON)
 
 		return encryptAegisBackup(dbJSON, password)
 	},
@@ -434,6 +440,7 @@ func parseAegisBackup(
 		if err != nil {
 			return nil, 0, err
 		}
+		defer clear(decrypted)
 
 		dbBytes = decrypted
 	}

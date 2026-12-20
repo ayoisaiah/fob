@@ -3,7 +3,9 @@ package otpauth_test
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
@@ -204,5 +206,42 @@ func TestUnavailableClipboard(t *testing.T) {
 	})
 	if !errors.Is(err, otpauth.ErrClipboardInit) {
 		t.Fatalf("got %v, want ErrClipboardInit", err)
+	}
+}
+
+func TestDecodeQRText_RejectsOversizedAndMalformedImage(t *testing.T) {
+	t.Parallel()
+
+	// Build a minimal PNG IHDR chunk claiming 10000x10000 dimensions.
+	var buf bytes.Buffer
+	buf.WriteString("\x89PNG\r\n\x1a\n")
+
+	var ihdr [13]byte
+	binary.BigEndian.PutUint32(ihdr[0:4], 10000)
+	binary.BigEndian.PutUint32(ihdr[4:8], 10000)
+	ihdr[8] = 8 // bit depth
+	ihdr[9] = 2 // RGB
+
+	var lenBuf [4]byte
+	binary.BigEndian.PutUint32(lenBuf[:], uint32(len(ihdr)))
+	buf.Write(lenBuf[:])
+
+	chunk := append([]byte("IHDR"), ihdr[:]...)
+	buf.Write(chunk)
+
+	var crcBuf [4]byte
+	binary.BigEndian.PutUint32(crcBuf[:], crc32.ChecksumIEEE(chunk))
+	buf.Write(crcBuf[:])
+
+	if _, err := otpauth.DecodeQRText(buf.Bytes()); !errors.Is(err, otpauth.ErrImageTooLarge) {
+		t.Fatalf("oversized PNG: got %v, want ErrImageTooLarge", err)
+	}
+
+	// Truncated PNG payload must fail cleanly with ErrDecodeImage.
+	if _, err := otpauth.DecodeQRText([]byte("\x89PNG\r\n\x1a\n\x00\x00")); !errors.Is(
+		err,
+		otpauth.ErrDecodeImage,
+	) {
+		t.Fatalf("truncated PNG: got %v, want ErrDecodeImage", err)
 	}
 }

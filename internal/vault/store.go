@@ -176,6 +176,7 @@ func (v *Vault) seal(
 	if err != nil {
 		return nil, fmt.Errorf("json marshal error: %w", err)
 	}
+	defer clear(plaintext)
 
 	header := encodeHeader(v.fileID, slots)
 
@@ -406,6 +407,7 @@ func openWithDEK(
 		clear(dek)
 		return nil, ErrUnlockFailed
 	}
+	defer clear(plaintext)
 
 	var decoded struct {
 		UpdatedAt time.Time                `json:"updated_at"`

@@ -21,10 +21,16 @@ import (
 	"github.com/ayoisaiah/fob/internal/otp"
 )
 
+const (
+	maxQRImageDim    = 8192
+	maxQRImagePixels = 16 * 1024 * 1024 // 16 megapixels (~64 MiB RGBA)
+)
+
 var (
 	ErrClipboardInit  = errors.New("clipboard unavailable")
 	ErrClipboardEmpty = errors.New("clipboard is empty or does not contain a valid QR code/URI")
 	ErrDecodeImage    = errors.New("failed to decode image")
+	ErrImageTooLarge  = errors.New("image dimensions exceed maximum supported size")
 	ErrScanImage      = errors.New("failed to convert image for scanning")
 	ErrNoQRFound      = errors.New("no readable QR code found in image")
 	ErrInvalidURI     = errors.New("invalid URI")
@@ -81,6 +87,17 @@ func IsImageData(data []byte) bool {
 
 // DecodeQRText decodes a PNG, JPEG, or GIF image containing a QR code and returns its raw text payload.
 func DecodeQRText(data []byte) (string, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrDecodeImage, err)
+	}
+
+	if cfg.Width <= 0 || cfg.Height <= 0 ||
+		cfg.Width > maxQRImageDim || cfg.Height > maxQRImageDim ||
+		int64(cfg.Width)*int64(cfg.Height) > maxQRImagePixels {
+		return "", fmt.Errorf("%w: %w", ErrDecodeImage, ErrImageTooLarge)
+	}
+
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrDecodeImage, err)

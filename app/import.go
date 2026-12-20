@@ -50,6 +50,32 @@ var importCmd = cli.Command{
 	Action: importAction,
 }
 
+const maxImportBytes = 32 << 20 // 32 MiB
+
+func readBounded(r io.Reader, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, err
+	}
+
+	if int64(len(data)) > limit {
+		clear(data)
+		return nil, fmt.Errorf("input exceeds maximum size of %d bytes", limit)
+	}
+
+	return data, nil
+}
+
+func readBoundedFile(path string, limit int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+
+	return readBounded(f, limit)
+}
+
 func readImportData(cmd *cli.Command) ([]byte, error) {
 	args := cmd.Args().Slice()
 	if len(args) == 0 {
@@ -63,9 +89,9 @@ func readImportData(cmd *cli.Command) ([]byte, error) {
 		)
 
 		if args[0] == "-" {
-			data, err = io.ReadAll(cmd.Root().Reader)
+			data, err = readBounded(cmd.Root().Reader, maxImportBytes)
 		} else {
-			data, err = os.ReadFile(args[0])
+			data, err = readBoundedFile(args[0], maxImportBytes)
 		}
 
 		if err != nil {
@@ -73,6 +99,8 @@ func readImportData(cmd *cli.Command) ([]byte, error) {
 		}
 
 		if otpauth.IsImageData(data) {
+			defer clear(data)
+
 			text, err := otpauth.DecodeQRText(data)
 			if err != nil {
 				return nil, err
@@ -90,16 +118,19 @@ func readImportData(cmd *cli.Command) ([]byte, error) {
 			return nil, errors.New("stdin (-) cannot be combined with multiple files")
 		}
 
-		data, err := os.ReadFile(path)
+		data, err := readBoundedFile(path, maxImportBytes)
 		if err != nil {
 			return nil, err
 		}
 
 		if !otpauth.IsImageData(data) {
+			clear(data)
 			return nil, fmt.Errorf("multiple files are only supported for QR code images: %s", path)
 		}
 
 		text, err := otpauth.DecodeQRText(data)
+		clear(data)
+
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
@@ -124,6 +155,8 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	// Best-effort clear of the raw backup/URI buffer; Go strings and parser copies may persist.
+	defer clear(data)
 
 	password := func() (string, error) { return vault.GetBackupPassword(false) }
 

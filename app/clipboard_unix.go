@@ -35,7 +35,10 @@ var (
 		return cmd.Run()
 	}
 	clipRunRead = func(ctx context.Context, name string, args []string) ([]byte, error) {
-		return exec.CommandContext(ctx, name, args...).Output()
+		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Env = envWithoutSecrets(os.Environ())
+
+		return cmd.Output()
 	}
 )
 

@@ -30,6 +30,7 @@ func (osKeychain) Set(account string, key []byte) error {
 	)
 
 	cmd := exec.Command(securityBin, "-i")
+	cmd.Env = EnvWithoutSecrets(os.Environ())
 	cmd.Stdin = strings.NewReader(line)
 
 	var stderr bytes.Buffer
@@ -57,6 +58,7 @@ func (osKeychain) Get(account string) ([]byte, error) {
 		"-a", account,
 		"-w",
 	)
+	cmd.Env = EnvWithoutSecrets(os.Environ())
 
 	out, err := cmd.Output()
 	if err != nil {
@@ -84,6 +86,7 @@ func (osKeychain) Delete(account string) error {
 		"-s", keychainService,
 		"-a", account,
 	)
+	cmd.Env = EnvWithoutSecrets(os.Environ())
 
 	if err := cmd.Run(); err != nil {
 		return ErrKeychainUnavailable
