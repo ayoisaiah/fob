@@ -82,18 +82,8 @@ func (v *Vault) save(items map[string]account.Entry, slots []Slot) error {
 	defer unlock()
 
 	// Compare under the same lock as the rename, including first creation.
-	current, err := os.ReadFile(v.filePath)
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("failed to check vault revision: %w", err)
-	}
-
-	var revision [sha256.Size]byte
-	if err == nil {
-		revision = sha256.Sum256(current)
-	}
-
-	if revision != v.revision {
-		return ErrVaultChanged
+	if err := v.checkRevision(); err != nil {
+		return err
 	}
 
 	now := time.Now()
@@ -131,6 +121,36 @@ func (v *Vault) save(items map[string]account.Entry, slots []Slot) error {
 
 	v.revision = sha256.Sum256(payload)
 	v.UpdatedAt = now
+
+	return nil
+}
+
+// CheckFresh verifies that the vault file on disk matches the revision this
+// handle loaded or last saved, without modifying the file.
+func (v *Vault) CheckFresh() error {
+	unlock, err := acquireFileLock(v.filePath + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	return v.checkRevision()
+}
+
+func (v *Vault) checkRevision() error {
+	current, err := os.ReadFile(v.filePath)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("failed to check vault revision: %w", err)
+	}
+
+	var revision [sha256.Size]byte
+	if err == nil {
+		revision = sha256.Sum256(current)
+	}
+
+	if revision != v.revision {
+		return ErrVaultChanged
+	}
 
 	return nil
 }

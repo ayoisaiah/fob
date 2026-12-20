@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/urfave/cli/v3"
@@ -109,7 +112,17 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 	}
 
 	return withVault(cmd, false, func(srcCfg *config.Config, src *vault.Vault) error {
-		if dstCfg.VaultName == srcCfg.VaultName {
+		same, err := sameVaultFile(
+			srcCfg.VaultName,
+			srcCfg.Paths.Vault,
+			dstCfg.VaultName,
+			dstCfg.Paths.Vault,
+		)
+		if err != nil {
+			return err
+		}
+
+		if same {
 			return errSameVault
 		}
 
@@ -162,26 +175,80 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 		}
 		defer dst.Lock()
 
-		// Save the entire batch to destination before removing anything from source.
-		if _, err := dst.Import(targets, false); err != nil {
-			return err
-		}
-
-		for i := range targets {
-			label := targets[i].Label()
-			if err := src.Remove(label); err != nil {
-				return fmt.Errorf(
-					"copied '%s' to vault '%s', but failed to remove from '%s': %w",
-					label,
-					dstCfg.VaultName,
-					srcCfg.VaultName,
-					err,
-				)
-			}
-
-			printMoved(cmd.Writer, label, srcCfg.VaultName, dstCfg.VaultName)
-		}
-
-		return nil
+		return executeMove(cmd.Writer, srcCfg.VaultName, dstCfg.VaultName, src, dst, targets)
 	})
+}
+
+func sameVaultFile(srcName, srcPath, dstName, dstPath string) (bool, error) {
+	if srcName == dstName {
+		return true, nil
+	}
+
+	if absSrc, err := filepath.Abs(srcPath); err == nil {
+		if absDst, err := filepath.Abs(dstPath); err == nil &&
+			filepath.Clean(absSrc) == filepath.Clean(absDst) {
+			return true, nil
+		}
+	}
+
+	srcInfo, srcErr := os.Stat(srcPath)
+	if srcErr != nil {
+		if errors.Is(srcErr, os.ErrNotExist) {
+			return false, nil
+		}
+
+		return false, fmt.Errorf("stat source vault: %w", srcErr)
+	}
+
+	dstInfo, dstErr := os.Stat(dstPath)
+	if dstErr != nil {
+		if errors.Is(dstErr, os.ErrNotExist) {
+			return false, nil
+		}
+
+		return false, fmt.Errorf("stat destination vault: %w", dstErr)
+	}
+
+	return os.SameFile(srcInfo, dstInfo), nil
+}
+
+func executeMove(
+	w io.Writer,
+	srcName, dstName string,
+	src, dst *vault.Vault,
+	targets []account.Entry,
+) error {
+	labels := make([]string, len(targets))
+	for i := range targets {
+		labels[i] = targets[i].Label()
+	}
+
+	// Verify source freshness before mutating destination so a stale-source
+	// move aborts cleanly without leaving duplicates in both vaults.
+	if err := src.CheckFresh(); err != nil {
+		return err
+	}
+
+	// Save the entire batch to destination before removing anything from source.
+	if _, err := dst.Import(targets, false); err != nil {
+		return err
+	}
+
+	if err := src.RemoveBatch(labels); err != nil {
+		return fmt.Errorf(
+			"saved %d account(s) to vault '%s', but failed to remove from '%s'; "+
+				"moved secrets now exist in both vaults until removed from '%s': %w",
+			len(labels),
+			dstName,
+			srcName,
+			srcName,
+			err,
+		)
+	}
+
+	for _, label := range labels {
+		printMoved(w, label, srcName, dstName)
+	}
+
+	return nil
 }

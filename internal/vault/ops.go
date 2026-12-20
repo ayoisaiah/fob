@@ -296,6 +296,35 @@ func (v *Vault) Remove(key string) error {
 	})
 }
 
+// RemoveBatch deletes all specified items in a single vault update.
+// An empty slice is a no-op; any missing or repeated label aborts the batch.
+func (v *Vault) RemoveBatch(labels []string) error {
+	if len(labels) == 0 {
+		return nil
+	}
+
+	return v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+		seen := make(map[string]struct{}, len(labels))
+		for _, label := range labels {
+			if _, dup := seen[label]; dup {
+				return fmt.Errorf("duplicate authenticator in batch removal: %s", label)
+			}
+
+			if _, exists := items[label]; !exists {
+				return fmt.Errorf("%w: %s", ErrItemNotFound, label)
+			}
+
+			seen[label] = struct{}{}
+		}
+
+		for _, label := range labels {
+			delete(items, label)
+		}
+
+		return nil
+	})
+}
+
 // Update updates an existing item's editable fields (including issuer/account renames),
 // checks for duplicate labels or secrets, and saves atomically.
 //

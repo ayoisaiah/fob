@@ -1295,3 +1295,81 @@ func TestUpdateLeavesMemoryUnchangedOnSaveFailure(t *testing.T) {
 		t.Fatalf("in-memory item was mutated after failed saves: %+v", got)
 	}
 }
+
+func TestRemoveBatch(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "vault.enc")
+
+	v, err := NewVault(path, "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const (
+		lblOne   = "one"
+		lblTwo   = "two"
+		lblThree = "three"
+	)
+
+	for _, e := range []account.Entry{
+		{Issuer: lblOne, Secret: testSecret},
+		{Issuer: lblTwo, Secret: testSecret2},
+		{Issuer: lblThree, Secret: testSecret3},
+	} {
+		if err := v.Add(e, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Empty selection is a no-op.
+	if err := v.RemoveBatch(nil); err != nil {
+		t.Fatalf("RemoveBatch(nil): %v", err)
+	}
+
+	// Repeated label aborts the whole batch.
+	if err := v.RemoveBatch([]string{lblOne, lblOne}); err == nil {
+		t.Fatal("expected error for repeated label in RemoveBatch")
+	}
+
+	// Missing label aborts the whole batch.
+	if err := v.RemoveBatch([]string{lblOne, "missing"}); !errors.Is(err, ErrItemNotFound) {
+		t.Fatalf("expected ErrItemNotFound, got %v", err)
+	}
+
+	if len(v.Items) != 3 {
+		t.Fatalf("expected failed RemoveBatch to leave 3 items, got %d", len(v.Items))
+	}
+
+	// Valid batch removes all selected labels in one update.
+	if err := v.RemoveBatch([]string{lblOne, lblThree}); err != nil {
+		t.Fatalf("RemoveBatch: %v", err)
+	}
+
+	reopened, err := OpenExisting(path, "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(reopened.Items) != 1 {
+		t.Fatalf("expected 1 remaining item, got %d", len(reopened.Items))
+	}
+
+	if _, ok := reopened.Get(lblTwo); !ok {
+		t.Fatalf("expected %s to remain", lblTwo)
+	}
+
+	// CheckFresh detects an external modification.
+	other, err := OpenExisting(path, "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := other.Remove(lblTwo); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := v.CheckFresh(); !errors.Is(err, ErrVaultChanged) {
+		t.Fatalf("CheckFresh: got %v, want ErrVaultChanged", err)
+	}
+}
