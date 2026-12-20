@@ -100,3 +100,29 @@ func TestImportSelectModel_FilterToggleConfirmAndCancel(t *testing.T) {
 		)
 	}
 }
+
+func TestImportSelectModel_UnicodeAndFoldedSort(t *testing.T) {
+	t.Parallel()
+
+	entries := []account.Entry{
+		{Issuer: "zebra", Account: "a"},
+		{Issuer: "Accordion", Account: "b"},
+		{Issuer: "Café", Account: "brew"},
+	}
+
+	m := newAccountSelectModel(entries, "Select", "ok", false)
+	if len(m.filtered) != 3 {
+		t.Fatalf("expected 3 entries, got %d", len(m.filtered))
+	}
+
+	if got := m.entries[m.filtered[0].index].Label(); got != "Accordion:b" {
+		t.Fatalf("expected case-folded sort to put Accordion:b first, got %q", got)
+	}
+
+	m.query.SetValue("café")
+	m.rebuild()
+
+	if len(m.filtered) != 1 || m.entries[m.filtered[0].index].Label() != "Café:brew" {
+		t.Fatalf("expected Unicode search to match Café:brew, got %+v", m.filtered)
+	}
+}

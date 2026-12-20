@@ -258,8 +258,10 @@ func (m *tuiModel) load(name, path string, v *vault.Vault) {
 	next.settings = m.settings
 	next.applyTheme(m.theme.isDark)
 	next.readClip = m.readClip
+	next.readEnrollClip = m.readEnrollClip
 	next.listVaults = m.listVaults
 	next.openVaultKeychain = m.openVaultKeychain
+	next.copyGen = m.copyGen + 1
 	next.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 	*m = *next
 }

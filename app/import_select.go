@@ -19,16 +19,16 @@ import (
 var errInteractiveSelectTTY = errors.New("interactive selection requires a terminal")
 
 type importSelectItem struct {
-	entry account.Entry
-	index int
-	rank  int
+	sortLabel string
+	index     int
+	rank      int
 }
 
 type importSelectModel struct {
-	selected     map[int]bool
 	theme        theme
 	title        string
 	confirmLabel string
+	selected     []bool
 	entries      []account.Entry
 	filtered     []importSelectItem
 	query        textinput.Model
@@ -52,7 +52,7 @@ func newAccountSelectModel(
 	}
 
 	q := newPanelInput("filter issuer or account", &t)
-	sel := make(map[int]bool, len(entries))
+	sel := make([]bool, len(entries))
 
 	if selectAll {
 		for i := range entries {
@@ -80,14 +80,7 @@ func (m *importSelectModel) Init() tea.Cmd {
 }
 
 func (m *importSelectModel) rebuild() {
-	trimmed := strings.TrimSpace(m.query.Value())
-	fullQuery := toLowerRunes(trimmed)
-	rawTerms := strings.Fields(trimmed)
-
-	terms := make([][]rune, len(rawTerms))
-	for i, term := range rawTerms {
-		terms[i] = toLowerRunes(term)
-	}
+	fullQuery, terms := prepareQuery(m.query.Value())
 
 	m.filtered = m.filtered[:0]
 
@@ -98,16 +91,16 @@ func (m *importSelectModel) rebuild() {
 		}
 
 		m.filtered = append(m.filtered, importSelectItem{
-			entry: m.entries[i],
-			index: i,
-			rank:  r.rank,
+			sortLabel: strings.ToLower(m.entries[i].Label()),
+			index:     i,
+			rank:      r.rank,
 		})
 	}
 
 	slices.SortFunc(m.filtered, func(a, b importSelectItem) int {
 		return cmp.Or(
 			cmp.Compare(a.rank, b.rank),
-			strings.Compare(strings.ToLower(a.entry.Label()), strings.ToLower(b.entry.Label())),
+			strings.Compare(a.sortLabel, b.sortLabel),
 			cmp.Compare(a.index, b.index),
 		)
 	})
@@ -168,10 +161,7 @@ func (m *importSelectModel) listHeight() int {
 }
 
 func (m *importSelectModel) scroll() {
-	h := m.listHeight()
-	earliest := max(0, m.cursor-h+1)
-	latest := max(0, len(m.filtered)-h)
-	m.offset = max(earliest, min(m.offset, m.cursor, latest))
+	m.offset = clampOffset(m.offset, m.cursor, len(m.filtered), m.listHeight())
 }
 
 //nolint:ireturn // Implements tea.Model.
@@ -344,7 +334,7 @@ func (m *importSelectModel) View() tea.View {
 
 		const labelPad = 8
 
-		label := ansi.Truncate(it.entry.Label(), max(1, m.width-labelPad), "…")
+		label := ansi.Truncate(m.entries[it.index].Label(), max(1, m.width-labelPad), "…")
 
 		row := prefix + markStyle.Render(mark) + labelStyle.Render(" "+label)
 		if i == m.cursor {

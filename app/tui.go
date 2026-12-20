@@ -42,6 +42,7 @@ type (
 	clearClipMsg   struct{ code string }
 	pendingCopyMsg struct {
 		label string
+		gen   uint64 // incremented on lock, unlock, vault switch, edit, and delete
 		quit  bool
 	}
 )
@@ -118,6 +119,7 @@ type tuiModel struct {
 	query             textinput.Model
 	theme             theme
 	settings          tuiSettings
+	copyGen           uint64
 	screen            screen
 	cursor            int
 	height            int
@@ -507,12 +509,13 @@ func (m *tuiModel) copyItem(it *account.Entry, next, quit bool) tea.Cmd {
 		rem := otp.RemainingDuration(it.Period, m.now)
 		if rem < m.settings.smartCopy {
 			label := it.Label()
+			gen := m.copyGen
 			m.pendingCopyAt = m.now.Add(rem)
 			m.pendingCopyLabel = label
 			m.updateWaitingToast(rem)
 
 			return tea.Tick(rem, func(time.Time) tea.Msg {
-				return pendingCopyMsg{label: label, quit: quit}
+				return pendingCopyMsg{label: label, gen: gen, quit: quit}
 			})
 		}
 	}
@@ -710,6 +713,10 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.notify(localize.T("tui.toast.clipboard_clear_error"))
 		}
 	case pendingCopyMsg:
+		if msg.gen != m.copyGen {
+			return m, nil
+		}
+
 		m.clearPendingCopy()
 
 		if m.screen == screenLocked {

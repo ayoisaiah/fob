@@ -753,6 +753,13 @@ func (m *tuiModel) listHeight(footer string) int {
 	return max(1, m.height-m.headerHeight()-m.searchBoxHeight()-lipgloss.Height(footer))
 }
 
+func clampOffset(offset, cursor, count, height int) int {
+	earliest := max(0, cursor-height+1)
+	latest := max(0, count-height)
+
+	return max(earliest, min(offset, cursor, latest))
+}
+
 func (m *tuiModel) scroll() {
 	if m.screen == screenLocked {
 		return
@@ -761,9 +768,8 @@ func (m *tuiModel) scroll() {
 	height := m.listHeight(m.bottom())
 	height -= m.effectiveListHeaderHeight(height)
 	earliest := max(0, m.cursor-height+1)
-	latest := max(0, len(m.rows)-height)
 
-	m.offset = max(earliest, min(m.offset, m.cursor, latest))
+	m.offset = clampOffset(m.offset, m.cursor, len(m.rows), height)
 	if m.offset == m.cursor && m.offset > earliest && m.rows[m.offset-1].item == nil {
 		m.offset--
 	}

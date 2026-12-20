@@ -60,6 +60,7 @@ func (m *tuiModel) lock() {
 		readEnrollClip:    m.readEnrollClip,
 		listVaults:        m.listVaults,
 		openVaultKeychain: m.openVaultKeychain,
+		copyGen:           m.copyGen + 1,
 	}
 	*m = next
 }

@@ -159,16 +159,21 @@ func matchItem(it *account.Entry, fullQuery []rune, terms [][]rune) (row, bool) 
 	}, true
 }
 
-func buildRows(accounts []account.Entry, query string) []row {
+func prepareQuery(query string) (fullQuery []rune, terms [][]rune) {
 	trimmed := strings.TrimSpace(query)
-	fullQuery := toLowerRunes(trimmed)
+	fullQuery = toLowerRunes(trimmed)
 	rawTerms := strings.Fields(trimmed)
 
-	terms := make([][]rune, len(rawTerms))
+	terms = make([][]rune, len(rawTerms))
 	for i, term := range rawTerms {
 		terms[i] = toLowerRunes(term)
 	}
 
+	return fullQuery, terms
+}
+
+func buildRows(accounts []account.Entry, query string) []row {
+	fullQuery, terms := prepareQuery(query)
 	hasQuery := len(terms) > 0
 
 	var pins, others []row

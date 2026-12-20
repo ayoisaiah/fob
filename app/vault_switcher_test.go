@@ -338,3 +338,91 @@ func TestVaultSwitcherDisabledWithSingleVault(t *testing.T) {
 		t.Fatalf("expected v vaults shown with multiple vaults, got %q", footer)
 	}
 }
+
+func TestVaultSwitchPreservesHooksAndRejectsStaleCopyTick(t *testing.T) {
+	dir := t.TempDir()
+	pathA, vaultA := createTestVault(t, dir, "vault-a", "pass-a", "SharedLabel")
+	pathB, vaultB := createTestVault(t, dir, "vault-b", "pass-b", "SharedLabel")
+
+	// Also add the exact same label under vaultB with a different secret so a stale tick would match by label.
+	if err := vaultB.Add(account.Entry{
+		Issuer:    "SharedLabel",
+		Account:   "vault-a@example.com",
+		Secret:    "MFRGGZDFMZTWQ2LK",
+		Algorithm: account.AlgoSHA1,
+		Digits:    6,
+		Period:    30,
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	var enrollCalled, clipCalled, listCalled, keychainCalled bool
+
+	fixedNow := time.Unix(28, 0)
+	m := newTUIAt(vaultA.List(), func() time.Time { return fixedNow })
+	m.unlocked = vaultA
+	m.vaultName = "vault-a"
+	m.vaultPath = pathA
+	m.settings.smartCopy = 5 * time.Second
+	m.readClip = func() string { clipCalled = true; return "" }
+	m.readEnrollClip = func() (*account.Entry, error) { enrollCalled = true; return nil, errors.New("empty") }
+	m.listVaults = func() ([]string, error) { listCalled = true; return []string{"vault-a", "vault-b"}, nil }
+	m.openVaultKeychain = func(string) (*vault.Vault, error) { keychainCalled = true; return nil, vault.ErrUnlockFailed }
+
+	const sharedLabel = "SharedLabel:vault-a@example.com"
+
+	// Seed cached code and QR state before switching.
+	m.codeCache = map[string]cachedCode{
+		sharedLabel: {code: "123456", counter: 1},
+	}
+	m.qr = &qrState{label: sharedLabel}
+
+	// Start a smart-copy tick in vault A.
+	staleGen := m.copyGen
+
+	cmd := m.copyItem(&m.accounts[0], false, true)
+	if cmd == nil {
+		t.Fatal("expected smart-copy tick cmd")
+	}
+
+	// Switch to vault B.
+	m.applySwitchedVault("vault-b", pathB, vaultB)
+
+	if m.readClip == nil || m.readEnrollClip == nil || m.listVaults == nil ||
+		m.openVaultKeychain == nil {
+		t.Fatal("expected vault switch to preserve all hooks")
+	}
+
+	_ = m.readClip()
+	_, _ = m.readEnrollClip()
+	_, _ = m.listVaults()
+	_, _ = m.openVaultKeychain(pathB)
+
+	if !clipCalled || !enrollCalled || !listCalled || !keychainCalled {
+		t.Fatalf(
+			"expected preserved hooks called: clip=%v enroll=%v list=%v keychain=%v",
+			clipCalled,
+			enrollCalled,
+			listCalled,
+			keychainCalled,
+		)
+	}
+
+	if len(m.codeCache) != 0 || m.qr != nil {
+		t.Fatalf(
+			"expected codeCache and qr cleared after switch, cache=%d qr=%v",
+			len(m.codeCache),
+			m.qr,
+		)
+	}
+
+	// Delivering the stale pendingCopyMsg from vault A must be dropped even though the label exists in vault B.
+	_, copyCmd := m.Update(pendingCopyMsg{
+		label: sharedLabel,
+		gen:   staleGen,
+		quit:  true,
+	})
+	if copyCmd != nil || m.copied != nil {
+		t.Fatalf("expected stale pendingCopyMsg dropped, cmd=%v copied=%+v", copyCmd, m.copied)
+	}
+}

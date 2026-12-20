@@ -443,6 +443,8 @@ func (m *tuiModel) submitEdit() {
 }
 
 func (m *tuiModel) finishAccountChange(keepLabel, toastPrefix string) {
+	m.copyGen++
+	m.clearPendingCopy()
 	m.accounts = m.unlocked.List()
 	m.clearCodeCache()
 	m.recomputePeriods()
@@ -654,6 +656,8 @@ func (m *tuiModel) deleteKey(msg tea.KeyPressMsg) tea.Cmd {
 
 		keep := m.adjacentLabelAfterDelete(del.label)
 		label := del.label
+		m.copyGen++
+		m.clearPendingCopy()
 		m.accounts = m.unlocked.List()
 		m.clearCodeCache()
 		m.recomputePeriods()
