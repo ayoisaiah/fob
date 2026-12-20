@@ -174,7 +174,10 @@ func (m *tuiModel) qrView() string {
 				t.body.Background(t.panel).Render(msg) + "\n\n" +
 				t.dim.Background(t.panel).Render("esc/Q close · l lock"))
 
-		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
+		return lipgloss.NewStyle().
+			MaxWidth(m.width).
+			MaxHeight(m.height).
+			Render(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card))
 	}
 
 	shortcut := func(k, desc string) string {
@@ -188,5 +191,8 @@ func (m *tuiModel) qrView() string {
 
 	card := renderQRCard(state.label, state.lines, footer, &t)
 
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
+	return lipgloss.NewStyle().
+		MaxWidth(m.width).
+		MaxHeight(m.height).
+		Render(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card))
 }

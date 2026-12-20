@@ -1,0 +1,30 @@
+
+    ▄███          ██
+    ██    ▄████▄  ██▄▄▄▄    4 accounts · 1 pinned
+  ▀▀██▀▀ ██    ██ ██▀  ██
+    ██    ▀████▀  █████▀    Vault default · dev                                      🔓 locks in 5m
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ / search issuer or account                                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+    ISSUER             ACCOUNT         CODE      NEXT           GitHub
+ ──────────────────────────────────────────────────────────   alexandra@example-with-a-very-long-
+   PINNED 1                                                   domain.test
+ ▌1   GitHub          alexandra@exam… xxx xxx   xxx xxx
+ ──────────────────────────────────────────────────────────
+   ALL 3                                                     [redacted]
+      Cloud           ops             xxxx xxxx xxxx xxxx   [redacted]
+      GitHub          personal        xxx xxx   xxx xxx     [redacted]
+                       work            xxx xxx   xxx xxx
+                                                              ━━━━━━━━━━━━━━╸─────────────────────
+                                                              next xxx xxx                12s left
+
+
+                                                              Type          TOTP
+                                                              Period        30s
+                                                              Digits        6
+                                                              Algorithm     SHA1
+
+
+                                                              ⏎ copy   n copy next   y copy & quit
+⏎ copy · / search · ? help · q quit

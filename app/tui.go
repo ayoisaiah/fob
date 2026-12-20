@@ -117,7 +117,7 @@ type tuiModel struct {
 	offset            int
 	sharedPeriod      int
 	searching         bool
-	showTTL           bool
+	mixedPeriods      bool
 	pendingG          bool
 }
 
@@ -186,9 +186,9 @@ func newTUIAt(items []account.Entry, now func() time.Time) *tuiModel {
 }
 
 func (m *tuiModel) recomputePeriods() {
-	// Keep the countdown and column widths stable while filtering.
+	// Keep the countdown stable while filtering.
 	m.sharedPeriod = defaultTOTPPeriod
-	m.showTTL = false
+	m.mixedPeriods = false
 
 	if len(m.accounts) > 0 {
 		m.sharedPeriod = m.accounts[0].Period
@@ -199,10 +199,10 @@ func (m *tuiModel) recomputePeriods() {
 	for i := range m.accounts {
 		it := &m.accounts[i]
 		hasStandard = hasStandard || it.Period == defaultTOTPPeriod
-		m.showTTL = m.showTTL || it.Period != m.sharedPeriod
+		m.mixedPeriods = m.mixedPeriods || it.Period != m.sharedPeriod
 	}
 
-	if m.showTTL {
+	if m.mixedPeriods {
 		m.sharedPeriod = 0
 		if hasStandard {
 			m.sharedPeriod = defaultTOTPPeriod
@@ -713,7 +713,17 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		m.query.SetWidth(max(1, m.width-searchInputPadding))
+		if m.screen == screenEdit && m.edit != nil {
+			m.edit.resize(m.width)
+			return m, nil
+		}
+
+		queryPad := searchInputPadding
+		if m.width < compactColumnsMinWidth {
+			queryPad = 6
+		}
+
+		m.query.SetWidth(max(1, m.width-queryPad))
 		m.query.SetCursor(m.query.Position())
 	case tea.KeyPressMsg:
 		cmd := m.handleKeyMsg(msg)

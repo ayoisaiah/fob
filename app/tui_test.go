@@ -477,24 +477,37 @@ func TestClipboard(t *testing.T) {
 	}
 }
 
-func TestFooterWrapsShortcuts(t *testing.T) {
-	for _, width := range []int{80, 40, 20} {
+func TestFooterSingleLine(t *testing.T) {
+	for _, width := range []int{100, 80, 40, 30} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			m := newTUIModel(nil)
 			m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
 
-			view := ansi.Strip(m.View().Content)
-			if lipgloss.Width(m.footer()) > width || lipgloss.Height(view) != m.height {
-				t.Fatalf("footer does not fit at %d columns: %q", width, ansi.Strip(m.footer()))
+			footer := ansi.Strip(m.footer())
+			if lipgloss.Height(footer) != 1 {
+				t.Fatalf("footer must be 1 line at %d columns, got: %q", width, footer)
 			}
 
-			for _, b := range keys.ShortHelp() {
-				shortcut := b.Help().Key + " " + b.Help().Desc
-				if !strings.Contains(view, shortcut) {
-					t.Errorf("missing shortcut %q", shortcut)
-				}
+			if lipgloss.Width(footer) > width {
+				t.Fatalf("footer wider than %d columns: %q", width, footer)
+			}
+
+			view := ansi.Strip(m.View().Content)
+			if lipgloss.Height(view) != m.height {
+				t.Fatalf("view height = %d, want %d", lipgloss.Height(view), m.height)
 			}
 		})
+	}
+
+	// Narrow width falls back to the compact single-line help.
+	m := newTUIModel(nil)
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
+
+	got := ansi.Strip(m.footer())
+	for _, part := range []string{"⏎ copy", "/ search", "? help", "q quit"} {
+		if !strings.Contains(got, part) {
+			t.Errorf("compact footer %q missing %q", got, part)
+		}
 	}
 }
 
@@ -567,7 +580,7 @@ func TestPinAndNavigation(t *testing.T) {
 
 		height := m.listHeight(m.bottom())
 		if it := m.rows[m.cursor].item; it == nil || it.Issuer != issuer || m.cursor < m.offset ||
-			m.cursor >= m.offset+height-listHeaderHeight(height) {
+			m.cursor >= m.offset+height-m.effectiveListHeaderHeight(height) {
 			t.Fatal("selection missing or out of view")
 		}
 	}
@@ -672,12 +685,11 @@ func TestSharedCountdown(t *testing.T) {
 	for _, tc := range []struct {
 		timer   string
 		periods []int
-		ttl     bool
 	}{
-		{periods: []int{30, 30}, timer: "12s", ttl: false},
-		{periods: []int{60, 60}, timer: "42s", ttl: false},
-		{periods: []int{60, 30}, timer: "12s", ttl: true},
-		{periods: []int{60, 90}, timer: "", ttl: true},
+		{periods: []int{30, 30}, timer: "12s"},
+		{periods: []int{60, 60}, timer: "42s"},
+		{periods: []int{60, 30}, timer: "12s"},
+		{periods: []int{60, 90}, timer: ""},
 	} {
 		items := make([]account.Entry, len(tc.periods))
 		for i, p := range tc.periods {
@@ -690,14 +702,13 @@ func TestSharedCountdown(t *testing.T) {
 		header := strings.TrimSpace(ansi.Strip(m.header()))
 		if strings.ContainsAny(header, "━╸") != (tc.timer != "") ||
 			!strings.HasSuffix(header, tc.timer) ||
-			strings.Contains(m.columns(80, -1), "TTL") != tc.ttl {
-			t.Errorf("wrong countdown or TTL for %v", tc.periods)
+			strings.Contains(m.columns(80, -1), "TTL") {
+			t.Errorf("wrong countdown or unexpected TTL for %v", tc.periods)
 		}
 
-		for i, p := range tc.periods {
+		for i := range tc.periods {
 			row := ansi.Strip(m.columns(80, i))
-			if lipgloss.Width(row) != 80 ||
-				strings.Contains(row, fmt.Sprintf("%ds", p-18)) != (tc.ttl && p != 30) {
+			if lipgloss.Width(row) != 80 {
 				t.Errorf("wrong row layout for %v", tc.periods)
 			}
 		}
@@ -1008,8 +1019,8 @@ func TestTUIEditView(t *testing.T) {
 		t.Fatal("expected pin to follow edited account")
 	}
 
-	if !m.showTTL {
-		t.Fatal("expected showTTL to become true after changing period to 60s")
+	if !m.mixedPeriods {
+		t.Fatal("expected mixedPeriods to become true after changing period to 60s")
 	}
 
 	sel := m.rows[m.cursor].item

@@ -23,20 +23,86 @@ const (
 )
 
 const (
-	urgentCountdownSecs   = 5
-	wideLayoutMinWidth    = 100
-	compactTimerWidth     = 12
-	compactHeaderTimerPad = 6
-	headerPadding         = 1
-	wordmarkOuterLines    = 2
-	searchBoxOuterPadding = 4
-	issuerMaxWidth        = 18
-	accountColumnIndex    = 2
-	maxListHeaderHeight   = 2
-	listDividerPadding    = 2
-	maxSectionGap         = 2
-	halvesPerCell         = 2
+	urgentCountdownSecs    = 5
+	wideLayoutMinWidth     = 100
+	fullColumnsMinWidth    = 60
+	compactColumnsMinWidth = 40
+	minTermWidth           = 30
+	minTermHeight          = 8
+	wordmarkMinWidth       = 80
+	wordmarkMinHeight      = 24
+	searchBorderMinHeight  = 16
+	listHeaderMinHeight    = 12
+	compactIssuerWidth     = 12
+	compactTimerWidth      = 12
+	compactHeaderTimerPad  = 6
+	headerPadding          = 1
+	wordmarkOuterLines     = 2
+	searchBoxOuterPadding  = 4
+	searchBoxBorderHeight  = 3
+	searchBoxCompactHeight = 1
+	issuerMaxWidth         = 18
+	maxListHeaderHeight    = 2
+	listDividerPadding     = 2
+	maxSectionGap          = 2
+	halvesPerCell          = 2
+	listInset              = 1
+	fullGutterWidth        = 3
+	fullIssuerWidth        = 19
+	codeColumnWidth        = 10
+	nextColumnWidth        = 10
+	tooSmallMessage        = "Terminal too small — resize to at least 30×8"
 )
+
+type columnID int
+
+const (
+	colGutter columnID = iota
+	colIssuer
+	colAccount
+	colCombined
+	colCode
+	colNext
+)
+
+type column struct {
+	id       columnID
+	width    int
+	minWidth int
+	priority int
+}
+
+// layoutFor returns the columns to display at width, dropping lower-priority columns as space shrinks.
+func layoutFor(width int) []column {
+	inner := max(1, width-2*listInset)
+
+	switch {
+	case width >= fullColumnsMinWidth:
+		fixed := fullGutterWidth + fullIssuerWidth + codeColumnWidth + nextColumnWidth
+
+		return []column{
+			{id: colGutter, width: fullGutterWidth, minWidth: fullGutterWidth, priority: 0},
+			{id: colIssuer, width: fullIssuerWidth, minWidth: compactIssuerWidth, priority: 2},
+			{id: colAccount, width: max(1, inner-fixed), minWidth: 1, priority: 1},
+			{id: colCode, width: codeColumnWidth, minWidth: codeColumnWidth, priority: 0},
+			{id: colNext, width: nextColumnWidth, minWidth: nextColumnWidth, priority: 3},
+		}
+	case width >= compactColumnsMinWidth:
+		fixed := fullGutterWidth + compactIssuerWidth + codeColumnWidth
+
+		return []column{
+			{id: colGutter, width: fullGutterWidth, minWidth: fullGutterWidth, priority: 0},
+			{id: colIssuer, width: compactIssuerWidth, minWidth: compactIssuerWidth, priority: 2},
+			{id: colAccount, width: max(1, inner-fixed), minWidth: 1, priority: 1},
+			{id: colCode, width: codeColumnWidth, minWidth: codeColumnWidth, priority: 0},
+		}
+	default:
+		return []column{
+			{id: colCombined, width: max(1, inner-codeColumnWidth), minWidth: 1, priority: 1},
+			{id: colCode, width: codeColumnWidth, minWidth: codeColumnWidth, priority: 0},
+		}
+	}
+}
 
 func (m *tuiModel) countdown(period int, now time.Time) (int, color.Color) {
 	left := otp.RemainingSeconds(period, now)
@@ -132,11 +198,19 @@ var wordmark = [...]string{
 }
 
 func (m *tuiModel) headerHeight() int {
-	if m.width < 80 || m.height < 24 {
+	if m.width < wordmarkMinWidth || m.height < wordmarkMinHeight {
 		return 1
 	}
 
 	return len(wordmark) + wordmarkOuterLines // One blank line above and below the wordmark.
+}
+
+func (m *tuiModel) searchBoxHeight() int {
+	if m.height < searchBorderMinHeight && !m.searching {
+		return searchBoxCompactHeight
+	}
+
+	return searchBoxBorderHeight
 }
 
 func (m *tuiModel) headerTimer(width int) string {
@@ -176,21 +250,31 @@ func (m *tuiModel) header() string {
 	timer := ""
 	if m.width < wideLayoutMinWidth {
 		timer = m.headerTimer(compactTimerWidth)
-		if timer != "" && m.showTTL {
+		if timer != "" && m.mixedPeriods {
 			timer = m.theme.dim.Render(localize.T("tui.header.timer_30s")) + timer
 		}
 	}
 
 	if m.headerHeight() == 1 {
+		prefix := m.theme.text.Render("fob")
+		prefixW := lipgloss.Width(prefix)
+
 		if status != "" {
-			if timer != "" {
+			if timer != "" && lipgloss.Width(status+"  "+timer)+prefixW+2 <= innerWidth {
 				timer = status + "  " + timer
-			} else {
+			} else if timer == "" && lipgloss.Width(status)+prefixW+2 <= innerWidth {
 				timer = status
 			}
 		}
 
-		space := max(1, innerWidth-lipgloss.Width(timer)-compactHeaderTimerPad)
+		if timer != "" && lipgloss.Width(timer)+prefixW+2 > innerWidth {
+			timer = ""
+		}
+
+		space := max(0, innerWidth-prefixW-lipgloss.Width(timer)-2*headerPadding)
+		if m.width >= compactColumnsMinWidth {
+			space = max(1, innerWidth-lipgloss.Width(timer)-compactHeaderTimerPad)
+		}
 
 		summary := identity + "  " + counts
 		if m.toast != "" {
@@ -199,12 +283,13 @@ func (m *tuiModel) header() string {
 			summary = identity
 		}
 
-		return lipgloss.NewStyle().Padding(0, headerPadding).Render(
-			spread(
-				m.theme.text.Render("fob")+"  "+ansi.Truncate(summary, space, "…"),
-				timer,
-				innerWidth,
-			),
+		left := prefix
+		if space > 0 {
+			left += "  " + ansi.Truncate(summary, space, "…")
+		}
+
+		return lipgloss.NewStyle().Padding(0, headerPadding).MaxWidth(m.width).Render(
+			spread(left, timer, innerWidth),
 		)
 	}
 
@@ -273,6 +358,22 @@ func (m *tuiModel) searchBox() string {
 			Render(fmt.Sprintf("%d of %d", n, len(m.accounts)))
 	}
 
+	if m.searchBoxHeight() == searchBoxCompactHeight {
+		const compactSearchPad = 2
+
+		w := max(1, m.width-compactSearchPad)
+		prompt := m.theme.accent.Background(m.theme.panel).Render("/ ") + m.query.View()
+		gap := max(0, w-lipgloss.Width(prompt))
+
+		return lipgloss.NewStyle().
+			Padding(0, 1).
+			Width(m.width).
+			MaxWidth(m.width).
+			MaxHeight(1).
+			Background(m.theme.panel).
+			Render(prompt + m.theme.body.Background(m.theme.panel).Render(strings.Repeat(" ", gap)))
+	}
+
 	w := max(1, m.width-searchBoxOuterPadding)
 	prompt := m.theme.accent.Background(m.theme.panel).Render("/ ") + m.query.View()
 	gap := max(0, w-lipgloss.Width(prompt)-lipgloss.Width(count))
@@ -308,135 +409,163 @@ func maskedCode(digits int) string {
 }
 
 func (m *tuiModel) columns(width, index int) string {
-	// Gutter, issuer, account, current, next and TTL. Reserve room for eight digits.
-	const inset = 1
-
-	widths := []int{3, 19, max(1, width-47-2*inset), 10, 10, 5}
-	if !m.showTTL {
-		widths[2] += widths[5]
-		widths = widths[:5]
-	}
-
-	values := []string{
-		"",
-		localize.T("tui.columns.issuer"),
-		localize.T("tui.columns.account"),
-		localize.T("tui.columns.code"),
-		localize.T("tui.columns.next"),
-		localize.T("tui.columns.ttl"),
-	}
-	styles := []lipgloss.Style{
-		m.theme.accent,
-		m.theme.dim,
-		m.theme.dim,
-		m.theme.dim,
-		m.theme.dim,
-		m.theme.dim,
-	}
+	cols := layoutFor(width)
 	match := m.theme.warn
+	rowBg := m.theme.selected
+	isSelected := index >= 0 && index == m.cursor
 
-	var positions [6][]int
+	const maxPinShortcut = 9
 
-	if index >= 0 {
+	var (
+		gutterVal, issuerVal, accountVal, combinedVal, codeVal, nextVal string
+		issuerMatches, accountMatches                                   []int
+		timerColor                                                      color.Color
+		gutterStyle                                                     = m.theme.accent
+		issuerStyle, accountStyle, combinedStyle, codeStyle, nextStyle  = m.theme.dim, m.theme.dim, m.theme.dim, m.theme.dim, m.theme.dim
+	)
+
+	if index < 0 {
+		issuerVal = localize.T("tui.columns.issuer")
+		accountVal = localize.T("tui.columns.account")
+		combinedVal = localize.T("tui.columns.account")
+		codeVal = localize.T("tui.columns.code")
+		nextVal = localize.T("tui.columns.next")
+	} else {
 		r := m.rows[index]
 		it := r.item
-		left, timerColor := m.countdown(it.Period, m.now)
-		styles[1], styles[2], styles[3], styles[5] = m.theme.body, m.theme.body, m.theme.text.Foreground(
-			timerColor,
-		), m.theme.warn
+		_, tc := m.countdown(it.Period, m.now)
+		timerColor = tc
 
-		values[1] = ""
+		issuerStyle, accountStyle, combinedStyle = m.theme.body, m.theme.body, m.theme.body
+		codeStyle = m.theme.text.Foreground(timerColor)
+		nextStyle = m.theme.dim
+
 		if r.showIssuer || m.searching || index == m.offset {
-			values[1] = it.Issuer
+			issuerVal = it.Issuer
 		}
 
-		values[2] = it.Account
-		positions[1], positions[2] = r.issuerMatches, r.accountMatches
+		accountVal = it.Account
+		combinedVal = it.Label()
+		issuerMatches, accountMatches = r.issuerMatches, r.accountMatches
 
 		if m.shouldMaskCode(index) {
 			mask := maskedCode(it.Digits)
-			values[3], values[4] = mask, mask
+			codeVal, nextVal = mask, mask
 		} else {
-			values[3], values[4] = m.formatted(it, m.now, false), m.formatted(it, m.now, true)
+			codeVal = m.formatted(it, m.now, false)
+			nextVal = m.formatted(it, m.now, true)
 		}
-
-		values[5] = ""
-		if m.showTTL && it.Period != m.sharedPeriod {
-			values[5] = fmt.Sprintf("%ds", left)
-		}
-
-		const maxPinShortcut = 9
 
 		pinBadge := ""
 		if !m.searching && r.pinIndex >= 1 && r.pinIndex <= maxPinShortcut {
 			pinBadge = fmt.Sprintf("%d", r.pinIndex)
 		}
 
-		if index == m.cursor {
-			values[0] = "▌" + pinBadge
-
-			match = match.Background(m.theme.selected)
-			for i := range styles {
-				styles[i] = styles[i].Background(m.theme.selected)
-			}
+		if isSelected {
+			gutterVal = "▌" + pinBadge
+			match = match.Background(rowBg)
+			gutterStyle = gutterStyle.Background(rowBg)
+			issuerStyle = issuerStyle.Background(rowBg)
+			accountStyle = accountStyle.Background(rowBg)
+			combinedStyle = combinedStyle.Background(rowBg)
+			codeStyle = codeStyle.Background(rowBg)
+			nextStyle = nextStyle.Background(rowBg)
 		} else if pinBadge != "" {
-			values[0] = " " + pinBadge
-			styles[0] = m.theme.dim
+			gutterVal = " " + pinBadge
+			gutterStyle = m.theme.dim
 		}
 	}
 
 	var line strings.Builder
 
-	for i := range widths {
-		value := values[i]
+	for _, col := range cols {
+		var (
+			val   string
+			style lipgloss.Style
+			pos   []int
+		)
 
-		style := styles[i]
-		if i == 1 && index >= 0 {
-			iconPart := m.icon(values[i], &style)
-			textPart := ansi.Truncate(
-				value,
-				max(0, issuerMaxWidth-lipgloss.Width(iconPart)),
-				"",
-			)
+		switch col.id {
+		case colGutter:
+			val, style = gutterVal, gutterStyle
+		case colIssuer:
+			val, style, pos = issuerVal, issuerStyle, issuerMatches
+			if index >= 0 {
+				iconPart := m.icon(val, &style)
+				maxText := max(0, min(issuerMaxWidth, col.width-1)-lipgloss.Width(iconPart))
+				textPart := ansi.Truncate(val, maxText, "")
 
-			if len(positions[i]) > 0 {
-				textPart = lipgloss.StyleRunes(textPart, positions[i], match, style)
-			} else {
-				textPart = style.Render(textPart)
+				if len(pos) > 0 {
+					textPart = lipgloss.StyleRunes(textPart, pos, match, style)
+				} else {
+					textPart = style.Render(textPart)
+				}
+
+				cell := iconPart + textPart
+				line.WriteString(cell)
+
+				if pad := max(0, col.width-lipgloss.Width(cell)); pad > 0 {
+					line.WriteString(style.Render(strings.Repeat(" ", pad)))
+				}
+
+				continue
 			}
 
-			cell := iconPart + textPart
-			pad := max(0, widths[i]-lipgloss.Width(cell))
-			line.WriteString(cell)
+			val = ansi.Truncate(val, min(issuerMaxWidth, col.width-1), "")
+		case colAccount:
+			val, style, pos = accountVal, accountStyle, accountMatches
+			if len(pos) > 0 {
+				val = lipgloss.StyleRunes(val, pos, match, style)
+			}
 
-			if pad > 0 {
+			val = ansi.Truncate(val, max(1, col.width-1), "…")
+		case colCombined:
+			val, style = combinedVal, combinedStyle
+
+			prefix := " "
+			if isSelected {
+				prefix = m.theme.accent.Background(rowBg).Render("▌")
+			}
+
+			const combinedPrefixAndGap = 2
+
+			textPart := ansi.Truncate(val, max(1, col.width-combinedPrefixAndGap), "…")
+
+			cell := prefix + style.Render(textPart)
+			if isSelected {
+				line.WriteString(cell)
+			} else {
+				line.WriteString(style.Render(prefix + textPart))
+			}
+
+			if pad := max(0, col.width-lipgloss.Width(cell)); pad > 0 {
 				line.WriteString(style.Render(strings.Repeat(" ", pad)))
 			}
 
 			continue
+		case colCode:
+			val, style = codeVal, codeStyle
+		case colNext:
+			val, style = nextVal, nextStyle
 		}
 
-		if len(positions[i]) > 0 {
-			value = lipgloss.StyleRunes(value, positions[i], match, style)
-		}
-
-		if i == 1 {
-			value = ansi.Truncate(value, issuerMaxWidth, "")
-		}
-
-		if i == accountColumnIndex {
-			value = ansi.Truncate(value, widths[i]-1, "…")
-		}
-
-		line.WriteString(style.Width(widths[i]).MaxWidth(widths[i]).MaxHeight(1).Render(value))
+		line.WriteString(style.Width(col.width).MaxWidth(col.width).MaxHeight(1).Render(val))
 	}
 
-	return styles[0].Padding(0, inset).Render(line.String())
+	return gutterStyle.Padding(0, listInset).MaxWidth(width).Render(line.String())
 }
 
 // Reserve at least one line for the selection on very short terminals.
 func listHeaderHeight(height int) int {
 	return min(maxListHeaderHeight, max(0, height-1))
+}
+
+func (m *tuiModel) effectiveListHeaderHeight(height int) int {
+	if m.height < listHeaderMinHeight {
+		return 0
+	}
+
+	return listHeaderHeight(height)
 }
 
 func (m *tuiModel) list(width, height int) string {
@@ -445,7 +574,7 @@ func (m *tuiModel) list(width, height int) string {
 		Render(strings.Repeat("─", max(0, width-listDividerPadding)))
 	divider = " " + divider
 
-	lines := []string{m.columns(width, -1), divider}[:listHeaderHeight(height)]
+	lines := []string{m.columns(width, -1), divider}[:m.effectiveListHeaderHeight(height)]
 	if len(m.rows) == 0 {
 		message := localize.Tf("tui.status.no_authenticators", map[string]any{
 			"Cmd": enrollmentCommand(m.vaultName),
@@ -589,7 +718,7 @@ func (m *tuiModel) detail(height int) string {
 }
 
 func (m *tuiModel) listHeight(footer string) int {
-	return max(1, m.height-m.headerHeight()-3-lipgloss.Height(footer))
+	return max(1, m.height-m.headerHeight()-m.searchBoxHeight()-lipgloss.Height(footer))
 }
 
 func (m *tuiModel) scroll() {
@@ -598,7 +727,7 @@ func (m *tuiModel) scroll() {
 	}
 
 	height := m.listHeight(m.bottom())
-	height -= listHeaderHeight(height)
+	height -= m.effectiveListHeaderHeight(height)
 	earliest := max(0, m.cursor-height+1)
 	latest := max(0, len(m.rows)-height)
 
@@ -606,6 +735,15 @@ func (m *tuiModel) scroll() {
 	if m.offset == m.cursor && m.offset > earliest && m.rows[m.offset-1].item == nil {
 		m.offset--
 	}
+}
+
+func (m *tuiModel) tooSmallView() string {
+	msg := ansi.Wrap(tooSmallMessage, max(1, m.width), "")
+
+	return lipgloss.NewStyle().
+		MaxWidth(m.width).
+		MaxHeight(m.height).
+		Render(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, msg))
 }
 
 func (m *tuiModel) bottom() string {
@@ -618,6 +756,8 @@ func (m *tuiModel) View() tea.View {
 	switch {
 	case m.width <= 0 || m.height <= 0:
 		content = ""
+	case m.width < minTermWidth || m.height < minTermHeight:
+		content = m.tooSmallView()
 	case m.screen == screenLocked:
 		content = m.lockView()
 	case m.screen == screenSwitcher:

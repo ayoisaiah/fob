@@ -1,8 +1,6 @@
 package app
 
 import (
-	"strings"
-
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/lipgloss/v2"
@@ -112,40 +110,17 @@ func (m *tuiModel) footer() string {
 	b := km.ShortHelp()
 	split := len(b) - 2
 
+	left := m.help.ShortHelpView(b[:split])
+
 	right := m.help.ShortHelpView(b[split:])
-	if lipgloss.Width(right) > m.width {
-		split, right = len(b), ""
+	if lipgloss.Width(left)+lipgloss.Width(right)+1 <= m.width {
+		return spread(left, right, m.width)
 	}
 
-	sep := m.help.Styles.ShortSeparator.Render(m.help.ShortSeparator)
-
-	var (
-		lines []string
-		line  string
-	)
-
-	for i := range split {
-		item := m.help.ShortHelpView(b[i : i+1])
-		if line != "" && lipgloss.Width(line+sep+item) > m.width {
-			lines = append(lines, line)
-			line = ""
-		}
-
-		if line != "" {
-			line += sep
-		}
-
-		line += ansi.Wrap(item, m.width, "")
+	compact := m.help.ShortHelpView([]key.Binding{km.copy, km.search, km.help, km.quit})
+	if lipgloss.Width(compact) <= m.width {
+		return compact
 	}
 
-	if right != "" {
-		if lipgloss.Width(line)+lipgloss.Width(right)+1 > m.width {
-			lines = append(lines, line)
-			line = ""
-		}
-
-		line = spread(line, right, m.width)
-	}
-
-	return strings.Join(append(lines, line), "\n")
+	return ansi.Truncate(compact, max(1, m.width), "…")
 }

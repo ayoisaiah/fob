@@ -116,6 +116,22 @@ func (m *tuiModel) startEdit() tea.Cmd {
 	return m.edit.issuer.Focus()
 }
 
+func editInputWidthFor(cardWidth int) int {
+	const cardBorderWidth = 2
+
+	return max(1, cardWidth-editLabelWidth-2*editCardPadX-cardBorderWidth)
+}
+
+func (e *editState) resize(termWidth int) {
+	cardWidth := min(editCardWidth, max(1, termWidth-editCardBorderPad))
+	w := editInputWidthFor(cardWidth)
+
+	for _, in := range []*textinput.Model{&e.issuer, &e.account, &e.secret, &e.period} {
+		in.SetWidth(w)
+		in.SetCursor(in.Position())
+	}
+}
+
 func (e *editState) setFocus(idx int) {
 	e.focus = idx
 	e.issuer.Blur()
@@ -365,6 +381,7 @@ func (m *tuiModel) editView() string {
 
 	t := m.theme
 	cardWidth := min(editCardWidth, max(1, m.width-editCardBorderPad))
+	ed.resize(m.width)
 
 	labelStyle := func(idx int) lipgloss.Style {
 		if ed.focus == idx {
@@ -450,13 +467,38 @@ func (m *tuiModel) editView() string {
 		rows = append(rows, "", t.body.Background(t.panel).Foreground(t.urgent).Render(ed.err))
 	}
 
+	const borderLines = 2
+
+	padY := 1
+	if len(rows)+2*padY+borderLines > m.height {
+		padY = 0
+	}
+
+	if len(rows)+borderLines > m.height {
+		compact := make([]string, 0, len(rows))
+		for _, r := range rows {
+			if r != "" {
+				compact = append(compact, r)
+			}
+		}
+
+		rows = compact
+	}
+
+	if len(rows)+borderLines > m.height {
+		return m.tooSmallView()
+	}
+
 	card := lipgloss.NewStyle().
 		Background(t.panel).
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(t.accentColor).
-		Padding(1, editCardPadX).
+		Padding(padY, editCardPadX).
 		Width(cardWidth).
 		Render(strings.Join(rows, "\n"))
 
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
+	return lipgloss.NewStyle().
+		MaxWidth(m.width).
+		MaxHeight(m.height).
+		Render(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card))
 }

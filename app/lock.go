@@ -122,5 +122,8 @@ func (m *tuiModel) lockView() string {
 		prompt += "\n" + m.theme.body.Foreground(m.theme.urgent).Render(m.unlockError)
 	}
 
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, prompt)
+	return lipgloss.NewStyle().
+		MaxWidth(m.width).
+		MaxHeight(m.height).
+		Render(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, prompt))
 }

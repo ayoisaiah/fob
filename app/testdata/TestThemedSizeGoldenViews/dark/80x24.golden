@@ -1,0 +1,24 @@
+
+    ▄███          ██
+    ██    ▄████▄  ██▄▄▄▄    4 accounts · 1 pinned
+  ▀▀██▀▀ ██    ██ ██▀  ██                        30s accounts  ━━━━━─────── 12s
+    ██    ▀████▀  █████▀    Vault default · dev                  🔓 locks in 5m
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ / search issuer or account                                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+    ISSUER             ACCOUNT                             CODE      NEXT
+ ──────────────────────────────────────────────────────────────────────────────
+   PINNED 1
+ ▌1   GitHub          alexandra@example-with-a-very-long… xxx xxx   xxx xxx
+ ──────────────────────────────────────────────────────────────────────────────
+   ALL 3
+      Cloud           ops                                 xxxx xxxx xxxx xxxx
+      GitHub          personal                            xxx xxx   xxx xxx
+                       work                                xxx xxx   xxx xxx
+
+
+
+
+
+⏎ copy · / search · ? help · q quit
