@@ -1690,21 +1690,21 @@ func TestRowCopyFeedback(t *testing.T) {
 				t.Fatalf("expected cursor ▌ without ✓ on other row, got %q", otherRow)
 			}
 
-			// Still visible before 2s elapse.
-			now = time.Unix(31, 0)
+			// Still visible while the copied code is valid.
+			now = time.Unix(59, 0)
 			_, _ = m.Update(TickMsg(now))
 
 			if got := ansi.Strip(m.columns(width, pinnedIdx)); !strings.Contains(got, "✓") {
-				t.Fatalf("expected ✓ to remain after 1s, got %q", got)
+				t.Fatalf("expected ✓ to remain until code expires, got %q", got)
 			}
 
-			// Clears after 2s elapse.
-			now = time.Unix(32, 0)
+			// Clears once the copied code expires.
+			now = time.Unix(60, 0)
 			_, _ = m.Update(TickMsg(now))
 
 			got := ansi.Strip(m.columns(width, pinnedIdx))
 			if strings.Contains(got, "✓") {
-				t.Fatalf("expected ✓ to clear after 2s, got %q", got)
+				t.Fatalf("expected ✓ to clear after code expires, got %q", got)
 			}
 
 			if width >= compactColumnsMinWidth && !strings.Contains(got, "1") {

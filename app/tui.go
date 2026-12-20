@@ -29,7 +29,6 @@ const (
 	defaultTermWidth   = 80
 	defaultTermHeight  = 24
 	searchInputPadding = 24
-	copyFlashDuration  = 2 * time.Second
 	templateSeconds    = "Seconds"
 	templateVault      = "Vault"
 	templateLabel      = "Label"
@@ -74,10 +73,9 @@ type tuiSettings struct {
 }
 
 type copiedToast struct {
-	validAt    time.Time
-	expiresAt  time.Time
-	flashUntil time.Time
-	label      string
+	validAt   time.Time
+	expiresAt time.Time
+	label     string
 }
 
 type cachedCode struct {
@@ -485,7 +483,7 @@ func (m *tuiModel) rowCopyGlyph(label string) string {
 		return "⧗"
 	}
 
-	if m.copied != nil && m.copied.label == label && m.now.Before(m.copied.flashUntil) {
+	if m.copied != nil && m.copied.label == label && m.now.Before(m.copied.expiresAt) {
 		return "✓"
 	}
 
@@ -531,9 +529,8 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 
 	rem := otp.RemainingDuration(it.Period, m.now)
 	ct := &copiedToast{
-		label:      it.Label(),
-		expiresAt:  m.now.Add(rem),
-		flashUntil: m.now.Add(copyFlashDuration),
+		label:     it.Label(),
+		expiresAt: m.now.Add(rem),
 	}
 
 	if next {
