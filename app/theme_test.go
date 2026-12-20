@@ -111,7 +111,15 @@ func TestThemeIconContrastFallback(t *testing.T) {
 			t.Errorf("light %s icon contrast = %.2f < %.2f", name, ratio, minIconContrast)
 		}
 
-		if name != iconGitHub && name != iconApple && fg == light.textColor {
+		orig := issuerIcons[name].color
+		r, g, b, _ := orig.RGBA()
+		isNeutral := r == g && g == b
+
+		if isNeutral && contrastRatio(orig, light.bg) < minIconContrast && fg != light.textColor {
+			t.Errorf("light %s neutral icon = %v, want text color %v", name, fg, light.textColor)
+		}
+
+		if !isNeutral && fg == light.textColor {
 			t.Errorf("light %s icon unexpectedly fell back to monochrome text color", name)
 		}
 	}
