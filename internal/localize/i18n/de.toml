@@ -18,6 +18,7 @@ fob [OPTIONS] [QUERY]
 
   [help.env]
     heading = "UMGEBUNGSVARIABLEN"
+    vault = "Standard-Tresorname für die aktuelle Shell-Sitzung."
     pass = "Master-Passwort des Tresors für nicht-interaktives Entsperren."
     new_pass = "Neues Master-Passwort beim nicht-interaktiven Ausführen von passwd."
     backup_pass = "Backup-Passwort für den verschlüsselten Aegis-Import oder -Export."
@@ -57,6 +58,12 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
   [cmd.passwd]
     usage = "Master-Passwort für einen Tresor ändern"
 
+  [cmd.keychain]
+    usage = "Automatisches Entsperren des Tresors mit dem OS-Schlüsselbund verwalten"
+
+  [cmd.config]
+    usage = "Konfigurationsdatei initialisieren, finden oder bearbeiten"
+
 [flag]
   [flag.vault]
     usage = "Tresor nach Namen auswählen"
@@ -73,6 +80,15 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
   [flag.min_validity]
     usage = "Warten, bis der Code mindestens so lange gültig ist (z. B. 10s)"
 
+  [flag.password]
+    usage = "Nach dem Master-Passwort fragen statt den OS-Schlüsselbund zu verwenden"
+
+  [flag.search]
+    usage = "Die TUI mit fokussierter Suche starten"
+
+  [flag.privacy]
+    usage = "Die TUI mit aktiviertem Datenschutzmodus starten"
+
 [tui]
   [tui.help]
     move = "bewegen"
@@ -85,17 +101,25 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
     pin = "anheften"
     pin_unpin = "anheften/lösen"
     edit = "bearbeiten"
+    vaults = "Tresore"
+    privacy = "Datenschutz"
     lock = "sperren"
     help = "hilfe"
     quit = "beenden"
     clear_leave = "leeren / verlassen"
 
   [tui.toast]
+    copied = "✓ {{.Label}} kopiert"
+    copied_valid_for = "✓ {{.Label}} kopiert · gültig für {{.Seconds}}s"
+    copied_valid_in = "✓ {{.Label}} kopiert · gültig in {{.Seconds}}s"
     waiting_next = "Warte {{.Seconds}}s auf den nächsten Code…"
     generate_error = "Code konnte nicht erzeugt werden"
     clipboard_unavailable = "Zwischenablage nicht verfügbar"
     pin_error = "Anheften konnte nicht gespeichert werden"
     clipboard_clear_error = "Zwischenablage konnte nicht geleert werden"
+    privacy_selected = "◉ nur ausgewähltes Konto"
+    privacy_hidden = "◉ alle Codes ausgeblendet"
+    privacy_off = "◉ alle Codes sichtbar"
 
   [tui.status]
     seconds_left = "noch {{.Seconds}}s"
@@ -146,9 +170,20 @@ Führen Sie 'fob <command> --help' für weitere Informationen zu einem Befehl au
   [tui.detail]
     next = "nächster {{.Code}}"
     type = "Typ"
+    counter = "Zähler"
     period = "Intervall"
     digits = "Ziffern"
     algorithm = "Algorithmus"
+
+  [tui.vaults]
+    title = "Tresor wechseln"
+    current = "(aktuell)"
+    switch = "wechseln"
+    unlock = "entsperren"
+    back = "zurück"
+    list_error = "Tresore konnten nicht aufgelistet werden"
+    missing = "Tresor '{{.Vault}}' existiert nicht mehr"
+    switched = "✓ Zu {{.Vault}} gewechselt"
 
   [tui.lock]
     status_min = "🔓 sperrt in {{.Minutes}}m"

@@ -1,0 +1,196 @@
+[app]
+  usage = """
+  fob là trình xác thực OTP an toàn trên terminal để tạo mã 2FA.
+  Ứng dụng mã hóa bí mật cục bộ và cung cấp cả CLI thân thiện với pipe lẫn TUI tương tác."""
+
+[help]
+  [help.usage]
+    heading = "CÁCH DÙNG"
+    text = """
+fob [OPTIONS]
+  fob code [OPTIONS] [QUERY]
+  fob <COMMAND> [OPTIONS]"""
+
+  [help.commands]
+    heading = "LỆNH"
+
+  [help.options]
+    heading = "TÙY CHỌN"
+
+  [help.env]
+    heading = "BIẾN MÔI TRƯỜNG"
+    vault = "Tên kho mặc định cho phiên shell hiện tại."
+    pass = "Mật khẩu chính của kho để mở khóa không tương tác."
+    new_pass = "Mật khẩu chính mới khi chạy passwd không tương tác."
+    backup_pass = "Mật khẩu sao lưu để nhập/xuất fob, aegis, andotp hoặc ente đã mã hóa."
+
+  [help.color]
+    text = "Đặt bất kỳ giá trị nào để tắt màu đầu ra."
+
+  [help.learn_more]
+    heading = "TÌM HIỂU THÊM"
+    text = """
+Chạy 'fob <command> --help' để biết thêm thông tin về từng lệnh.
+  Đọc tài liệu tại https://github.com/ayoisaiah/fob"""
+
+[new]
+  usage = """
+  Thêm trình xác thực OTP vào kho từ QR/URI trong bộ nhớ tạm, stdin hoặc lời nhắc tương tác."""
+
+[cmd]
+  [cmd.import]
+    usage = "Nhập tài khoản OTP từ bản sao lưu (otpauth, stratum, aegis, 2fas, google, bitwarden, ente, freeotp, andotp, keepassxc, fob)"
+
+  [cmd.export]
+    usage = "Xuất tài khoản OTP sang định dạng sao lưu"
+
+  [cmd.ls]
+    usage = "Liệt kê các trình xác thực đã lưu mà không lộ mã"
+
+  [cmd.vaults]
+    usage = "Liệt kê tên kho cục bộ mà không mở khóa"
+
+  [cmd.mv]
+    usage = "Đổi tên trình xác thực mà không cần đăng ký lại"
+
+  [cmd.rm]
+    usage = "Xóa trình xác thực khỏi kho"
+
+  [cmd.passwd]
+    usage = "Đổi mật khẩu chính cho kho"
+
+  [cmd.keychain]
+    usage = "Quản lý tự động mở khóa kho bằng chuỗi khóa hệ điều hành"
+
+  [cmd.config]
+    usage = "Khởi tạo, định vị hoặc chỉnh sửa tệp cấu hình"
+
+[flag]
+  [flag.vault]
+    usage = "Chọn kho theo tên"
+
+  [flag.copy]
+    usage = "Sao chép mã đã tạo vào bộ nhớ tạm"
+
+  [flag.raw]
+    usage = "Chỉ in mã thô để dùng trong script"
+
+  [flag.next]
+    usage = "Tạo mã OTP kế tiếp thay vì mã hiện tại"
+
+  [flag.min_validity]
+    usage = "Chờ cho đến khi mã còn hiệu lực tối thiểu khoảng thời gian này (vd. 10s)"
+
+  [flag.password]
+    usage = "Yêu cầu nhập mật khẩu chính thay vì dùng chuỗi khóa hệ điều hành"
+
+  [flag.search]
+    usage = "Khởi động TUI với ô tìm kiếm được chọn sẵn"
+
+  [flag.privacy]
+    usage = "Khởi động TUI với chế độ riêng tư được bật"
+
+[tui]
+  [tui.help]
+    move = "di chuyển"
+    top = "lên đầu"
+    bottom = "xuống cuối"
+    search = "tìm kiếm"
+    copy = "sao chép"
+    copy_quit = "chép & thoát"
+    next = "chép kế tiếp"
+    pin = "ghim"
+    pin_unpin = "ghim/bỏ ghim"
+    edit = "sửa"
+    vaults = "kho"
+    privacy = "riêng tư"
+    lock = "khóa"
+    help = "trợ giúp"
+    quit = "thoát"
+    clear_leave = "xóa / rời đi"
+
+  [tui.toast]
+    copied = "✓ Đã sao chép {{.Label}}"
+    copied_valid_for = "✓ Đã sao chép {{.Label}} · còn hiệu lực {{.Seconds}}s"
+    copied_valid_in = "✓ Đã sao chép {{.Label}} · có hiệu lực sau {{.Seconds}}s"
+    waiting_next = "Đang chờ {{.Seconds}}s cho mã kế tiếp…"
+    generate_error = "Không thể tạo mã"
+    clipboard_unavailable = "bộ nhớ tạm không khả dụng"
+    pin_error = "Không thể lưu ghim"
+    clipboard_clear_error = "Không thể xóa bộ nhớ tạm"
+    privacy_selected = "◉ chỉ hiển thị tài khoản đang chọn"
+    privacy_hidden = "◉ đã ẩn tất cả mã"
+    privacy_off = "◉ hiển thị tất cả mã"
+
+  [tui.status]
+    seconds_left = "còn {{.Seconds}}s"
+    no_match = "Không có tài khoản khớp {{.Query}}. esc để xóa tìm kiếm, a để thêm."
+    no_authenticators = "Chưa có trình xác thực trong kho. Chạy '{{.Cmd}}' để thêm."
+
+  [tui.edit]
+    title = "Chỉnh sửa tài khoản"
+    issuer_placeholder = "bắt buộc"
+    account_placeholder = "tùy chọn"
+    secret_placeholder = "Bí mật Base32"
+    issuer_empty = "tên nhà phát hành không được để trống"
+    period_invalid = "chu kỳ phải là số nguyên dương"
+    show = "hiện"
+    hide = "ẩn"
+    otp_settings = "Cài đặt OTP"
+    otp_warning = "⚠ Cài đặt OTP · thay đổi có thể làm hỏng mã"
+    issuer = "Nhà phát hành"
+    account = "Tài khoản"
+    secret = "Bí mật"
+    algorithm = "Thuật toán"
+    digits = "Số chữ số"
+    period = "Chu kỳ (s)"
+    select = "chọn"
+    save = "lưu"
+    cancel = "hủy"
+    confirm_sensitive = "⚠ Đã sửa cài đặt OTP — nhấn ⏎ lần nữa để xác nhận"
+
+  [tui.header]
+    accounts = "{{.Total}} tài khoản · {{.Pinned}} đã ghim"
+    vault = "🔑 "
+    timer_30s = "tài khoản 30s  "
+
+  [tui.columns]
+    issuer = "NHÀ PHÁT HÀNH"
+    account = "TÀI KHOẢN"
+    code = "MÃ"
+    next = "KẾ TIẾP"
+
+  [tui.group]
+    pinned = "ĐÃ GHIM"
+    matches = "KHỚP"
+    all = "TẤT CẢ"
+
+  [tui.search]
+    placeholder = "tìm nhà phát hành hoặc tài khoản"
+
+  [tui.detail]
+    next = "kế tiếp {{.Code}}"
+    type = "Loại"
+    counter = "Bộ đếm"
+    period = "Chu kỳ"
+    digits = "Chữ số"
+    algorithm = "Thuật toán"
+
+  [tui.vaults]
+    title = "Chuyển kho"
+    current = "(hiện tại)"
+    switch = "chuyển"
+    unlock = "mở khóa"
+    back = "quay lại"
+    list_error = "Không thể liệt kê kho"
+    missing = "Kho '{{.Vault}}' không còn tồn tại"
+    switched = "✓ Đã chuyển sang {{.Vault}}"
+
+  [tui.lock]
+    status_min = "🔓 khóa sau {{.Minutes}}m"
+    status_sec = "🔓 khóa sau {{.Seconds}}s"
+    password_prompt = "Mật khẩu  "
+    title = "🔒 Kho {{.Vault}}"
+    hint = "⏎ mở khóa · esc thoát"
+    open_error = "Không thể mở kho"
+    auth_error = "Sai mật khẩu"

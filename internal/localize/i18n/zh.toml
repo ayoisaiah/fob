@@ -18,6 +18,7 @@ fob [OPTIONS] [QUERY]
 
   [help.env]
     heading = "環境變數"
+    vault = "目前 shell 工作階段的預設保險庫名稱。"
     pass = "用於非互動式解鎖的保險庫主密碼。"
     new_pass = "以非互動方式執行 passwd 時的新保險庫主密碼。"
     backup_pass = "用於加密 Aegis 匯入或匯出的備份密碼。"
@@ -57,6 +58,12 @@ fob [OPTIONS] [QUERY]
   [cmd.passwd]
     usage = "變更保險庫的主密碼"
 
+  [cmd.keychain]
+    usage = "管理使用作業系統鑰匙圈自動解鎖保險庫"
+
+  [cmd.config]
+    usage = "初始化、定位或編輯設定檔"
+
 [flag]
   [flag.vault]
     usage = "依名稱選擇保險庫"
@@ -73,6 +80,15 @@ fob [OPTIONS] [QUERY]
   [flag.min_validity]
     usage = "等待直到驗證碼至少還有此剩餘時間（例如 10s）"
 
+  [flag.password]
+    usage = "提示輸入主密碼，而不使用作業系統鑰匙圈"
+
+  [flag.search]
+    usage = "啟動 TUI 時聚焦於搜尋欄"
+
+  [flag.privacy]
+    usage = "啟動 TUI 時啟用隱私模式"
+
 [tui]
   [tui.help]
     move = "移動"
@@ -85,17 +101,25 @@ fob [OPTIONS] [QUERY]
     pin = "釘選"
     pin_unpin = "釘選/取消釘選"
     edit = "編輯"
+    vaults = "保險庫"
+    privacy = "隱私"
     lock = "鎖定"
     help = "說明"
     quit = "離開"
     clear_leave = "清除 / 離開"
 
   [tui.toast]
+    copied = "✓ 已複製 {{.Label}}"
+    copied_valid_for = "✓ 已複製 {{.Label}} · 有效 {{.Seconds}} 秒"
+    copied_valid_in = "✓ 已複製 {{.Label}} · {{.Seconds}} 秒後有效"
     waiting_next = "正在等待下一個驗證碼（{{.Seconds}}秒）…"
     generate_error = "無法產生驗證碼"
     clipboard_unavailable = "無法使用剪貼簿"
     pin_error = "無法儲存釘選狀態"
     clipboard_clear_error = "無法清除剪貼簿"
+    privacy_selected = "◉ 僅顯示所選帳戶"
+    privacy_hidden = "◉ 已隱藏所有驗證碼"
+    privacy_off = "◉ 顯示所有驗證碼"
 
   [tui.status]
     seconds_left = "剩餘 {{.Seconds}} 秒"
@@ -146,9 +170,20 @@ fob [OPTIONS] [QUERY]
   [tui.detail]
     next = "下一個 {{.Code}}"
     type = "類型"
+    counter = "計數器"
     period = "週期"
     digits = "位數"
     algorithm = "演算法"
+
+  [tui.vaults]
+    title = "切換保險庫"
+    current = "（目前）"
+    switch = "切換"
+    unlock = "解鎖"
+    back = "返回"
+    list_error = "無法列出保險庫"
+    missing = "保險庫 '{{.Vault}}' 已不存在"
+    switched = "✓ 已切換至 {{.Vault}}"
 
   [tui.lock]
     status_min = "🔓 {{.Minutes}} 分鐘後鎖定"

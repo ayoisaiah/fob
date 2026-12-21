@@ -18,6 +18,7 @@ fob [OPTIONS] [QUERY]
 
   [help.env]
     heading = "متغيرات البيئة"
+    vault = "اسم الخزنة الافتراضي لجلسة الطرفية الحالية."
     pass = "كلمة المرور الرئيسية للخزنة لفتحها بدون تفاعل."
     new_pass = "كلمة المرور الرئيسية الجديدة للخزنة عند تشغيل passwd بدون تفاعل."
     backup_pass = "كلمة مرور النسخ الاحتياطي لاستيراد أو تصدير Aegis المشفر."
@@ -57,6 +58,12 @@ fob [OPTIONS] [QUERY]
   [cmd.passwd]
     usage = "تغيير كلمة المرور الرئيسية للخزنة"
 
+  [cmd.keychain]
+    usage = "إدارة الفتح التلقائي للخزنة باستخدام سلسلة مفاتيح النظام"
+
+  [cmd.config]
+    usage = "تهيئة ملف الإعدادات أو تحديد موقعه أو تعديله"
+
 [flag]
   [flag.vault]
     usage = "تحديد خزنة بالاسم"
@@ -73,6 +80,15 @@ fob [OPTIONS] [QUERY]
   [flag.min_validity]
     usage = "الانتظار حتى يتبقى للرمز هذه المدة على الأقل (مثل 10s)"
 
+  [flag.password]
+    usage = "اطلب كلمة المرور الرئيسية بدلاً من استخدام سلسلة مفاتيح النظام"
+
+  [flag.search]
+    usage = "بدء الواجهة التفاعلية مع التركيز على البحث"
+
+  [flag.privacy]
+    usage = "بدء الواجهة التفاعلية مع تفعيل وضع الخصوصية"
+
 [tui]
   [tui.help]
     move = "تحريك"
@@ -85,17 +101,25 @@ fob [OPTIONS] [QUERY]
     pin = "تثبيت"
     pin_unpin = "تثبيت/إلغاء"
     edit = "تعديل"
+    vaults = "خزائن"
+    privacy = "خصوصية"
     lock = "قفل"
     help = "مساعدة"
     quit = "خروج"
     clear_leave = "مسح / مغادرة"
 
   [tui.toast]
+    copied = "✓ تم نسخ {{.Label}}"
+    copied_valid_for = "✓ تم نسخ {{.Label}} · صالح لمدة {{.Seconds}}ث"
+    copied_valid_in = "✓ تم نسخ {{.Label}} · صالح خلال {{.Seconds}}ث"
     waiting_next = "بانتظار الرمز التالي خلال {{.Seconds}}ث…"
     generate_error = "تعذر توليد الرمز"
     clipboard_unavailable = "الحافظة غير متاحة"
     pin_error = "تعذر حفظ التثبيت"
     clipboard_clear_error = "تعذر مسح الحافظة"
+    privacy_selected = "◉ الحساب المحدد فقط"
+    privacy_hidden = "◉ جميع الرموز مخفية"
+    privacy_off = "◉ جميع الرموز مرئية"
 
   [tui.status]
     seconds_left = "متبقي {{.Seconds}}ث"
@@ -146,9 +170,20 @@ fob [OPTIONS] [QUERY]
   [tui.detail]
     next = "التالي {{.Code}}"
     type = "النوع"
+    counter = "العداد"
     period = "المدة"
     digits = "الأرقام"
     algorithm = "الخوارزمية"
+
+  [tui.vaults]
+    title = "تبديل الخزنة"
+    current = "(الحالية)"
+    switch = "تبديل"
+    unlock = "فتح"
+    back = "رجوع"
+    list_error = "تعذّر عرض قائمة الخزائن"
+    missing = "الخزنة '{{.Vault}}' لم تعد موجودة"
+    switched = "✓ تم التبديل إلى {{.Vault}}"
 
   [tui.lock]
     status_min = "🔓 يُقفل خلال {{.Minutes}}د"

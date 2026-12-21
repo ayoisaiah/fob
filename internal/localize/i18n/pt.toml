@@ -18,6 +18,7 @@ fob [OPTIONS] [QUERY]
 
   [help.env]
     heading = "VARIÁVEIS DE AMBIENTE"
+    vault = "Nome do cofre padrão para a sessão de shell atual."
     pass = "Senha mestra do cofre para desbloqueio não interativo."
     new_pass = "Nova senha mestra do cofre ao executar passwd de forma não interativa."
     backup_pass = "Senha de backup para importação ou exportação criptografada do Aegis."
@@ -57,6 +58,12 @@ Execute 'fob <command> --help' para mais informações sobre um comando.
   [cmd.passwd]
     usage = "Alterar a senha mestra de um cofre"
 
+  [cmd.keychain]
+    usage = "Gerenciar o desbloqueio automático com o chaveiro do sistema"
+
+  [cmd.config]
+    usage = "Inicializar, localizar ou editar o arquivo de configuração"
+
 [flag]
   [flag.vault]
     usage = "Selecionar um cofre pelo nome"
@@ -73,6 +80,15 @@ Execute 'fob <command> --help' para mais informações sobre um comando.
   [flag.min_validity]
     usage = "Aguardar até que o código tenha pelo menos este tempo restante (ex. 10s)"
 
+  [flag.password]
+    usage = "Solicitar a senha mestra em vez de usar o chaveiro do sistema"
+
+  [flag.search]
+    usage = "Iniciar a TUI com a busca em foco"
+
+  [flag.privacy]
+    usage = "Iniciar a TUI com o modo de privacidade ativado"
+
 [tui]
   [tui.help]
     move = "mover"
@@ -85,17 +101,25 @@ Execute 'fob <command> --help' para mais informações sobre um comando.
     pin = "fixar"
     pin_unpin = "fixar/desafixar"
     edit = "editar"
+    vaults = "cofres"
+    privacy = "privacidade"
     lock = "bloquear"
     help = "ajuda"
     quit = "sair"
     clear_leave = "limpar / sair"
 
   [tui.toast]
+    copied = "✓ {{.Label}} copiado"
+    copied_valid_for = "✓ {{.Label}} copiado · válido por {{.Seconds}}s"
+    copied_valid_in = "✓ {{.Label}} copiado · válido em {{.Seconds}}s"
     waiting_next = "Aguardando {{.Seconds}}s pelo próximo código…"
     generate_error = "Não foi possível gerar o código"
     clipboard_unavailable = "área de transferência indisponível"
     pin_error = "Não foi possível salvar a fixação"
     clipboard_clear_error = "Não foi possível limpar a área de transferência"
+    privacy_selected = "◉ apenas conta selecionada"
+    privacy_hidden = "◉ todos os códigos ocultos"
+    privacy_off = "◉ todos os códigos visíveis"
 
   [tui.status]
     seconds_left = "{{.Seconds}}s restantes"
@@ -146,9 +170,20 @@ Execute 'fob <command> --help' para mais informações sobre um comando.
   [tui.detail]
     next = "próximo {{.Code}}"
     type = "Tipo"
+    counter = "Contador"
     period = "Período"
     digits = "Dígitos"
     algorithm = "Algoritmo"
+
+  [tui.vaults]
+    title = "Trocar cofre"
+    current = "(atual)"
+    switch = "trocar"
+    unlock = "desbloquear"
+    back = "voltar"
+    list_error = "Não foi possível listar os cofres"
+    missing = "O cofre '{{.Vault}}' não existe mais"
+    switched = "✓ Alterado para {{.Vault}}"
 
   [tui.lock]
     status_min = "🔓 bloqueia em {{.Minutes}}m"

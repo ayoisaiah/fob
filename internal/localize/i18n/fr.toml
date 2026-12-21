@@ -18,6 +18,7 @@ fob [OPTIONS] [QUERY]
 
   [help.env]
     heading = "VARIABLES D'ENVIRONNEMENT"
+    vault = "Nom du coffre par défaut pour la session shell actuelle."
     pass = "Mot de passe principal du coffre pour le déverrouillage non interactif."
     new_pass = "Nouveau mot de passe principal lors de l'exécution non interactive de passwd."
     backup_pass = "Mot de passe de sauvegarde pour l'import ou l'export Aegis chiffré."
@@ -57,6 +58,12 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
   [cmd.passwd]
     usage = "Changer le mot de passe principal d'un coffre"
 
+  [cmd.keychain]
+    usage = "Gérer le déverrouillage automatique avec le trousseau du système"
+
+  [cmd.config]
+    usage = "Initialiser, localiser ou modifier le fichier de configuration"
+
 [flag]
   [flag.vault]
     usage = "Sélectionner un coffre par son nom"
@@ -73,6 +80,15 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
   [flag.min_validity]
     usage = "Attendre qu'il reste au moins cette durée au code (ex. 10s)"
 
+  [flag.password]
+    usage = "Demander le mot de passe principal au lieu d'utiliser le trousseau"
+
+  [flag.search]
+    usage = "Démarrer la TUI avec la recherche active"
+
+  [flag.privacy]
+    usage = "Démarrer la TUI avec le mode confidentialité activé"
+
 [tui]
   [tui.help]
     move = "déplacer"
@@ -85,17 +101,25 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
     pin = "épingler"
     pin_unpin = "épingler/détacher"
     edit = "modifier"
+    vaults = "coffres"
+    privacy = "confidentialité"
     lock = "verrouiller"
     help = "aide"
     quit = "quitter"
     clear_leave = "effacer / quitter"
 
   [tui.toast]
+    copied = "✓ {{.Label}} copié"
+    copied_valid_for = "✓ {{.Label}} copié · valide pendant {{.Seconds}}s"
+    copied_valid_in = "✓ {{.Label}} copié · valide dans {{.Seconds}}s"
     waiting_next = "Attente du prochain code ({{.Seconds}}s)…"
     generate_error = "Impossible de générer le code"
     clipboard_unavailable = "presse-papiers indisponible"
     pin_error = "Impossible d'enregistrer l'épinglage"
     clipboard_clear_error = "Impossible d'effacer le presse-papiers"
+    privacy_selected = "◉ compte sélectionné uniquement"
+    privacy_hidden = "◉ tous les codes masqués"
+    privacy_off = "◉ tous les codes visibles"
 
   [tui.status]
     seconds_left = "{{.Seconds}}s restantes"
@@ -146,9 +170,20 @@ Exécutez 'fob <command> --help' pour plus d'informations sur une commande.
   [tui.detail]
     next = "suivant {{.Code}}"
     type = "Type"
+    counter = "Compteur"
     period = "Période"
     digits = "Chiffres"
     algorithm = "Algorithme"
+
+  [tui.vaults]
+    title = "Changer de coffre"
+    current = "(actuel)"
+    switch = "changer"
+    unlock = "déverrouiller"
+    back = "retour"
+    list_error = "Impossible de lister les coffres"
+    missing = "Le coffre '{{.Vault}}' n'existe plus"
+    switched = "✓ Basculé vers {{.Vault}}"
 
   [tui.lock]
     status_min = "🔓 verrouillage dans {{.Minutes}}m"

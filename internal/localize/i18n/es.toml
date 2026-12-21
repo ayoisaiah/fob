@@ -18,6 +18,7 @@ fob [OPTIONS] [QUERY]
 
   [help.env]
     heading = "VARIABLES DE ENTORNO"
+    vault = "Nombre de bóveda predeterminado para la sesión actual."
     pass = "Contraseña maestra del almacén para desbloqueo no interactivo."
     new_pass = "Nueva contraseña maestra al ejecutar passwd de forma no interactiva."
     backup_pass = "Contraseña de respaldo para importar o exportar copias cifradas de Aegis."
@@ -57,6 +58,12 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
   [cmd.passwd]
     usage = "Cambiar la contraseña maestra de un almacén"
 
+  [cmd.keychain]
+    usage = "Administrar el desbloqueo automático con el llavero del sistema"
+
+  [cmd.config]
+    usage = "Inicializar, localizar o editar el archivo de configuración"
+
 [flag]
   [flag.vault]
     usage = "Seleccionar un almacén por nombre"
@@ -73,6 +80,15 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
   [flag.min_validity]
     usage = "Esperar hasta que al código le quede al menos este tiempo (p. ej. 10s)"
 
+  [flag.password]
+    usage = "Solicitar la contraseña maestra en lugar de usar el llavero del sistema"
+
+  [flag.search]
+    usage = "Iniciar la TUI con la búsqueda enfocada"
+
+  [flag.privacy]
+    usage = "Iniciar la TUI con el modo de privacidad activado"
+
 [tui]
   [tui.help]
     move = "mover"
@@ -85,17 +101,25 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
     pin = "fijar"
     pin_unpin = "fijar/desfijar"
     edit = "editar"
+    vaults = "bóvedas"
+    privacy = "privacidad"
     lock = "bloquear"
     help = "ayuda"
     quit = "salir"
     clear_leave = "limpiar / salir"
 
   [tui.toast]
+    copied = "✓ {{.Label}} copiado"
+    copied_valid_for = "✓ {{.Label}} copiado · válido por {{.Seconds}}s"
+    copied_valid_in = "✓ {{.Label}} copiado · válido en {{.Seconds}}s"
     waiting_next = "Esperando {{.Seconds}}s al siguiente código…"
     generate_error = "No se pudo generar el código"
     clipboard_unavailable = "portapapeles no disponible"
     pin_error = "No se pudo guardar el fijado"
     clipboard_clear_error = "No se pudo limpiar el portapapeles"
+    privacy_selected = "◉ solo cuenta seleccionada"
+    privacy_hidden = "◉ todos los códigos ocultos"
+    privacy_off = "◉ todos los códigos visibles"
 
   [tui.status]
     seconds_left = "quedan {{.Seconds}}s"
@@ -146,9 +170,20 @@ Ejecute 'fob <command> --help' para más información sobre un comando.
   [tui.detail]
     next = "siguiente {{.Code}}"
     type = "Tipo"
+    counter = "Contador"
     period = "Periodo"
     digits = "Dígitos"
     algorithm = "Algoritmo"
+
+  [tui.vaults]
+    title = "Cambiar bóveda"
+    current = "(actual)"
+    switch = "cambiar"
+    unlock = "desbloquear"
+    back = "volver"
+    list_error = "No se pudieron listar las bóvedas"
+    missing = "La bóveda '{{.Vault}}' ya no existe"
+    switched = "✓ Cambiado a {{.Vault}}"
 
   [tui.lock]
     status_min = "🔓 bloquea en {{.Minutes}}m"

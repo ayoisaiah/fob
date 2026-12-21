@@ -2,15 +2,84 @@
 package localize
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
+	"github.com/BurntSushi/toml"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 )
+
+func flattenTOMLKeys(m map[string]any, prefix string, out map[string]bool) {
+	for k, v := range m {
+		key := k
+		if prefix != "" {
+			key = prefix + "." + k
+		}
+
+		if sub, ok := v.(map[string]any); ok {
+			flattenTOMLKeys(sub, key, out)
+			continue
+		}
+
+		out[key] = true
+	}
+}
+
+func TestAllLocalesHaveFullParityWithEnglish(t *testing.T) {
+	t.Parallel()
+
+	entries, err := i18nFS.ReadDir("i18n")
+	if err != nil {
+		t.Fatalf("read i18n dir: %v", err)
+	}
+
+	readKeys := func(name string) map[string]bool {
+		t.Helper()
+
+		data, err := i18nFS.ReadFile("i18n/" + name)
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+
+		var raw map[string]any
+		if err := toml.Unmarshal(data, &raw); err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+
+		keys := make(map[string]bool)
+		flattenTOMLKeys(raw, "", keys)
+
+		return keys
+	}
+
+	enKeys := readKeys("en.toml")
+
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == "en.toml" {
+			continue
+		}
+
+		locKeys := readKeys(name)
+		for _, k := range slices.Sorted(maps.Keys(enKeys)) {
+			if !locKeys[k] {
+				t.Errorf("%s missing key %q present in en.toml", name, k)
+			}
+		}
+
+		for _, k := range slices.Sorted(maps.Keys(locKeys)) {
+			if !enKeys[k] {
+				t.Errorf("%s has extra key %q not in en.toml", name, k)
+			}
+		}
+	}
+}
 
 func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 	t.Parallel()
 
-	locales := []string{"en", "ar", "de", "es", "fr", "pt", "ru", "zh"}
+	locales := []string{"en", "ar", "de", "es", "fr", "pt", "ru", "vi", "zh"}
 
 	ids := []string{
 		"app.usage",

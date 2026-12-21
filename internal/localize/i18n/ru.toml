@@ -18,6 +18,7 @@ fob [OPTIONS] [QUERY]
 
   [help.env]
     heading = "ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ"
+    vault = "Имя хранилища по умолчанию для текущей сессии."
     pass = "Мастер-пароль хранилища для неинтерактивной разблокировки."
     new_pass = "Новый мастер-пароль при неинтерактивном запуске passwd."
     backup_pass = "Пароль резервной копии для шифрованного импорта или экспорта Aegis."
@@ -57,6 +58,12 @@ fob [OPTIONS] [QUERY]
   [cmd.passwd]
     usage = "Изменить мастер-пароль хранилища"
 
+  [cmd.keychain]
+    usage = "Управление автоматической разблокировкой через связку ключей ОС"
+
+  [cmd.config]
+    usage = "Инициализировать, найти или отредактировать файл конфигурации"
+
 [flag]
   [flag.vault]
     usage = "Выбрать хранилище по имени"
@@ -73,6 +80,15 @@ fob [OPTIONS] [QUERY]
   [flag.min_validity]
     usage = "Подождать, пока у кода не останется хотя бы указанное время (напр. 10s)"
 
+  [flag.password]
+    usage = "Запросить мастер-пароль вместо использования связки ключей ОС"
+
+  [flag.search]
+    usage = "Запустить TUI с фокусом на поиске"
+
+  [flag.privacy]
+    usage = "Запустить TUI с включённым режимом конфиденциальности"
+
 [tui]
   [tui.help]
     move = "перемещение"
@@ -85,17 +101,25 @@ fob [OPTIONS] [QUERY]
     pin = "закрепить"
     pin_unpin = "закрепить/открепить"
     edit = "изменить"
+    vaults = "хранилища"
+    privacy = "приватность"
     lock = "заблокировать"
     help = "справка"
     quit = "выход"
     clear_leave = "очистить / выйти"
 
   [tui.toast]
+    copied = "✓ Скопировано: {{.Label}}"
+    copied_valid_for = "✓ Скопировано: {{.Label}} · действует {{.Seconds}}с"
+    copied_valid_in = "✓ Скопировано: {{.Label}} · будет действовать через {{.Seconds}}с"
     waiting_next = "Ожидание следующего кода ({{.Seconds}}с)…"
     generate_error = "Не удалось сгенерировать код"
     clipboard_unavailable = "буфер обмена недоступен"
     pin_error = "Не удалось сохранить закрепление"
     clipboard_clear_error = "Не удалось очистить буфер обмена"
+    privacy_selected = "◉ только выбранная учётная запись"
+    privacy_hidden = "◉ все коды скрыты"
+    privacy_off = "◉ все коды видимы"
 
   [tui.status]
     seconds_left = "осталось {{.Seconds}}с"
@@ -146,9 +170,20 @@ fob [OPTIONS] [QUERY]
   [tui.detail]
     next = "след. {{.Code}}"
     type = "Тип"
+    counter = "Счётчик"
     period = "Период"
     digits = "Цифры"
     algorithm = "Алгоритм"
+
+  [tui.vaults]
+    title = "Сменить хранилище"
+    current = "(текущее)"
+    switch = "переключить"
+    unlock = "разблокировать"
+    back = "назад"
+    list_error = "Не удалось получить список хранилищ"
+    missing = "Хранилище '{{.Vault}}' больше не существует"
+    switched = "✓ Переключено на {{.Vault}}"
 
   [tui.lock]
     status_min = "🔓 блок. через {{.Minutes}}м"
