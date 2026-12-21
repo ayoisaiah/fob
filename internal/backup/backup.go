@@ -20,18 +20,14 @@ type PasswordFunc func() (string, error)
 
 // Format describes a backup serialization format in the registry.
 type Format struct {
-	Parse             func(data []byte, password PasswordFunc) ([]account.Entry, int, error)
-	Write             func(entries []account.Entry) ([]byte, error)
-	Encrypt           func(entries []account.Entry, password string) ([]byte, error) // nil if unsupported
-	Name              string
-	Aliases           []string
-	Types             []account.Type
-	MaxCounter        uint64
-	MinYandexPIN      int
-	MaxYandexPIN      int
-	StrictSteamDigits bool
-	StrictSteamParams bool
-	StrictYandex      bool
+	Parse       func(data []byte, password PasswordFunc) ([]account.Entry, int, error)
+	Write       func(entries []account.Entry) ([]byte, error)
+	Encrypt     func(entries []account.Entry, password string) ([]byte, error)
+	checkExport func(*account.Entry) error
+	Name        string
+	Aliases     []string
+	Types       []account.Type
+	MaxCounter  uint64
 }
 
 const (
@@ -195,10 +191,8 @@ func (f *Format) checkTypes(entries []account.Entry) error {
 }
 
 const (
-	yandexKeySize      = 16
-	fullYandexKeySize  = 26
-	minYandexPinLength = 4
-	maxYandexPinLength = 16
+	yandexKeySize     = 16
+	fullYandexKeySize = 26
 )
 
 func (f *Format) checkEntry(e *account.Entry) error {
@@ -211,37 +205,33 @@ func (f *Format) checkEntry(e *account.Entry) error {
 		return errors.New("counter out of range")
 	}
 
-	if typ == account.TypeSteam && f.StrictSteamDigits && e.Digits != otp.SteamDigits {
-		return fmt.Errorf("%s uses %d Steam characters", f.Name, otp.SteamDigits)
+	if f.checkExport != nil {
+		return f.checkExport(e)
 	}
 
-	if typ == account.TypeYandex && f.StrictYandex {
-		key, err := otp.DecodeSecret(e.Secret)
-		clear(key)
+	return nil
+}
 
-		if err != nil || len(key) != yandexKeySize {
-			return errors.New("invalid Yandex key length")
-		}
-
-		if f.MinYandexPIN > 0 && (len(e.PIN) < f.MinYandexPIN || len(e.PIN) > f.MaxYandexPIN) {
-			return errors.New("invalid Yandex PIN length")
-		}
-
-		defaults := account.Entry{Type: typ}
-		defaults.ApplyDefaults()
-
-		if e.Period != defaults.Period || e.Digits != defaults.Digits {
-			return errors.New("cannot preserve custom OTP settings")
-		}
+// Aegis and Stratum store a 16-byte Yandex key with fixed OTP settings.
+func checkYandexExport(e *account.Entry) error {
+	if e.EffectiveType() != account.TypeYandex {
+		return nil
 	}
 
-	if typ == account.TypeSteam && f.StrictSteamParams {
-		defaults := account.Entry{Type: typ}
-		defaults.ApplyDefaults()
+	key, err := otp.DecodeSecret(e.Secret)
+	clear(key)
 
-		if e.Period != defaults.Period || e.Digits != defaults.Digits {
-			return errors.New("cannot preserve custom OTP settings")
-		}
+	if err != nil || len(key) != yandexKeySize {
+		return errors.New("invalid Yandex key length")
+	}
+
+	return checkDefaultSettings(e)
+}
+
+func checkDefaultSettings(e *account.Entry) error {
+	scheme := account.SchemeFor(e.EffectiveType())
+	if e.Period != scheme.DefaultPeriod || e.Digits != scheme.DefaultDigits {
+		return errors.New("cannot preserve custom OTP settings")
 	}
 
 	return nil

@@ -725,3 +725,35 @@ func TestEncryptedPinOrder(t *testing.T) {
 		t.Fatalf("restored positions %d, %d", a.PinOrder, b.PinOrder)
 	}
 }
+
+func TestYandexExportRestrictions(t *testing.T) {
+	t.Parallel()
+
+	e := account.Entry{
+		Issuer: testGitHubIssuer,
+		Type:   account.TypeYandex,
+		Secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY",
+		PIN:    "123",
+	}
+	e.ApplyDefaults()
+
+	if _, err := backup.Write([]account.Entry{e}, backup.FormatAegis); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, size := range []int{3, 17} {
+		e.PIN = strings.Repeat("1", size)
+		if _, err := backup.Write([]account.Entry{e}, backup.FormatStratum); err == nil {
+			t.Fatalf("accepted %d-digit PIN", size)
+		}
+	}
+
+	e.PIN = "0123"
+
+	e.Period++
+	for _, format := range []string{backup.FormatAegis, backup.FormatStratum} {
+		if _, err := backup.Write([]account.Entry{e}, format); err == nil {
+			t.Fatalf("%s accepted custom Yandex period", format)
+		}
+	}
+}

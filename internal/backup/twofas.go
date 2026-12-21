@@ -8,14 +8,21 @@ import (
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/otp"
 )
 
 var twoFASFormat = Format{
-	Name:              Format2FAS,
-	Aliases:           []string{"twofas"},
-	Types:             totpHOTPSteamTypes,
-	MaxCounter:        math.MaxInt32,
-	StrictSteamDigits: true,
+	Name:       Format2FAS,
+	Aliases:    []string{"twofas"},
+	Types:      totpHOTPSteamTypes,
+	MaxCounter: math.MaxInt32,
+	checkExport: func(e *account.Entry) error {
+		if e.EffectiveType() == account.TypeSteam && e.Digits != otp.SteamDigits {
+			return fmt.Errorf("%s uses %d Steam characters", Format2FAS, otp.SteamDigits)
+		}
+
+		return nil
+	},
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parse2FASBackup(data)
 	},

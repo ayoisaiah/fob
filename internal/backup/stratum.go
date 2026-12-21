@@ -21,14 +21,23 @@ var stratumTypes = []account.Type{
 }
 
 var stratumFormat = Format{
-	Name:              FormatStratum,
-	Aliases:           []string{"authenticator-pro"},
-	Types:             allOTPTypes,
-	MaxCounter:        math.MaxInt64,
-	StrictSteamParams: true,
-	StrictYandex:      true,
-	MinYandexPIN:      minYandexPinLength,
-	MaxYandexPIN:      maxYandexPinLength,
+	Name:       FormatStratum,
+	Aliases:    []string{"authenticator-pro"},
+	Types:      allOTPTypes,
+	MaxCounter: math.MaxInt64,
+	checkExport: func(e *account.Entry) error {
+		const minPIN, maxPIN = 4, 16
+
+		if e.EffectiveType() == account.TypeSteam {
+			return checkDefaultSettings(e)
+		}
+
+		if e.EffectiveType() == account.TypeYandex && (len(e.PIN) < minPIN || len(e.PIN) > maxPIN) {
+			return errors.New("invalid Yandex PIN length")
+		}
+
+		return checkYandexExport(e)
+	},
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parseStratumBackup(data)
 	},

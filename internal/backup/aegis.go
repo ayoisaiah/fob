@@ -317,10 +317,10 @@ func openAegisGCM(key, ciphertext []byte, params aegisGCMParams) ([]byte, error)
 }
 
 var aegisFormat = Format{
-	Name:         FormatAegis,
-	Types:        allOTPTypes,
-	MaxCounter:   math.MaxInt64,
-	StrictYandex: true,
+	Name:        FormatAegis,
+	Types:       allOTPTypes,
+	MaxCounter:  math.MaxInt64,
+	checkExport: checkYandexExport,
 	Parse: func(data []byte, password PasswordFunc) ([]account.Entry, int, error) {
 		return parseAegisBackup(data, password)
 	},
