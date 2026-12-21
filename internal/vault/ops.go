@@ -201,6 +201,13 @@ func stageImport(
 ) (ImportResult, error) {
 	idx := newBatchIndex(items, len(entries))
 
+	nextPin := 0
+	for k := range items {
+		if items[k].PinOrder > nextPin {
+			nextPin = items[k].PinOrder
+		}
+	}
+
 	var res ImportResult
 
 	for i := range entries {
@@ -230,6 +237,11 @@ func stageImport(
 
 		if entry.CreatedAt.IsZero() {
 			entry.CreatedAt = time.Now()
+		}
+
+		if entry.PinOrder > 0 {
+			nextPin++
+			entry.PinOrder = nextPin
 		}
 
 		label := entry.Label()

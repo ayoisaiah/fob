@@ -320,7 +320,18 @@ func UnmarshalEncryptedBackup(
 	raw []byte,
 	passwordFn func() (string, error),
 ) ([]account.Entry, int, error) {
-	if _, _, _, _, err := decodeHeader(raw); err != nil {
+	//nolint:dogsled // Only slots are needed to validate KDF params.
+	_, _, slots, _, err := decodeHeader(raw)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	pwSlot, err := findPasswordSlot(slots)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if err := validateBackupArgon2Params(pwSlot.KDFParams); err != nil {
 		return nil, 0, err
 	}
 

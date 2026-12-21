@@ -73,7 +73,7 @@ func ParseAlgorithm(s string) (Algorithm, error) {
 	case "SHA512", "SHA-512":
 		return AlgoSHA512, nil
 	default:
-		return AlgoSHA1, errUnsupportedAlgorithm
+		return "", errUnsupportedAlgorithm
 	}
 }
 

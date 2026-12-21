@@ -19,6 +19,7 @@ const (
 	testSecret  = "JBSWY3DPEHPK3PXP"
 	testSecret2 = "GEZDGNBVGY3TQOJQ"
 	testSecret3 = "MZXW6YTB"
+	testSecret4 = "MFRGGZDFMZTWQ2LK"
 	oldIssuer   = "old"
 	testGitLab  = "gitlab"
 )
@@ -225,7 +226,7 @@ func TestVault_Operations(t *testing.T) {
 	err = v.Add(account.Entry{
 		Issuer:  testIssuer,
 		Account: testAccount,
-		Secret:  "MFRGGZDFMZTWQ2LK",
+		Secret:  testSecret4,
 		Digits:  6,
 		Period:  30,
 	}, false)
@@ -249,7 +250,7 @@ func TestVault_Operations(t *testing.T) {
 	if err := v.Add(account.Entry{
 		Issuer:  testIssuer,
 		Account: testAccount,
-		Secret:  "MFRGGZDFMZTWQ2LK",
+		Secret:  testSecret4,
 		Digits:  6,
 		Period:  30,
 	}, true); err != nil {
@@ -945,6 +946,46 @@ func TestPinOrderPersistence(t *testing.T) {
 			t.Fatalf("%s: got pinned=%v order=%d, want pinned=%v order=%d",
 				tc.label, it.IsPinned(), it.PinOrder, tc.wantPin, tc.wantOrder)
 		}
+	}
+}
+
+func TestStageImportRenumbersImportedPins(t *testing.T) {
+	t.Parallel()
+
+	items := map[string]account.Entry{
+		"Existing": {
+			Issuer:   "Existing",
+			Secret:   testSecret,
+			Digits:   6,
+			Period:   30,
+			PinOrder: 2,
+		},
+	}
+
+	imported := []account.Entry{
+		{Issuer: "FavA", Secret: testSecret4, Digits: 6, Period: 30, PinOrder: 1},
+		{Issuer: "FavB", Secret: "GEZDGNBVGY3TQOJQ", Digits: 6, Period: 30, PinOrder: 1},
+		{Issuer: "Plain", Secret: "KRSXG5CTMVRXEZLU", Digits: 6, Period: 30, PinOrder: 0},
+	}
+
+	if _, err := stageImport(items, imported, false); err != nil {
+		t.Fatalf("stageImport: %v", err)
+	}
+
+	if got := items["Existing"].PinOrder; got != 2 {
+		t.Errorf("Existing PinOrder = %d, want 2", got)
+	}
+
+	if got := items["FavA"].PinOrder; got != 3 {
+		t.Errorf("FavA PinOrder = %d, want 3", got)
+	}
+
+	if got := items["FavB"].PinOrder; got != 4 {
+		t.Errorf("FavB PinOrder = %d, want 4", got)
+	}
+
+	if got := items["Plain"].PinOrder; got != 0 {
+		t.Errorf("Plain PinOrder = %d, want 0", got)
 	}
 }
 

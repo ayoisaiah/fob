@@ -158,3 +158,44 @@ func TestSecurity_PermissionsTempCleanupAndKeychainFailure(t *testing.T) {
 		t.Fatalf("expected ErrKeychainDisabled on missing keychain entry, got %v", err)
 	}
 }
+
+func TestUnmarshalEncryptedBackupRejectsExcessiveArgon2BeforePrompt(t *testing.T) {
+	t.Parallel()
+
+	fileID, err := generateID("file id")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	slotID, err := generateID("slot id")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	raw := encodeHeader(fileID, []Slot{{
+		Type: SlotTypePassword,
+		ID:   slotID,
+		KDFParams: argon2Params{
+			Time:    maxBackupArgonTime + 1,
+			Memory:  maxBackupArgonMemory + 1024,
+			Threads: 1,
+		},
+		Salt:       make([]byte, defaultSaltLen),
+		Nonce:      make([]byte, gcmNonceLen),
+		WrappedDEK: make([]byte, wrappedDEKLen),
+	}})
+
+	prompted := false
+
+	_, _, err = UnmarshalEncryptedBackup(raw, func() (string, error) {
+		prompted = true
+		return "secret", nil
+	})
+	if err == nil || !errors.Is(err, ErrCorruptVault) {
+		t.Fatalf("expected ErrCorruptVault for excessive backup KDF params, got %v", err)
+	}
+
+	if prompted {
+		t.Fatal("passwordFn must not be called when backup Argon2 params exceed budget")
+	}
+}

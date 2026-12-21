@@ -44,6 +44,9 @@ const (
 	minArgonThreads uint8  = 1
 	maxArgonThreads uint8  = 16
 
+	maxBackupArgonTime   uint32 = 4
+	maxBackupArgonMemory uint32 = 256 * 1024 // 256 MiB in KiB
+
 	minSaltLen = 16
 	maxSaltLen = 64
 )
@@ -73,6 +76,18 @@ func validateArgon2Params(p argon2Params) error {
 
 	if p.Threads < minArgonThreads || p.Threads > maxArgonThreads {
 		return fmt.Errorf("%w: invalid kdf threads parameter", ErrCorruptVault)
+	}
+
+	return nil
+}
+
+func validateBackupArgon2Params(p argon2Params) error {
+	if err := validateArgon2Params(p); err != nil {
+		return err
+	}
+
+	if p.Time > maxBackupArgonTime || p.Memory > maxBackupArgonMemory {
+		return fmt.Errorf("%w: encrypted backup kdf parameters exceed safe limit", ErrCorruptVault)
 	}
 
 	return nil
