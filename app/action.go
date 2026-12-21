@@ -313,43 +313,67 @@ func waitForMinValidity(
 	now time.Time,
 	minValidity time.Duration,
 ) (time.Time, error) {
-	var wait time.Duration
+	// Limit a mixed-period query to one cycle of its longest account.
+	var longest time.Duration
 
 	for i := range items {
-		item := &items[i]
-		if !item.IsTimeBased() {
-			continue
-		}
-
-		period := time.Duration(item.Period) * time.Second
-		if minValidity > period {
-			return now, fmt.Errorf(
-				"min-validity (%s) exceeds account period (%ds)",
-				minValidity,
-				item.Period,
-			)
-		}
-
-		rem := otp.RemainingDuration(item.Period, now)
-		if rem < minValidity && rem > wait {
-			wait = rem
+		if items[i].IsTimeBased() {
+			longest = max(longest, time.Duration(items[i].Period)*time.Second)
 		}
 	}
 
-	if wait <= 0 {
-		return now, nil
+	deadline := now.Add(longest)
+
+	for {
+		var wait time.Duration
+
+		for i := range items {
+			delay, err := validityDelay(&items[i], now, minValidity)
+			if err != nil {
+				return now, err
+			}
+
+			wait = max(wait, delay)
+		}
+
+		if wait == 0 {
+			return now, nil
+		}
+
+		if now.Add(wait).After(deadline) {
+			return now, errors.New("no shared code window meets min-validity within one rotation")
+		}
+
+		if errW != nil {
+			fmt.Fprintln(errW, localize.Tf("tui.toast.waiting_next", map[string]any{
+				templateSeconds: ceilSeconds(wait),
+			}))
+		}
+
+		if err := sleepFunc(ctx, wait); err != nil {
+			return now, err
+		}
+
+		now = nowFunc()
+	}
+}
+
+func validityDelay(
+	item *account.Entry,
+	now time.Time,
+	minimum time.Duration,
+) (time.Duration, error) {
+	if minimum <= 0 || !item.IsTimeBased() {
+		return 0, nil
 	}
 
-	if errW != nil {
-		secs := ceilSeconds(wait)
-		fmt.Fprintln(errW, localize.Tf("tui.toast.waiting_next", map[string]any{
-			templateSeconds: secs,
-		}))
+	if minimum > time.Duration(item.Period)*time.Second {
+		return 0, fmt.Errorf("min-validity (%s) exceeds account period (%ds)", minimum, item.Period)
 	}
 
-	if err := sleepFunc(ctx, wait); err != nil {
-		return now, err
+	if remaining := otp.RemainingDuration(item.Period, now); remaining < minimum {
+		return remaining, nil
 	}
 
-	return nowFunc(), nil
+	return 0, nil
 }

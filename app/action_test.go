@@ -129,6 +129,24 @@ func TestWaitForMinValidity(t *testing.T) {
 		}
 	})
 
+	t.Run("recheck mixed periods after waiting", func(t *testing.T) {
+		now := time.Unix(25, 0)
+		nowFunc = func() time.Time { return now }
+		sleepFunc = func(_ context.Context, d time.Duration) error { now = now.Add(d); return nil }
+		multi := []account.Entry{{Period: 30}, {Period: 35}}
+
+		got, err := waitForMinValidity(t.Context(), nil, multi, now, 10*time.Second)
+		if err != nil || got.Unix() != 35 {
+			t.Fatalf("got %v, %v", got, err)
+		}
+
+		now = time.Unix(1, 0)
+		if _, err := waitForMinValidity(t.Context(), nil, multi, now, 30*time.Second); err == nil ||
+			now.Unix() > 36 {
+			t.Fatal("expected bounded wait for incompatible windows")
+		}
+	})
+
 	t.Run("exceeds period", func(t *testing.T) {
 		_, err := waitForMinValidity(t.Context(), nil, items, time.Unix(0, 0), 31*time.Second)
 		if err == nil || !strings.Contains(err.Error(), "exceeds account period") {

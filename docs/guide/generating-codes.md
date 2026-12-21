@@ -35,7 +35,7 @@ When copying a code that is about to expire, `--min-validity` waits until the ne
 fob code github:work --copy --min-validity 10s
 ```
 
-If `--min-validity` exceeds an account's rotation period, `fob` returns an error.
+If `--min-validity` exceeds an account's rotation period, `fob` returns an error. For multiple matches, `fob` checks all codes after each wait. It returns an error if another wait would take longer than one rotation of the slowest account in total.
 
 ## Scripting examples
 

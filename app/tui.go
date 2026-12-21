@@ -500,10 +500,17 @@ func (m *tuiModel) rowCopyGlyph(label string) string {
 }
 
 func (m *tuiModel) copyItem(it *account.Entry, next, quit bool) tea.Cmd {
-	if !next && it.IsTimeBased() && m.settings.smartCopy > 0 &&
-		m.settings.smartCopy <= time.Duration(it.Period)*time.Second {
-		rem := otp.RemainingDuration(it.Period, m.now)
-		if rem < m.settings.smartCopy {
+	if !next {
+		rem, err := validityDelay(it, m.now, m.settings.smartCopy)
+		if err != nil {
+			m.copyGen++
+			m.clearPendingCopy()
+			m.notify(err.Error())
+
+			return nil
+		}
+
+		if rem > 0 {
 			label := it.Label()
 			m.copyGen++
 			gen := m.copyGen

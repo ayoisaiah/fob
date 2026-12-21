@@ -1055,6 +1055,13 @@ func TestTUISmartCopy(t *testing.T) {
 
 	now := time.Unix(27, 0) // 3s remaining
 	m := newTUIAt(items, func() time.Time { return now })
+	m.settings.smartCopy = 31 * time.Second
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	if copied != "" || !strings.Contains(m.toast, "exceeds account period") {
+		t.Fatal("expected invalid minimum to prevent copy")
+	}
+
 	m.settings.smartCopy = 5 * time.Second
 
 	// Pressing enter with < 5s remaining waits instead of copying immediately.
