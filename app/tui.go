@@ -41,10 +41,10 @@ const (
 
 type (
 	TickMsg        time.Time
-	clearClipMsg   struct{ code string }
+	clearClipMsg   time.Time
 	pendingCopyMsg struct {
 		label string
-		gen   uint64 // incremented on new copy, lock, unlock, vault switch, edit, and delete
+		gen   uint64 // incremented on new copy, lock, vault switch, edit, and delete
 		quit  bool
 	}
 )
@@ -464,8 +464,9 @@ func (m *tuiModel) flushPendingClipboardClear(w io.Writer) {
 	}
 }
 
-func (m *tuiModel) handleClearClip(code string) {
-	if code == "" || code != m.pendingClearCode {
+func (m *tuiModel) handleClearClip(deadline time.Time) {
+	code := m.pendingClearCode
+	if code == "" || !deadline.Equal(m.pendingClearAt) {
 		return
 	}
 
@@ -575,9 +576,11 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 		return nil
 	}
 
+	deadline := m.pendingClearAt
+
 	return tea.Tick(
 		m.settings.clipboardClear,
-		func(time.Time) tea.Msg { return clearClipMsg{code} },
+		func(time.Time) tea.Msg { return clearClipMsg(deadline) },
 	)
 }
 
@@ -724,7 +727,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.applyTheme(msg.IsDark())
 		}
 	case clearClipMsg:
-		m.handleClearClip(msg.code)
+		m.handleClearClip(time.Time(msg))
 	case pendingCopyMsg:
 		if msg.gen != m.copyGen {
 			return m, nil

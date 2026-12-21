@@ -56,7 +56,8 @@ func TestClipboard(t *testing.T) {
 	defer func() { writeClipboard = old }()
 
 	it := account.Entry{Issuer: "example", Period: 60, Digits: 8, Secret: testTUISecret}
-	m := newTUIAt([]account.Entry{it}, func() time.Time { return time.Unix(25, 0) })
+	now := time.Unix(25, 0)
+	m := newTUIAt([]account.Entry{it}, func() time.Time { return now })
 
 	var clip string
 
@@ -69,15 +70,27 @@ func TestClipboard(t *testing.T) {
 		t.Fatal("incorrect next copy")
 	}
 
-	m.Update(clearClipMsg{want})
+	first := m.pendingClearAt
+	now = now.Add(time.Second)
+
+	m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	m.Update(clearClipMsg(first))
+
+	if clip != want {
+		t.Fatal("earlier timer cleared a repeated copy")
+	}
+
+	m.Update(clearClipMsg(m.pendingClearAt))
 
 	if clip != "" {
 		t.Fatal("code left on clipboard")
 	}
 
+	m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+
 	clip = "other"
 
-	m.Update(clearClipMsg{want})
+	m.Update(clearClipMsg(m.pendingClearAt))
 
 	if clip != "other" {
 		t.Fatal("overwrote newer clipboard contents")

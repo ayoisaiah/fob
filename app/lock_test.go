@@ -50,6 +50,7 @@ func TestIdleLock(t *testing.T) {
 
 	clip := "test"
 	m.pendingClearCode = clip
+	m.pendingClearAt = now.Add(30 * time.Second)
 	now = now.Add(30 * time.Second)
 
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -66,7 +67,7 @@ func TestIdleLock(t *testing.T) {
 	m.readClip = func() string { return clip }
 	writeClipboard = func(s string) error { clip = s; return nil }
 
-	m.Update(clearClipMsg{clip})
+	m.Update(clearClipMsg(now))
 
 	if clip != "" || m.screen != screenLocked {
 		t.Fatal("pending clear while locked failed")
