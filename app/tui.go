@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"slices"
 	"time"
@@ -85,8 +86,10 @@ type copiedToast struct {
 	label     string
 }
 
-// Only these settings and hooks survive a lock or vault switch.
+// Cleanup belongs to the program even when the active vault changes.
 type tuiSession struct {
+	pendingClearCode  string
+	pendingClearAt    time.Time
 	readClip          func() string
 	readEnrollClip    func() (*account.Entry, error)
 	nowFunc           func() time.Time
@@ -97,8 +100,6 @@ type tuiSession struct {
 }
 
 type clipboardState struct {
-	pendingClearCode string
-	pendingClearAt   time.Time
 	pendingCopyAt    time.Time
 	copied           *copiedToast
 	pendingCopyLabel string
@@ -289,7 +290,7 @@ func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 	}
 
 	p := tea.NewProgram(m)
-	defer m.flushPendingClipboardClear()
+	defer m.flushPendingClipboardClear(cmd.ErrWriter)
 
 	if _, err := p.Run(); err != nil {
 		return err
@@ -456,33 +457,22 @@ func (m *tuiModel) clearPendingCopy() {
 	m.pendingCopyLabel = ""
 }
 
-func (m *tuiModel) flushPendingClipboardClear() {
-	if m.pendingClearCode == "" {
-		return
+func (m *tuiModel) flushPendingClipboardClear(w io.Writer) {
+	if m.pendingClearCode != "" {
+		remaining := max(time.Millisecond, m.pendingClearAt.Sub(m.nowFunc()))
+		scheduleClearOrWarn(w, m.pendingClearCode, remaining)
 	}
+}
 
-	remaining := m.pendingClearAt.Sub(m.now)
-	if remaining <= 0 {
-		remaining = time.Millisecond
-	}
-
-	if err := scheduleClipboardClear(m.pendingClearCode, remaining); err != nil {
-		// Clear immediately if the helper cannot take over before the session ends.
-		m.handleClearClip(m.pendingClearCode)
+func (m *tuiModel) handleClearClip(code string) {
+	if code == "" || code != m.pendingClearCode {
 		return
 	}
 
 	m.pendingClearCode = ""
 	m.pendingClearAt = time.Time{}
-}
 
-func (m *tuiModel) handleClearClip(code string) {
-	if code == m.pendingClearCode {
-		m.pendingClearCode = ""
-		m.pendingClearAt = time.Time{}
-	}
-
-	if code != "" && m.readClip() == code && writeClipboard("") != nil {
+	if m.readClip() == code && writeClipboard("") != nil {
 		m.notify(localize.T("tui.toast.clipboard_clear_error"))
 	}
 }
@@ -559,8 +549,6 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 	}
 
 	if quit {
-		m.flushPendingClipboardClear()
-
 		return tea.Quit
 	}
 
@@ -830,7 +818,6 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if msg.String() == keyCtrlC {
-		m.flushPendingClipboardClear()
 		return tea.Quit
 	}
 
@@ -886,7 +873,6 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, keys.lock):
 		m.lock()
 	case key.Matches(msg, keys.quit):
-		m.flushPendingClipboardClear()
 		return tea.Quit
 	case key.Matches(msg, keys.search):
 		m.searching = true

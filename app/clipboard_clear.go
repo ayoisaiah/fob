@@ -22,6 +22,12 @@ const (
 
 var scheduleClipboardClear = defaultScheduleClipboardClear
 
+func scheduleClearOrWarn(w io.Writer, code string, delay time.Duration) {
+	if err := scheduleClipboardClear(code, delay); err != nil {
+		fmt.Fprintf(w, "warning: could not schedule clipboard clear: %v\n", err)
+	}
+}
+
 func newClearClipboardCmd() *cli.Command {
 	return &cli.Command{
 		Name:   clearClipboardCmdName,

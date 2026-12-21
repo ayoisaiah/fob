@@ -48,6 +48,8 @@ func TestIdleLock(t *testing.T) {
 	m.Update(TickMsg(now))
 	check("30s")
 
+	clip := "test"
+	m.pendingClearCode = clip
 	now = now.Add(30 * time.Second)
 
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -61,7 +63,6 @@ func TestIdleLock(t *testing.T) {
 	old := writeClipboard
 	defer func() { writeClipboard = old }()
 
-	clip := "test"
 	m.readClip = func() string { return clip }
 	writeClipboard = func(s string) error { clip = s; return nil }
 

@@ -27,7 +27,7 @@ Every vault update acquires an exclusive lock file (`<vault>.lock`) and writes c
 - **Password file permissions**: `--password-file` requires mode `0600` on Unix.
 - **Child process hygiene**: Password environment variables (`FOB_PASS`, `FOB_NEW_PASS`, `FOB_BACKUP_PASS`) are stripped from child processes such as editors (`fob config edit`) and clipboard helpers.
 - **Error redaction**: Error messages intentionally omit secrets, raw `otpauth://` URIs, and backup payloads.
-- **Clipboard auto-clear**: Copied codes are cleared after `clipboard_clear` (default `30s`) if `fob` is still running and the clipboard still contains that code.
+- **Clipboard auto-clear**: Copied codes are cleared after `clipboard_clear` (default `30s`) if the clipboard still contains that code. On exit, `fob` schedules the remaining delay. If scheduling fails, it warns you and leaves the clipboard unchanged.
 - **Memory clearing**: Switching vaults or locking the TUI clears decrypted vault state in memory (best-effort; Go strings and parser buffers may persist until GC).
 
 ## OS keychain trade-offs

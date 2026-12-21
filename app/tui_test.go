@@ -2245,7 +2245,9 @@ func TestClipboardCleanupOnExit(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			now := time.Unix(10, 0)
 			m := newTUIAt(
-				[]account.Entry{{Issuer: "test", Secret: testCopySecret, Period: 30, Digits: 6}},
+				[]account.Entry{
+					{Issuer: testGitHubIssuer, Secret: testCopySecret, Period: 30, Digits: 6},
+				},
 				func() time.Time { return now },
 			)
 			m.settings.clipboardClear = 30 * time.Second
@@ -2284,7 +2286,7 @@ func TestClipboardCleanupOnExit(t *testing.T) {
 				case "lock vault":
 					m.lock()
 				case "switch":
-					m.applySwitchedVault("test", "test", &vault.Vault{})
+					m.applySwitchedVault(workVaultName, "vault-work.enc", &vault.Vault{})
 				}
 
 				_, cmd = m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
@@ -2298,9 +2300,14 @@ func TestClipboardCleanupOnExit(t *testing.T) {
 				t.Fatal("did not quit")
 			}
 
+			var warnings strings.Builder
+			m.flushPendingClipboardClear(&warnings)
+
 			if action == failure {
-				if clip != "" {
-					t.Fatal("clipboard not cleared on helper failure")
+				if clip == "" ||
+					!strings.Contains(warnings.String(), "could not schedule clipboard clear") ||
+					strings.Contains(warnings.String(), clip) {
+					t.Fatal("expected warning without erasing or disclosing the code")
 				}
 
 				return

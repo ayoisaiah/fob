@@ -35,7 +35,7 @@ You can also enable `search_on_start` and `privacy_mode` permanently in [`config
 | `n` | Copy next code |
 | `1`–`9` | Copy pinned account by position |
 
-Copied codes are automatically cleared from the clipboard after `clipboard_clear` (default `30s`) as long as `fob` is still running and the clipboard still holds that code.
+Copied codes are automatically cleared from the clipboard after `clipboard_clear` (default `30s`) if the clipboard still holds that code. On exit, `fob` schedules the remaining delay. If scheduling fails, it warns you and leaves the clipboard unchanged.
 
 If the remaining validity is shorter than `min_validity` (default `5s`), `fob` waits for the next code window before copying. Selecting and copying another account cancels any pending wait.
 

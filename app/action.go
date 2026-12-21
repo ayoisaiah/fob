@@ -247,13 +247,7 @@ func lookupCode(
 			}
 
 			if cfg.ClipboardClear > 0 {
-				if err := scheduleClipboardClear(matches[0].Code, cfg.ClipboardClear); err != nil {
-					fmt.Fprintf(
-						cmd.ErrWriter,
-						"warning: could not schedule clipboard clear: %v\n",
-						err,
-					)
-				}
+				scheduleClearOrWarn(cmd.ErrWriter, matches[0].Code, cfg.ClipboardClear)
 			}
 
 			if !opts.raw && !opts.jsonOut {

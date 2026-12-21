@@ -38,8 +38,6 @@ func (m *tuiModel) lockStatus() string {
 }
 
 func (m *tuiModel) endVaultSession() {
-	m.flushPendingClipboardClear()
-
 	m.copyGen++
 	if m.unlocked != nil {
 		m.unlocked.Lock()
