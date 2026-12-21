@@ -34,11 +34,7 @@ func newYesFlag() *cli.BoolFlag {
 
 var (
 	VersionString      = "dev"
-	versionPrinterOnce sync.Once
-)
-
-func initVersionPrinter() {
-	versionPrinterOnce.Do(func() {
+	initVersionPrinter = sync.OnceFunc(func() {
 		oldVersionPrinter := cli.VersionPrinter
 		cli.VersionPrinter = func(cmd *cli.Command) {
 			oldVersionPrinter(cmd)
@@ -59,7 +55,7 @@ func initVersionPrinter() {
 			)
 		}
 	})
-}
+)
 
 func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 	initVersionPrinter()

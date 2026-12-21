@@ -3,7 +3,7 @@ package app_test
 import (
 	"bytes"
 	"encoding/base32"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"image/jpeg"
@@ -719,7 +719,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 
 	for i := range 11 {
 		secret := base32.StdEncoding.WithPadding(base32.NoPadding).
-			EncodeToString([]byte(fmt.Sprintf("batch-secret-%02d", i)))
+			EncodeToString(fmt.Appendf(nil, "batch-secret-%02d", i))
 		fmt.Fprintf(
 			&batchLines,
 			"otpauth://totp/Batch%02d:u%02d?secret=%s&issuer=Batch%02d\n",

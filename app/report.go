@@ -2,7 +2,8 @@ package app
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -192,7 +193,7 @@ type listEntryJSON struct {
 	Algorithm string `json:"algorithm"`
 	Digits    int    `json:"digits"`
 	Period    int    `json:"period"`
-	Pinned    bool   `json:"pinned,omitempty"`
+	Pinned    bool   `json:"pinned,omitzero"`
 }
 
 func printListJSON(w io.Writer, items []account.Entry) error {
@@ -271,11 +272,13 @@ func printImportDiffJSON(w io.Writer, diff *vault.ImportDiff, skipped int) error
 }
 
 func writeJSON(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
+	if err := json.MarshalWrite(w, v, jsontext.WithIndent("  ")); err != nil {
+		return err
+	}
 
-	return enc.Encode(v)
+	_, err := io.WriteString(w, "\n")
+
+	return err
 }
 
 // exitCodeOf maps err to the documented CLI exit code table.

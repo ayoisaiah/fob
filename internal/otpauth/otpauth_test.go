@@ -2,7 +2,6 @@ package otpauth_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
@@ -201,7 +200,7 @@ func TestEncodeAndRenderTerminalQR(t *testing.T) {
 func TestUnavailableClipboard(t *testing.T) {
 	t.Parallel()
 
-	_, err := otpauth.ReadClipboard(context.Background(), func() error {
+	_, err := otpauth.ReadClipboard(t.Context(), func() error {
 		return errors.New("no clipboard")
 	})
 	if !errors.Is(err, otpauth.ErrClipboardInit) {

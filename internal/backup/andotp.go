@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"crypto/sha1"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -75,7 +74,7 @@ func parseAndOTPBackup(
 	}
 
 	var raw []andOTPEntry
-	if json.Unmarshal(jsonData, &raw) != nil {
+	if unmarshalBackupJSON(jsonData, &raw) != nil {
 		return nil, 0, errors.New("invalid andOTP JSON backup")
 	}
 

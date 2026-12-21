@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -471,16 +472,9 @@ func (v *Vault) Find(query string) []account.Entry {
 
 // List returns all items in the vault sorted by label.
 func (v *Vault) List() []account.Entry {
-	items := make([]account.Entry, 0, len(v.Items))
-	for key := range v.Items {
-		items = append(items, v.Items[key])
-	}
-
-	slices.SortFunc(items, func(a, b account.Entry) int {
+	return slices.SortedFunc(maps.Values(v.Items), func(a, b account.Entry) int {
 		return cmp.Compare(a.Label(), b.Label())
 	})
-
-	return items
 }
 
 // SetPins replaces the pinned set and its 1-based display order in one save.

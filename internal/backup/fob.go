@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -20,7 +19,7 @@ func parseFobBackup(data []byte) ([]account.Entry, int, error) {
 	var envelope struct {
 		Encrypted bool `json:"encrypted"`
 	}
-	if json.Unmarshal(data, &envelope) != nil {
+	if unmarshalBackupJSON(data, &envelope) != nil {
 		return nil, 0, errors.New("invalid fob JSON backup")
 	}
 
@@ -41,7 +40,7 @@ func parseFobBackup(data []byte) ([]account.Entry, int, error) {
 		} `json:"items"`
 		Version int `json:"version"`
 	}
-	if json.Unmarshal(data, &backup) != nil || backup.Version != 1 || backup.Items == nil {
+	if unmarshalBackupJSON(data, &backup) != nil || backup.Version != 1 || backup.Items == nil {
 		return nil, 0, errors.New("invalid fob JSON backup")
 	}
 
@@ -72,7 +71,7 @@ func formatFobBackup(entries []account.Entry) ([]byte, error) {
 		Algorithm account.Algorithm `json:"algorithm"`
 		Digits    int               `json:"digits"`
 		Period    int               `json:"period"`
-		PinOrder  int               `json:"pin_order,omitempty"`
+		PinOrder  int               `json:"pin_order,omitzero"`
 	}
 
 	items := make([]fobItem, len(entries))

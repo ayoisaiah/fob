@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -32,7 +31,7 @@ func parseStratumBackup(data []byte) ([]account.Entry, int, error) {
 			Period    int
 		}
 	}
-	if json.Unmarshal(data, &backup) != nil || backup.Authenticators == nil {
+	if unmarshalBackupJSON(data, &backup) != nil || backup.Authenticators == nil {
 		return nil, 0, errors.New("invalid Authenticator Pro JSON backup")
 	}
 

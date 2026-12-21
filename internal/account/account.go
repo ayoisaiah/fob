@@ -70,7 +70,7 @@ type Entry struct {
 	Algorithm Algorithm `json:"algorithm"`
 	Digits    int       `json:"digits"`
 	Period    int       `json:"period"`
-	PinOrder  int       `json:"pin_order,omitempty"`
+	PinOrder  int       `json:"pin_order,omitzero"`
 }
 
 // Label returns the formatted identifier (issuer or issuer:account).

@@ -3,7 +3,6 @@ package backup
 import (
 	"cmp"
 	"encoding/base32"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -36,7 +35,7 @@ func parseFreeOTPBackup(data []byte) ([]account.Entry, int, error) {
 			Secret    []int8 `json:"secret"`
 		} `json:"tokens"`
 	}
-	if json.Unmarshal(data, &backup) != nil {
+	if unmarshalBackupJSON(data, &backup) != nil {
 		return nil, 0, errors.New("invalid FreeOTP+ JSON backup")
 	}
 

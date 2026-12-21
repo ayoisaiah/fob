@@ -2,7 +2,6 @@ package backup
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -36,7 +35,7 @@ func parse2FASBackup(data []byte) ([]account.Entry, int, error) {
 			} `json:"otp"`
 		} `json:"services"`
 	}
-	if json.Unmarshal(data, &backup) != nil {
+	if unmarshalBackupJSON(data, &backup) != nil {
 		return nil, 0, errors.New("invalid 2FAS JSON backup")
 	}
 

@@ -2,7 +2,6 @@ package backup
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -32,7 +31,7 @@ func parseBitwardenBackup(data []byte) ([]account.Entry, int, error) {
 		} `json:"items"`
 		Encrypted bool `json:"encrypted"`
 	}
-	if json.Unmarshal(data, &backup) != nil {
+	if unmarshalBackupJSON(data, &backup) != nil {
 		return nil, 0, errors.New("invalid Bitwarden JSON backup")
 	}
 

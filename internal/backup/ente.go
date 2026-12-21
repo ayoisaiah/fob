@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -62,7 +61,7 @@ func parseEnteBackup(
 	}
 
 	var export enteEncryptedExport
-	if json.Unmarshal(data, &export) != nil {
+	if unmarshalBackupJSON(data, &export) != nil {
 		return nil, 0, errors.New("invalid Ente Auth JSON backup")
 	}
 

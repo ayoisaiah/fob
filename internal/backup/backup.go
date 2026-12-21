@@ -2,7 +2,8 @@ package backup
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"slices"
@@ -212,19 +213,19 @@ func detectFormat(data []byte) (string, error) {
 
 	//nolint:tagliatelle // Third-party backup schemas use mixed casing.
 	var probe struct {
-		Authenticators    json.RawMessage `json:"Authenticators"`
-		DB                json.RawMessage `json:"db"`
-		Header            json.RawMessage `json:"header"`
-		Services          json.RawMessage `json:"services"`
-		ServicesEncrypted string          `json:"servicesEncrypted"`
-		Encrypted         *bool           `json:"encrypted"`
-		Items             json.RawMessage `json:"items"`
-		KDFParams         json.RawMessage `json:"kdfParams"`
-		EncryptedData     string          `json:"encryptedData"`
-		Tokens            json.RawMessage `json:"tokens"`
-		Version           int             `json:"version"`
+		Authenticators    jsontext.Value `json:"Authenticators"`
+		DB                jsontext.Value `json:"db"`
+		Header            jsontext.Value `json:"header"`
+		Services          jsontext.Value `json:"services"`
+		ServicesEncrypted string         `json:"servicesEncrypted"`
+		Encrypted         *bool          `json:"encrypted"`
+		Items             jsontext.Value `json:"items"`
+		KDFParams         jsontext.Value `json:"kdfParams"`
+		EncryptedData     string         `json:"encryptedData"`
+		Tokens            jsontext.Value `json:"tokens"`
+		Version           int            `json:"version"`
 	}
-	if json.Unmarshal(data, &probe) != nil {
+	if unmarshalBackupJSON(data, &probe) != nil {
 		return "", errors.New("invalid JSON backup")
 	}
 
@@ -250,8 +251,12 @@ func detectFormat(data []byte) (string, error) {
 	}
 }
 
+func unmarshalBackupJSON(data []byte, v any) error {
+	return json.Unmarshal(data, v, json.MatchCaseInsensitiveNames(true))
+}
+
 func marshalIndentedJSON(v any) ([]byte, error) {
-	data, err := json.MarshalIndent(v, "", "  ")
+	data, err := json.Marshal(v, jsontext.WithIndent("  "))
 	if err != nil {
 		return nil, err
 	}

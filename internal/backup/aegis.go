@@ -7,7 +7,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -143,7 +144,7 @@ func encryptAegisBackup(dbJSON []byte, password string) ([]byte, error) {
 func decryptAegisBackup(
 	slots []aegisSlot,
 	params *aegisGCMParams,
-	rawDB json.RawMessage,
+	rawDB jsontext.Value,
 	passwordFn func() (string, error),
 ) ([]byte, error) {
 	if passwordFn == nil {
@@ -155,7 +156,7 @@ func decryptAegisBackup(
 	}
 
 	var encodedDB string
-	if json.Unmarshal(rawDB, &encodedDB) != nil || encodedDB == "" {
+	if unmarshalBackupJSON(rawDB, &encodedDB) != nil || encodedDB == "" {
 		return nil, errors.New("invalid encrypted Aegis JSON backup")
 	}
 
@@ -402,12 +403,12 @@ func parseAegisBackup(
 	var backup struct {
 		Header *struct {
 			Params *aegisGCMParams `json:"params"`
-			Slots  json.RawMessage `json:"slots"`
+			Slots  jsontext.Value  `json:"slots"`
 		} `json:"header"`
-		DB      json.RawMessage `json:"db"`
-		Version int             `json:"version"`
+		DB      jsontext.Value `json:"db"`
+		Version int            `json:"version"`
 	}
-	if json.Unmarshal(data, &backup) != nil {
+	if unmarshalBackupJSON(data, &backup) != nil {
 		return nil, 0, errors.New("invalid Aegis JSON backup")
 	}
 
@@ -424,7 +425,7 @@ func parseAegisBackup(
 
 		rawSlots := bytes.TrimSpace(backup.Header.Slots)
 		if len(rawSlots) > 0 && !bytes.Equal(rawSlots, []byte("null")) {
-			if json.Unmarshal(rawSlots, &slots) != nil {
+			if unmarshalBackupJSON(rawSlots, &slots) != nil {
 				return nil, 0, errors.New("invalid Aegis JSON backup")
 			}
 
@@ -447,7 +448,7 @@ func parseAegisBackup(
 	}
 
 	var db aegisDB
-	if len(dbBytes) == 0 || json.Unmarshal(dbBytes, &db) != nil || db.Entries == nil {
+	if len(dbBytes) == 0 || unmarshalBackupJSON(dbBytes, &db) != nil || db.Entries == nil {
 		return nil, 0, errors.New("invalid Aegis JSON backup")
 	}
 

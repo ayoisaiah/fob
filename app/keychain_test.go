@@ -3,7 +3,6 @@ package app
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -103,7 +102,7 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 		}
 
 		cli := CreateCLIApp(strings.NewReader(stdin), &out, &errOut)
-		err := cli.Run(context.Background(), append([]string{"fob"}, args...))
+		err := cli.Run(t.Context(), append([]string{"fob"}, args...))
 
 		return out.String() + errOut.String(), err
 	}

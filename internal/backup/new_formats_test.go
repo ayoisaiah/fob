@@ -111,7 +111,7 @@ func TestFreeOTPParsing(t *testing.T) {
 
 	// "JBSWY3DPEHPK3PXP" decoded to signed bytes.
 	payload := `{
-		"tokens": [
+		"Tokens": [
 			{
 				"type": "TOTP",
 				"algo": "SHA1",
@@ -226,12 +226,12 @@ func TestAndOTPEncryptedAndFiltering(t *testing.T) {
 		}
 	})
 
-	t.Run("skips non-totp entries in plaintext", func(t *testing.T) {
+	t.Run("mixed-case fields preserve settings and skip HOTP", func(t *testing.T) {
 		t.Parallel()
 
 		plain := `[
-			{"secret":"` + testBackupSecret + `","issuer":"GitHub","label":"a","type":"TOTP","algorithm":"SHA1","digits":6,"period":30},
-			{"secret":"` + testSecondSecret + `","issuer":"HOTP","label":"b","type":"HOTP","algorithm":"SHA1","digits":6,"period":30}
+			{"secret":"` + testBackupSecret + `","issuer":"GitHub","label":"a","type":"TOTP","Algorithm":"SHA256","Digits":8,"Period":60},
+			{"secret":"` + testSecondSecret + `","issuer":"HOTP","label":"b","Type":"HOTP","algorithm":"SHA1","digits":6,"period":30}
 		]`
 
 		got, skipped, err := backup.Parse([]byte(plain), backup.FormatAuto, nil)
@@ -240,7 +240,15 @@ func TestAndOTPEncryptedAndFiltering(t *testing.T) {
 		}
 
 		if skipped != 1 || len(got) != 1 || got[0].Issuer != testGitHubIssuer {
-			t.Fatalf("unexpected result: entries=%+v skipped=%d", got, skipped)
+			t.Fatalf(
+				"got %d entries, skipped %d, want only GitHub and one skipped",
+				len(got),
+				skipped,
+			)
+		}
+
+		if got[0].Algorithm != account.AlgoSHA256 || got[0].Digits != 8 || got[0].Period != 60 {
+			t.Fatal("mixed-case OTP settings were lost")
 		}
 	})
 
