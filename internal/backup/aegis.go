@@ -11,6 +11,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math"
 	"uuid"
 
 	"golang.org/x/crypto/scrypt"
@@ -316,7 +317,10 @@ func openAegisGCM(key, ciphertext []byte, params aegisGCMParams) ([]byte, error)
 }
 
 var aegisFormat = Format{
-	Name: FormatAegis,
+	Name:         FormatAegis,
+	Types:        allOTPTypes,
+	MaxCounter:   math.MaxInt64,
+	StrictYandex: true,
 	Parse: func(data []byte, password PasswordFunc) ([]account.Entry, int, error) {
 		return parseAegisBackup(data, password)
 	},
@@ -469,7 +473,7 @@ func parseAegisBackup(
 	for i := range db.Entries {
 		e := &db.Entries[i]
 
-		typ, ok := backupType(FormatAegis, e.Type, e.Info.Counter)
+		typ, ok := backupType(allOTPTypes, e.Type, e.Info.Counter)
 		if !ok || e.Type == "" {
 			skipped++
 			continue

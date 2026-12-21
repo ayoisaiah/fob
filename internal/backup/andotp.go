@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/account"
@@ -37,10 +38,12 @@ type andOTPEntry struct {
 }
 
 var andOTPFormat = Format{
-	Name:    FormatAndOTP,
-	Parse:   parseAndOTPBackup,
-	Write:   formatAndOTPBackup,
-	Encrypt: encryptAndOTPBackup,
+	Name:       FormatAndOTP,
+	Types:      totpHOTPSteamTypes,
+	MaxCounter: math.MaxInt64,
+	Parse:      parseAndOTPBackup,
+	Write:      formatAndOTPBackup,
+	Encrypt:    encryptAndOTPBackup,
 }
 
 func isEncryptedAndOTP(data []byte) bool {
@@ -84,7 +87,7 @@ func parseAndOTPBackup(
 	skipped := 0
 
 	for i, item := range raw {
-		typ, ok := backupType(FormatAndOTP, item.Type, item.Counter)
+		typ, ok := backupType(totpHOTPSteamTypes, item.Type, item.Counter)
 		if !ok {
 			skipped++
 			continue

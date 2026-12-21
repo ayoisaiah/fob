@@ -4,14 +4,18 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/account"
 )
 
 var twoFASFormat = Format{
-	Name:    Format2FAS,
-	Aliases: []string{"twofas"},
+	Name:              Format2FAS,
+	Aliases:           []string{"twofas"},
+	Types:             totpHOTPSteamTypes,
+	MaxCounter:        math.MaxInt32,
+	StrictSteamDigits: true,
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parse2FASBackup(data)
 	},
@@ -53,7 +57,7 @@ func parse2FASBackup(data []byte) ([]account.Entry, int, error) {
 	skipped := 0
 
 	for i, s := range backup.Services {
-		typ, ok := backupType(Format2FAS, s.OTP.TokenType, s.OTP.Counter)
+		typ, ok := backupType(totpHOTPSteamTypes, s.OTP.TokenType, s.OTP.Counter)
 		if !ok {
 			skipped++
 			continue

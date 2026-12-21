@@ -276,26 +276,22 @@ func parseURIParams(ret *account.Entry, q url.Values) error {
 		}
 	}
 
+	s := account.SchemeFor(ret.Type)
+
 	if d := q.Get("digits"); q.Has("digits") {
 		digits, err := strconv.Atoi(d)
 		if err != nil {
 			return ErrParseInt
 		}
 
-		minD := otp.MinDigits
-		if ret.Type == account.TypeSteam ||
-			ret.Type == account.TypeYandex {
-			minD = 1
-		}
-
-		if digits < minD || digits > otp.MaxDigits {
-			return otp.ErrInvalidDigits
+		if err := s.ValidateDigits(digits); err != nil {
+			return err
 		}
 
 		ret.Digits = digits
 	}
 
-	if p := q.Get("period"); q.Has("period") && ret.Type != account.TypeHOTP {
+	if p := q.Get("period"); q.Has("period") && s.TimeBased {
 		period, err := strconv.Atoi(p)
 		if err != nil {
 			return ErrParseInt
@@ -308,7 +304,7 @@ func parseURIParams(ret *account.Entry, q url.Values) error {
 		ret.Period = period
 	}
 
-	if c := q.Get("counter"); q.Has("counter") && ret.Type == account.TypeHOTP {
+	if c := q.Get("counter"); q.Has("counter") && !s.TimeBased {
 		counter, err := strconv.ParseUint(c, 10, 64)
 		if err != nil {
 			return ErrParseInt

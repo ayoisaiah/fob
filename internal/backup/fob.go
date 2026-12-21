@@ -8,7 +8,8 @@ import (
 )
 
 var fobFormat = Format{
-	Name: FormatFob,
+	Name:  FormatFob,
+	Types: allOTPTypes,
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parseFobBackup(data)
 	},

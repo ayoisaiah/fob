@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/chacha20poly1305"
@@ -43,9 +44,11 @@ type enteEncryptedExport struct {
 }
 
 var enteFormat = Format{
-	Name:    FormatEnte,
-	Aliases: []string{"ente-auth"},
-	Parse:   parseEnteBackup,
+	Name:       FormatEnte,
+	Aliases:    []string{"ente-auth"},
+	Types:      totpHOTPSteamTypes,
+	MaxCounter: math.MaxInt64,
+	Parse:      parseEnteBackup,
 	Write: func(entries []account.Entry) ([]byte, error) {
 		return formatOTPAuthBackup(entries), nil
 	},

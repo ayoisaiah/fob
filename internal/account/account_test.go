@@ -130,12 +130,12 @@ func TestEntryNormalize(t *testing.T) {
 		{
 			name:    "digits too low",
 			entry:   account.Entry{Issuer: testIssuer, Secret: validSecret, Digits: 5},
-			wantErr: "digits must be between 6 and 8",
+			wantErr: "must be between 6 and 8",
 		},
 		{
 			name:    "digits too high",
 			entry:   account.Entry{Issuer: testIssuer, Secret: validSecret, Digits: 9},
-			wantErr: "digits must be between 6 and 8",
+			wantErr: "must be between 6 and 8",
 		},
 		{
 			name:    "negative period",

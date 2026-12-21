@@ -122,7 +122,7 @@ func (e Entry) EffectiveType() Type {
 //
 //nolint:gocritic // Value receiver matches Label() and IsPinned().
 func (e Entry) IsTimeBased() bool {
-	return e.EffectiveType() != TypeHOTP
+	return SchemeFor(e.EffectiveType()).TimeBased
 }
 
 // Label returns the formatted identifier (issuer or issuer:account).
@@ -187,71 +187,48 @@ func (e *Entry) Normalize() error {
 
 // ApplyDefaults fills missing OTP settings after the scheme is known.
 func (e *Entry) ApplyDefaults() {
-	switch e.EffectiveType() {
-	case TypeSteam:
-		e.Algorithm = AlgoSHA1
-		e.Digits = cmp.Or(e.Digits, otp.SteamDigits)
-		e.Period = cmp.Or(e.Period, otp.SteamPeriod)
-	case TypeYandex:
-		e.Algorithm = AlgoSHA256
-		e.Digits = cmp.Or(e.Digits, otp.YandexDigits)
-		e.Period = cmp.Or(e.Period, otp.YandexPeriod)
-	case TypeTOTP, TypeHOTP:
+	s := SchemeFor(e.EffectiveType())
+	if s.FixedAlgo != "" {
+		e.Algorithm = s.FixedAlgo
+	} else {
 		e.Algorithm = cmp.Or(e.Algorithm, AlgoSHA1)
+	}
 
-		e.Digits = cmp.Or(e.Digits, DefaultDigits)
-		if e.IsTimeBased() {
-			e.Period = cmp.Or(e.Period, DefaultPeriod)
-		} else {
-			e.Period = 0
-		}
+	e.Digits = cmp.Or(e.Digits, s.DefaultDigits)
+	if s.TimeBased {
+		e.Period = cmp.Or(e.Period, s.DefaultPeriod)
+	} else {
+		e.Period = 0
 	}
 }
 
 func (e *Entry) normalizeByType() error {
 	e.ApplyDefaults()
 
-	switch e.Type {
-	case TypeHOTP, TypeTOTP:
+	s := SchemeFor(e.Type)
+	if s.FixedAlgo == "" {
 		algo, err := ParseAlgorithm(string(e.Algorithm))
 		if err != nil {
 			return err
 		}
 
 		e.Algorithm = algo
-		if e.Type == TypeHOTP {
-			err = otp.ValidateHOTPParams(e.Secret, e.Digits)
-		} else {
-			err = otp.ValidateParams(e.Secret, e.Period, e.Digits)
-		}
-
-		if err != nil {
-			return err
-		}
-	case TypeSteam, TypeYandex:
-		return e.normalizeFixedScheme()
 	}
 
-	e.Secret = otp.NormalizeSecret(e.Secret)
-
-	return nil
-}
-
-func (e *Entry) normalizeFixedScheme() error {
 	if _, err := otp.DecodeSecret(e.Secret); err != nil {
 		return err
 	}
 
-	if e.Type == TypeYandex && e.PIN == "" {
+	if s.NeedsPIN && e.PIN == "" {
 		return otp.ErrInvalidPIN
 	}
 
-	if e.Period <= 0 {
+	if s.TimeBased && e.Period <= 0 {
 		return otp.ErrInvalidPeriod
 	}
 
-	if e.Digits <= 0 || e.Digits > otp.MaxDigits {
-		return otp.ErrInvalidDigits
+	if err := s.ValidateDigits(e.Digits); err != nil {
+		return err
 	}
 
 	e.Secret = otp.NormalizeSecret(e.Secret)

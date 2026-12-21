@@ -18,6 +18,7 @@ import (
 var keePassXCFormat = Format{
 	Name:    FormatKeePassXC,
 	Aliases: []string{"keepass"},
+	Types:   []account.Type{account.TypeTOTP, account.TypeSteam},
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parseKeePassXCBackup(data)
 	},

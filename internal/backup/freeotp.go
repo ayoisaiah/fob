@@ -5,6 +5,7 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/account"
@@ -13,8 +14,10 @@ import (
 var freeOTPBase32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 var freeOTPFormat = Format{
-	Name:    FormatFreeOTP,
-	Aliases: []string{"freeotp+", "freeotp-plus"},
+	Name:       FormatFreeOTP,
+	Aliases:    []string{"freeotp+", "freeotp-plus"},
+	Types:      totpHOTPTypes,
+	MaxCounter: math.MaxInt64,
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parseFreeOTPBackup(data)
 	},
@@ -51,7 +54,7 @@ func parseFreeOTPBackup(data []byte) ([]account.Entry, int, error) {
 	for i := range backup.Tokens {
 		tok := &backup.Tokens[i]
 
-		typ, ok := backupType(FormatFreeOTP, tok.Type, tok.Counter)
+		typ, ok := backupType(totpHOTPTypes, tok.Type, tok.Counter)
 		if !ok {
 			skipped++
 			continue

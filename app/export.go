@@ -70,7 +70,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 	toFile := outPath != "" && outPath != "-"
 
 	if !toFile {
-		if err := validateExportTerminal(cmd, format, encrypt); err != nil {
+		if err := validateExportTerminal(cmd, &format, encrypt); err != nil {
 			return err
 		}
 	}
@@ -96,7 +96,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			return errors.New("vault contains no accounts to export")
 		}
 
-		data, err := serializeExport(items, format, encrypt)
+		data, err := serializeExport(items, &format, encrypt)
 		if err != nil {
 			return err
 		}
@@ -122,7 +122,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 				cmd,
 				outPath,
 				len(items),
-				format,
+				&format,
 				needOverwriteConfirm,
 				encrypt,
 				needPlaintextConfirm,
@@ -217,7 +217,7 @@ func writeExport(path string, data []byte, overwrite bool) error {
 	return os.Link(tmp.Name(), path)
 }
 
-func validateExportTerminal(cmd *cli.Command, format backup.Format, encrypt bool) error {
+func validateExportTerminal(cmd *cli.Command, format *backup.Format, encrypt bool) error {
 	f, ok := cmd.Writer.(*os.File)
 	if !ok || !isTerminal(f) {
 		return nil
@@ -244,7 +244,7 @@ func validateExportTerminal(cmd *cli.Command, format backup.Format, encrypt bool
 
 func serializeExport(
 	entries []account.Entry,
-	format backup.Format,
+	format *backup.Format,
 	encrypt bool,
 ) ([]byte, error) {
 	if !encrypt {
@@ -267,7 +267,7 @@ func confirmExport(
 	cmd *cli.Command,
 	outPath string,
 	count int,
-	format backup.Format,
+	format *backup.Format,
 	overwrite, encrypt, needPlaintext bool,
 ) (bool, error) {
 	title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", count, format.Name)

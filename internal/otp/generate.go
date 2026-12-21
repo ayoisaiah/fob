@@ -29,7 +29,7 @@ var (
 	ErrInvalidSecret = errors.New("invalid base32 secret")
 	ErrInvalidPIN    = errors.New("PIN cannot be empty")
 	ErrInvalidPeriod = errors.New("period must be greater than 0")
-	ErrInvalidDigits = errors.New("digits must be between 6 and 8")
+	ErrInvalidDigits = errors.New("invalid digits count")
 	ErrInvalidTime   = errors.New("timestamp must not be negative")
 )
 

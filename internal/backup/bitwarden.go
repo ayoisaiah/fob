@@ -12,7 +12,8 @@ import (
 )
 
 var bitwardenFormat = Format{
-	Name: FormatBitwarden,
+	Name:  FormatBitwarden,
+	Types: allOTPTypes,
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parseBitwardenBackup(data)
 	},

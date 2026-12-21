@@ -7,7 +7,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 
@@ -20,11 +19,18 @@ type PasswordFunc func() (string, error)
 
 // Format describes a backup serialization format in the registry.
 type Format struct {
-	Parse   func(data []byte, password PasswordFunc) ([]account.Entry, int, error)
-	Write   func(entries []account.Entry) ([]byte, error)
-	Encrypt func(entries []account.Entry, password string) ([]byte, error) // nil if unsupported
-	Name    string
-	Aliases []string
+	Parse             func(data []byte, password PasswordFunc) ([]account.Entry, int, error)
+	Write             func(entries []account.Entry) ([]byte, error)
+	Encrypt           func(entries []account.Entry, password string) ([]byte, error) // nil if unsupported
+	Name              string
+	Aliases           []string
+	Types             []account.Type
+	MaxCounter        uint64
+	MinYandexPIN      int
+	MaxYandexPIN      int
+	StrictSteamDigits bool
+	StrictSteamParams bool
+	StrictYandex      bool
 }
 
 const (
@@ -63,7 +69,7 @@ func Formats() []Format {
 }
 
 // SupportsEncryption reports whether the named format supports encrypted export.
-func (f Format) SupportsEncryption() bool {
+func (f *Format) SupportsEncryption() bool {
 	return f.Encrypt != nil
 }
 
@@ -76,7 +82,7 @@ func Lookup(raw string, allowAuto bool) (Format, error) {
 			return Format{Name: FormatAuto}, nil
 		}
 
-		return Format{}, fmt.Errorf("backup format is required (one of: %s)", formatList())
+		return Format{}, fmt.Errorf("backup format is required (one of: %s)", FormatList(false))
 	}
 
 	for _, f := range formats {
@@ -85,7 +91,11 @@ func Lookup(raw string, allowAuto bool) (Format, error) {
 		}
 	}
 
-	return Format{}, fmt.Errorf("unsupported backup format %q (supported: %s)", raw, formatList())
+	return Format{}, fmt.Errorf(
+		"unsupported backup format %q (supported: %s)",
+		raw,
+		FormatList(false),
+	)
 }
 
 // FormatList returns the registered format names in canonical display order.
@@ -101,10 +111,6 @@ func FormatList(includeAuto bool) string {
 	}
 
 	return strings.Join(names, ", ")
-}
-
-func formatList() string {
-	return FormatList(false)
 }
 
 // Parse parses a backup in the specified format name (or auto-detects when empty or "auto"),
@@ -154,26 +160,30 @@ func Parse(
 	return validateEntries(entries, skipped)
 }
 
-func supportsType(format string, typ account.Type) bool {
-	if typ == account.TypeTOTP {
-		return true
+var (
+	allOTPTypes = []account.Type{
+		account.TypeTOTP,
+		account.TypeHOTP,
+		account.TypeSteam,
+		account.TypeYandex,
 	}
+	totpHOTPSteamTypes = []account.Type{
+		account.TypeTOTP,
+		account.TypeHOTP,
+		account.TypeSteam,
+	}
+	totpHOTPTypes = []account.Type{
+		account.TypeTOTP,
+		account.TypeHOTP,
+	}
+)
 
-	switch format {
-	case FormatFob, FormatOTPAuth, FormatBitwarden, FormatAegis, FormatStratum:
-		return typ == account.TypeHOTP || typ == account.TypeSteam || typ == account.TypeYandex
-	case FormatAndOTP, Format2FAS, FormatEnte:
-		return typ == account.TypeHOTP || typ == account.TypeSteam
-	case FormatFreeOTP:
-		return typ == account.TypeHOTP
-	case FormatKeePassXC:
-		return typ == account.TypeSteam
-	default:
-		return false
-	}
+// SupportsType reports whether the format can represent typ.
+func (f *Format) SupportsType(typ account.Type) bool {
+	return slices.Contains(f.Types, typ)
 }
 
-func (f Format) checkTypes(entries []account.Entry) error {
+func (f *Format) checkTypes(entries []account.Entry) error {
 	for i := range entries {
 		if err := f.checkEntry(&entries[i]); err != nil {
 			return fmt.Errorf("%s export entry %d: %w", f.Name, i+1, err)
@@ -190,40 +200,41 @@ const (
 	maxYandexPinLength = 16
 )
 
-func (f Format) checkEntry(e *account.Entry) error {
+func (f *Format) checkEntry(e *account.Entry) error {
 	typ := e.EffectiveType()
-	if !supportsType(f.Name, typ) {
+	if !f.SupportsType(typ) {
 		return errors.New("unsupported OTP type")
 	}
 
-	if f.Name == FormatFob || f.Name == FormatOTPAuth || f.Name == FormatBitwarden {
-		return nil
-	}
-
-	if typ == account.TypeHOTP &&
-		(e.Counter > math.MaxInt64 || f.Name == Format2FAS && e.Counter > math.MaxInt32) {
+	if typ == account.TypeHOTP && f.MaxCounter > 0 && e.Counter > f.MaxCounter {
 		return errors.New("counter out of range")
 	}
 
-	if typ == account.TypeSteam && f.Name == Format2FAS && e.Digits != otp.SteamDigits {
-		return errors.New("2FAS uses five Steam characters")
+	if typ == account.TypeSteam && f.StrictSteamDigits && e.Digits != otp.SteamDigits {
+		return fmt.Errorf("%s uses %d Steam characters", f.Name, otp.SteamDigits)
 	}
 
-	if typ == account.TypeYandex {
+	if typ == account.TypeYandex && f.StrictYandex {
 		key, err := otp.DecodeSecret(e.Secret)
 		clear(key)
 
 		if err != nil || len(key) != yandexKeySize {
 			return errors.New("invalid Yandex key length")
 		}
+
+		if f.MinYandexPIN > 0 && (len(e.PIN) < f.MinYandexPIN || len(e.PIN) > f.MaxYandexPIN) {
+			return errors.New("invalid Yandex PIN length")
+		}
+
+		defaults := account.Entry{Type: typ}
+		defaults.ApplyDefaults()
+
+		if e.Period != defaults.Period || e.Digits != defaults.Digits {
+			return errors.New("cannot preserve custom OTP settings")
+		}
 	}
 
-	if f.Name == FormatStratum && typ == account.TypeYandex &&
-		(len(e.PIN) < minYandexPinLength || len(e.PIN) > maxYandexPinLength) {
-		return errors.New("invalid Yandex PIN length")
-	}
-
-	if typ == account.TypeYandex || typ == account.TypeSteam && f.Name == FormatStratum {
+	if typ == account.TypeSteam && f.StrictSteamParams {
 		defaults := account.Entry{Type: typ}
 		defaults.ApplyDefaults()
 
@@ -236,10 +247,10 @@ func (f Format) checkEntry(e *account.Entry) error {
 }
 
 // Imported HOTP entries need an explicit counter. Never reset a missing counter to zero.
-func backupType(format, raw string, counter *uint64) (account.Type, bool) {
+func backupType(types []account.Type, raw string, counter *uint64) (account.Type, bool) {
 	typ, err := account.ParseType(raw)
 
-	return typ, err == nil && supportsType(format, typ) &&
+	return typ, err == nil && slices.Contains(types, typ) &&
 		(typ != account.TypeHOTP || counter != nil)
 }
 
