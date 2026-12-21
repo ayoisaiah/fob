@@ -24,6 +24,7 @@ type Format struct {
 }
 
 const (
+	totpType        = "TOTP"
 	FormatAuto      = "auto"
 	FormatOTPAuth   = "otpauth"
 	FormatStratum   = "stratum"
@@ -31,6 +32,10 @@ const (
 	Format2FAS      = "2fas"
 	FormatGoogle    = "google"
 	FormatBitwarden = "bitwarden"
+	FormatEnte      = "ente"
+	FormatFreeOTP   = "freeotp"
+	FormatAndOTP    = "andotp"
+	FormatKeePassXC = "keepassxc"
 	FormatFob       = "fob"
 )
 
@@ -41,6 +46,10 @@ var formats = []Format{
 	twoFASFormat,
 	googleFormat,
 	bitwardenFormat,
+	enteFormat,
+	freeOTPFormat,
+	andOTPFormat,
+	keePassXCFormat,
 	fobFormat,
 }
 
@@ -102,7 +111,10 @@ func Parse(
 	formatName string,
 	password PasswordFunc,
 ) ([]account.Entry, int, error) {
-	data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
+	if !isEncryptedAndOTP(data) {
+		data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
+	}
+
 	if len(data) == 0 {
 		return nil, 0, errors.New("no TOTP accounts found in plaintext backup")
 	}
@@ -182,7 +194,19 @@ func validateEntries(entries []account.Entry, skipped int) ([]account.Entry, int
 }
 
 func detectFormat(data []byte) (string, error) {
+	if isEncryptedAndOTP(data) || bytes.HasPrefix(data, []byte("[")) {
+		return FormatAndOTP, nil
+	}
+
+	if isKeePassXCXML(data) {
+		return FormatKeePassXC, nil
+	}
+
 	if !bytes.HasPrefix(data, []byte("{")) {
+		if isKeePassXCCSV(data) {
+			return FormatKeePassXC, nil
+		}
+
 		return FormatAuto, nil
 	}
 
@@ -195,6 +219,9 @@ func detectFormat(data []byte) (string, error) {
 		ServicesEncrypted string          `json:"servicesEncrypted"`
 		Encrypted         *bool           `json:"encrypted"`
 		Items             json.RawMessage `json:"items"`
+		KDFParams         json.RawMessage `json:"kdfParams"`
+		EncryptedData     string          `json:"encryptedData"`
+		Tokens            json.RawMessage `json:"tokens"`
 		Version           int             `json:"version"`
 	}
 	if json.Unmarshal(data, &probe) != nil {
@@ -208,6 +235,10 @@ func detectFormat(data []byte) (string, error) {
 		return FormatAegis, nil
 	case len(probe.Services) > 0 || probe.ServicesEncrypted != "":
 		return Format2FAS, nil
+	case len(probe.KDFParams) > 0 || probe.EncryptedData != "":
+		return FormatEnte, nil
+	case len(probe.Tokens) > 0:
+		return FormatFreeOTP, nil
 	case probe.Encrypted != nil:
 		return FormatBitwarden, nil
 	case probe.Version > 0 && len(probe.Items) > 0:

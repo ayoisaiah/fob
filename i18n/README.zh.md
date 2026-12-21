@@ -24,7 +24,7 @@
 - **互動式 TUI**：模糊搜尋、置頂帳戶、隱私模式、即時新增/編輯/刪除，並在終端機顯示可掃描的 QR code。
 - **輕鬆匯入帳戶**：支援剪貼簿 QR 圖片、圖片檔案、`otpauth://` URI、stdin 或遮罩提示新增帳戶。
 - **具名保險庫與鑰匙圈**：將帳戶隔離至多個保險庫，並可選擇透過作業系統鑰匙圈自動解鎖。
-- **多格式備份**：支援匯入與匯出 `fob`、`aegis`、`2fas`、`stratum`、`bitwarden`、`otpauth` 與 Google Authenticator 移轉備份。
+- **多格式備份**：支援匯入與匯出 `fob`、`aegis`、`2fas`、`stratum`、`bitwarden`、`ente`、`freeotp`、`andotp`、`keepassxc`、`otpauth` 與 Google Authenticator 移轉備份。
 
 `fob` 僅支援 TOTP（不支援 HOTP、Steam Guard 或雲端同步）。
 

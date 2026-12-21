@@ -113,7 +113,7 @@ func format2FASBackup(entries []account.Entry) ([]byte, error) {
 				Digits:    e.Digits,
 				Period:    e.Period,
 				Algorithm: string(e.Algorithm),
-				TokenType: "TOTP",
+				TokenType: totpType,
 			},
 		}
 	}

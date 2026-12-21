@@ -37,7 +37,7 @@ fob [OPTIONS] [QUERY]
 
 [cmd]
   [cmd.import]
-    usage = "從備份匯入 TOTP 帳號 (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+    usage = "從備份匯入 TOTP 帳號 (otpauth, stratum, aegis, 2fas, google, bitwarden, ente, freeotp, andotp, keepassxc, fob)"
 
   [cmd.export]
     usage = "將 TOTP 帳號匯出為備份格式"

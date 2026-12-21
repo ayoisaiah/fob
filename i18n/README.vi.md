@@ -24,7 +24,7 @@
 - **TUI tương tác**: Tìm kiếm mờ, ghim tài khoản, chế độ riêng tư, thêm/sửa/xóa trực tiếp và hiển thị mã QR ngay trong terminal.
 - **Thêm tài khoản dễ dàng**: Thêm từ ảnh QR trong clipboard, tệp ảnh, URI `otpauth://`, stdin hoặc nhập ẩn.
 - **Nhiều kho lưu trữ & Keychain**: Tách biệt tài khoản theo nhiều kho và tùy chọn mở khóa qua keychain của hệ điều hành.
-- **Sao lưu đa định dạng**: Nhập và xuất `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `otpauth` và bản di chuyển Google Authenticator.
+- **Sao lưu đa định dạng**: Nhập và xuất `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth` và bản di chuyển Google Authenticator.
 
 `fob` chỉ hỗ trợ TOTP (không hỗ trợ HOTP, Steam Guard hoặc đồng bộ đám mây).
 

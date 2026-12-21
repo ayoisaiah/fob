@@ -37,7 +37,7 @@ fob [OPTIONS] [QUERY]
 
 [cmd]
   [cmd.import]
-    usage = "Импортировать TOTP-аккаунты из резервной копии (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+    usage = "Импортировать TOTP-аккаунты из резервной копии (otpauth, stratum, aegis, 2fas, google, bitwarden, ente, freeotp, andotp, keepassxc, fob)"
 
   [cmd.export]
     usage = "Экспортировать TOTP-аккаунты в формат резервной копии"

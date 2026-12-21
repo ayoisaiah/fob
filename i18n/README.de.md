@@ -24,7 +24,7 @@
 - **Interaktive TUI**: Fuzzy-Suche, angeheftete Konten, Datenschutzmodus, direktes Hinzufügen/Bearbeiten/Löschen und QR-Code-Anzeige im Terminal.
 - **Einfaches Hinzufügen**: Konten über QR-Bilder in der Zwischenablage, Bilddateien, `otpauth://`-URIs, stdin oder maskierte Eingaben hinzufügen.
 - **Benannte Tresore & Schlüsselbund**: Konten auf mehrere Tresore aufteilen und optional über den OS-Schlüsselbund entsperren.
-- **Multi-Format-Backups**: Import und Export von `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `otpauth` und Google-Authenticator-Migrations-Backups.
+- **Multi-Format-Backups**: Import und Export von `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth` und Google-Authenticator-Migrations-Backups.
 
 `fob` unterstützt ausschließlich TOTP (HOTP, Steam Guard und Cloud-Sync werden nicht unterstützt).
 

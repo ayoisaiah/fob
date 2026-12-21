@@ -37,7 +37,7 @@ fob [OPTIONS] [QUERY]
 
 [cmd]
   [cmd.import]
-    usage = "استيراد حسابات TOTP من نسخة احتياطية (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+    usage = "استيراد حسابات TOTP من نسخة احتياطية (otpauth, stratum, aegis, 2fas, google, bitwarden, ente, freeotp, andotp, keepassxc, fob)"
 
   [cmd.export]
     usage = "تصدير حسابات TOTP إلى تنسيق نسخ احتياطي"

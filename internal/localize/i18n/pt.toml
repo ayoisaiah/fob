@@ -37,7 +37,7 @@ Execute 'fob <command> --help' para mais informações sobre um comando.
 
 [cmd]
   [cmd.import]
-    usage = "Importar contas TOTP de um backup (otpauth, stratum, aegis, 2fas, google, bitwarden, fob)"
+    usage = "Importar contas TOTP de um backup (otpauth, stratum, aegis, 2fas, google, bitwarden, ente, freeotp, andotp, keepassxc, fob)"
 
   [cmd.export]
     usage = "Exportar contas TOTP para um formato de backup"

@@ -50,7 +50,7 @@ func newExportCmd() *cli.Command {
 			},
 			&cli.BoolFlag{
 				Name:  "unencrypted",
-				Usage: "Export unencrypted plaintext secrets (opts out of encryption for fob and aegis)",
+				Usage: "Export unencrypted plaintext secrets (when supported by the format)",
 			},
 			&cli.BoolFlag{
 				Name:  flagForceName,
@@ -73,10 +73,12 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 	outPath := cmd.String("output")
 	toFile := outPath != "" && outPath != "-"
 
-	if !toFile && format.Name == backup.FormatFob && encrypt {
+	if !toFile && encrypt &&
+		(format.Name == backup.FormatFob || format.Name == backup.FormatAndOTP) {
 		if f, ok := cmd.Writer.(*os.File); ok && isTerminal(f) {
-			return errors.New(
-				"refusing to write binary encrypted fob export to a terminal; pass --output <file> or redirect stdout",
+			return fmt.Errorf(
+				"refusing to write binary encrypted %s export to a terminal; pass --output <file> or redirect stdout",
+				format.Name,
 			)
 		}
 	}

@@ -1,0 +1,145 @@
+package backup
+
+import (
+	"cmp"
+	"encoding/base32"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/ayoisaiah/fob/internal/account"
+)
+
+var freeOTPBase32 = base32.StdEncoding.WithPadding(base32.NoPadding)
+
+var freeOTPFormat = Format{
+	Name:    FormatFreeOTP,
+	Aliases: []string{"freeotp+", "freeotp-plus"},
+	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
+		return parseFreeOTPBackup(data)
+	},
+	Write: formatFreeOTPBackup,
+}
+
+func parseFreeOTPBackup(data []byte) ([]account.Entry, int, error) {
+	//nolint:tagliatelle // FreeOTP+ uses camelCase JSON keys.
+	var backup struct {
+		Tokens []struct {
+			Digits    *int   `json:"digits"`
+			Period    *int   `json:"period"`
+			Type      string `json:"type"`
+			Algo      string `json:"algo"`
+			IssuerExt string `json:"issuerExt"`
+			IssuerInt string `json:"issuerInt"`
+			Label     string `json:"label"`
+			Secret    []int8 `json:"secret"`
+		} `json:"tokens"`
+	}
+	if json.Unmarshal(data, &backup) != nil {
+		return nil, 0, errors.New("invalid FreeOTP+ JSON backup")
+	}
+
+	if backup.Tokens == nil {
+		return nil, 0, errors.New("invalid FreeOTP+ JSON backup")
+	}
+
+	var entries []account.Entry
+
+	skipped := 0
+
+	for i, tok := range backup.Tokens {
+		if tok.Type != "" && !strings.EqualFold(tok.Type, "TOTP") {
+			skipped++
+			continue
+		}
+
+		var algo account.Algorithm
+
+		if tok.Algo != "" {
+			var err error
+
+			algo, err = account.ParseAlgorithm(tok.Algo)
+			if err != nil {
+				return nil, 0, fmt.Errorf("token %d: %w", i+1, err)
+			}
+		}
+
+		rawSecret := make([]byte, len(tok.Secret))
+		for j, b := range tok.Secret {
+			//nolint:gosec // FreeOTP+ stores raw secret bytes as signed int8.
+			rawSecret[j] = byte(b)
+		}
+
+		secret := freeOTPBase32.EncodeToString(rawSecret)
+		clear(rawSecret)
+
+		entries = append(entries, account.Entry{
+			Issuer:    cmp.Or(strings.TrimSpace(tok.IssuerExt), strings.TrimSpace(tok.IssuerInt)),
+			Account:   strings.TrimSpace(tok.Label),
+			Secret:    secret,
+			Algorithm: algo,
+			Digits:    optionalParam(tok.Digits, account.DefaultDigits),
+			Period:    optionalParam(tok.Period, account.DefaultPeriod),
+		})
+	}
+
+	return entries, skipped, nil
+}
+
+func formatFreeOTPBackup(entries []account.Entry) ([]byte, error) {
+	//nolint:tagliatelle // FreeOTP+ uses camelCase JSON keys.
+	type freeOTPToken struct {
+		Type      string `json:"type"`
+		Algo      string `json:"algo"`
+		IssuerExt string `json:"issuerExt"`
+		IssuerInt string `json:"issuerInt"`
+		Label     string `json:"label"`
+		Secret    []int8 `json:"secret"`
+		Digits    int    `json:"digits"`
+		Period    int    `json:"period"`
+		Counter   int    `json:"counter"`
+	}
+
+	tokens := make([]freeOTPToken, len(entries))
+	order := make([]string, len(entries))
+
+	for i := range entries {
+		e := &entries[i]
+
+		decoded, err := freeOTPBase32.DecodeString(strings.ToUpper(e.Secret))
+		if err != nil {
+			return nil, fmt.Errorf("entry %d: encode FreeOTP+ secret: %w", i+1, err)
+		}
+
+		signed := make([]int8, len(decoded))
+		for j, b := range decoded {
+			signed[j] = int8(b) //nolint:gosec // FreeOTP+ stores raw secret bytes as signed int8.
+		}
+
+		clear(decoded)
+
+		tokens[i] = freeOTPToken{
+			Type:      totpType,
+			Algo:      string(e.Algorithm),
+			IssuerExt: e.Issuer,
+			IssuerInt: e.Issuer,
+			Label:     e.Account,
+			Secret:    signed,
+			Digits:    e.Digits,
+			Period:    e.Period,
+		}
+		order[i] = e.Label()
+	}
+
+	//nolint:tagliatelle // FreeOTP+ uses camelCase JSON keys.
+	out := struct {
+		Tokens     []freeOTPToken `json:"tokens"`
+		TokenOrder []string       `json:"tokenOrder"`
+	}{
+		Tokens:     tokens,
+		TokenOrder: order,
+	}
+
+	return marshalIndentedJSON(out)
+}

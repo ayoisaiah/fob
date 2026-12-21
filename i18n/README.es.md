@@ -24,7 +24,7 @@
 - **TUI interactiva**: Búsqueda difusa, cuentas fijadas, modo de privacidad, añadir/editar/eliminar en línea y visualización de códigos QR en la terminal.
 - **Registro sencillo**: Añade cuentas desde imágenes QR en el portapapeles, archivos de imagen, URIs `otpauth://`, stdin o prompts ocultos.
 - **Bóvedas con nombre y llavero**: Separa cuentas en múltiples bóvedas y desbloquéalas opcionalmente mediante el llavero del sistema operativo.
-- **Copias de seguridad multiformato**: Importa y exporta respaldos de `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `otpauth` y migraciones de Google Authenticator.
+- **Copias de seguridad multiformato**: Importa y exporta respaldos de `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth` y migraciones de Google Authenticator.
 
 `fob` solo admite TOTP (no admite HOTP, Steam Guard ni sincronización en la nube).
 

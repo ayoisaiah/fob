@@ -26,7 +26,7 @@
 - **Interactive TUI**: Fuzzy search, pinned accounts, privacy mode, in-place add/edit/delete, and terminal QR code display.
 - **Easy Enrollment**: Add accounts from clipboard QR images, image files, `otpauth://` URIs, stdin, or masked prompts.
 - **Named Vaults & Keychain**: Isolate accounts across multiple vaults and optionally unlock via your OS keychain.
-- **Multi-Format Backups**: Import and export `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `otpauth`, and Google Authenticator migration backups.
+- **Multi-Format Backups**: Import and export `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth`, and Google Authenticator migration backups.
 
 `fob` supports TOTP only (HOTP, Steam Guard, and cloud sync are not supported).
 

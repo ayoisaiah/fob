@@ -17,6 +17,8 @@ const (
 	testBackupSecret     = "JBSWY3DPEHPK3PXP"
 	testSecondSecret     = "MZXW6YTB"
 	testOpsAccount       = "ops"
+	testWorkEmail        = "work@example.com"
+	testOpsEmail         = "ops@example.com"
 )
 
 func TestParseBackupFormat(t *testing.T) {
@@ -38,6 +40,13 @@ func TestParseBackupFormat(t *testing.T) {
 		{raw: "twofas", allowAuto: false, want: backup.Format2FAS},
 		{raw: "otpauth-migration", allowAuto: false, want: backup.FormatGoogle},
 		{raw: "bitwarden", allowAuto: false, want: backup.FormatBitwarden},
+		{raw: "ente", allowAuto: false, want: backup.FormatEnte},
+		{raw: "ente-auth", allowAuto: false, want: backup.FormatEnte},
+		{raw: "freeotp", allowAuto: false, want: backup.FormatFreeOTP},
+		{raw: "freeotp+", allowAuto: false, want: backup.FormatFreeOTP},
+		{raw: "andotp", allowAuto: false, want: backup.FormatAndOTP},
+		{raw: "keepassxc", allowAuto: false, want: backup.FormatKeePassXC},
+		{raw: "keepass", allowAuto: false, want: backup.FormatKeePassXC},
 		{raw: "fob", allowAuto: false, want: backup.FormatFob},
 		{raw: "unknown", allowAuto: true, wantErr: true},
 	}
@@ -71,7 +80,7 @@ func TestFormatAndParseBackupRoundTrip(t *testing.T) {
 	entries := []account.Entry{
 		{
 			Issuer:    testGitHubIssuer,
-			Account:   "work@example.com",
+			Account:   testWorkEmail,
 			Secret:    testBackupSecret,
 			Algorithm: account.AlgoSHA1,
 			Digits:    6,
@@ -81,7 +90,7 @@ func TestFormatAndParseBackupRoundTrip(t *testing.T) {
 		},
 		{
 			Issuer:    "Cloudflare",
-			Account:   "ops@example.com",
+			Account:   testOpsEmail,
 			Secret:    "GEZDGNBVGY3TQOJQ",
 			Algorithm: account.AlgoSHA256,
 			Digits:    8,

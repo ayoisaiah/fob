@@ -1,0 +1,356 @@
+package backup_test
+
+import (
+	"encoding/base64"
+	"strings"
+	"testing"
+
+	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/backup"
+)
+
+func TestEnteEncryptedBackupRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	entries := []account.Entry{
+		{
+			Issuer:    testGitHubIssuer,
+			Account:   testWorkEmail,
+			Secret:    testBackupSecret,
+			Algorithm: account.AlgoSHA1,
+			Digits:    6,
+			Period:    30,
+		},
+		{
+			Issuer:    testCloudflareIssuer,
+			Account:   testOpsEmail,
+			Secret:    "GEZDGNBVGY3TQOJQ",
+			Algorithm: account.AlgoSHA256,
+			Digits:    8,
+			Period:    60,
+		},
+	}
+
+	const password = "ente-test-password"
+
+	data, err := backup.Encrypt(entries, backup.FormatEnte, password)
+	if err != nil {
+		t.Fatalf("Encrypt(ente) failed: %v", err)
+	}
+
+	for _, format := range []string{backup.FormatAuto, backup.FormatEnte} {
+		parsed, skipped, err := backup.Parse(
+			data,
+			format,
+			func() (string, error) { return password, nil },
+		)
+		if err != nil {
+			t.Fatalf("Parse(ente %s) failed: %v", format, err)
+		}
+
+		if skipped != 0 || len(parsed) != len(entries) {
+			t.Fatalf(
+				"Parse(ente %s) got %d (skipped %d), want %d",
+				format,
+				len(parsed),
+				skipped,
+				len(entries),
+			)
+		}
+
+		for i, want := range entries {
+			got := parsed[i]
+			if got.Issuer != want.Issuer || got.Account != want.Account ||
+				got.Secret != want.Secret || got.Algorithm != want.Algorithm ||
+				got.Digits != want.Digits || got.Period != want.Period {
+				t.Errorf("entry %d mismatch: got %+v, want %+v", i, got, want)
+			}
+		}
+	}
+
+	t.Run("rejects wrong password", func(t *testing.T) {
+		t.Parallel()
+
+		if _, _, err := backup.Parse(data, backup.FormatEnte, func() (string, error) { return "wrong", nil }); err == nil {
+			t.Fatal("expected error for wrong password")
+		}
+	})
+
+	t.Run("rejects empty password", func(t *testing.T) {
+		t.Parallel()
+
+		if _, err := backup.Encrypt(entries, backup.FormatEnte, ""); err == nil {
+			t.Fatal("expected error for empty encrypt password")
+		}
+
+		if _, _, err := backup.Parse(data, backup.FormatEnte, func() (string, error) { return "", nil }); err == nil {
+			t.Fatal("expected error for empty decrypt password")
+		}
+	})
+
+	t.Run("rejects excessive argon2 params", func(t *testing.T) {
+		t.Parallel()
+
+		bad := `{"version":1,"kdfParams":{"memLimit":9999999999,"opsLimit":3,"salt":"AAAAAAAAAAAAAAAAAAAAAA=="},"encryptedData":"AAAA","encryptionNonce":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`
+		if _, _, err := backup.Parse([]byte(bad), backup.FormatEnte, func() (string, error) { return password, nil }); err == nil {
+			t.Fatal("expected error for excessive memLimit")
+		}
+	})
+
+	t.Run("rejects missing password callback", func(t *testing.T) {
+		t.Parallel()
+
+		if _, _, err := backup.Parse(data, backup.FormatEnte, nil); err == nil {
+			t.Fatal("expected error when password callback is nil")
+		}
+	})
+}
+
+func TestFreeOTPParsing(t *testing.T) {
+	t.Parallel()
+
+	// "JBSWY3DPEHPK3PXP" decoded to signed bytes.
+	payload := `{
+		"tokens": [
+			{
+				"type": "TOTP",
+				"algo": "SHA1",
+				"digits": 6,
+				"period": 30,
+				"issuerExt": "GitHub",
+				"issuerInt": "github-int",
+				"label": "work@example.com",
+				"secret": [72, 101, 108, 108, 111, 33, -34, -83, -66, -17]
+			},
+			{
+				"type": "HOTP",
+				"algo": "SHA1",
+				"digits": 6,
+				"issuerExt": "SkipMe",
+				"label": "counter",
+				"secret": [72, 101, 108, 108, 111]
+			}
+		]
+	}`
+
+	entries, skipped, err := backup.Parse([]byte(payload), backup.FormatAuto, nil)
+	if err != nil {
+		t.Fatalf("Parse(freeotp) failed: %v", err)
+	}
+
+	if skipped != 1 || len(entries) != 1 {
+		t.Fatalf("got %d entries (skipped %d), want 1 (skipped 1)", len(entries), skipped)
+	}
+
+	if entries[0].Issuer != testGitHubIssuer || entries[0].Account != "work@example.com" ||
+		entries[0].Secret != testBackupSecret {
+		t.Errorf("unexpected entry: %+v", entries[0])
+	}
+}
+
+func TestAndOTPBinaryWhitespace(t *testing.T) {
+	t.Parallel()
+
+	// This encrypted backup ends in 0x0a, part of the authentication tag.
+	data, err := base64.StdEncoding.DecodeString(
+		"AAGGoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIeXus7c9V4tu5WFLjP62qEF3731pGtGNfGzzG1vcfXnMqk0IbAZ7TMOX9IjYBrLS8qxKh4j6+sOL7EIyywBJCg==",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, format := range []string{backup.FormatAuto, backup.FormatAndOTP} {
+		got, _, err := backup.Parse(data, format, func() (string, error) { return "test", nil })
+		if err != nil || len(got) != 1 || got[0].Issuer != "test" {
+			t.Errorf("failed to restore andOTP with format %s: %v", format, err)
+		}
+	}
+}
+
+func TestAndOTPEncryptedAndFiltering(t *testing.T) {
+	t.Parallel()
+
+	entries := []account.Entry{
+		{
+			Issuer:    testGitHubIssuer,
+			Account:   testWorkEmail,
+			Secret:    testBackupSecret,
+			Algorithm: account.AlgoSHA1,
+			Digits:    6,
+			Period:    30,
+		},
+		{
+			Issuer:    testCloudflareIssuer,
+			Account:   testOpsEmail,
+			Secret:    testSecondSecret,
+			Algorithm: account.AlgoSHA256,
+			Digits:    8,
+			Period:    60,
+		},
+	}
+
+	const password = "andotp-test-password"
+
+	enc, err := backup.Encrypt(entries, backup.FormatAndOTP, password)
+	if err != nil {
+		t.Fatalf("Encrypt(andotp) failed: %v", err)
+	}
+
+	parsed, skipped, err := backup.Parse(
+		enc,
+		backup.FormatAndOTP,
+		func() (string, error) { return password, nil },
+	)
+	if err != nil {
+		t.Fatalf("Parse(andotp encrypted) failed: %v", err)
+	}
+
+	if skipped != 0 || len(parsed) != len(entries) {
+		t.Fatalf("got %d entries (skipped %d), want %d", len(parsed), skipped, len(entries))
+	}
+
+	for i, want := range entries {
+		got := parsed[i]
+		if got.Issuer != want.Issuer || got.Account != want.Account ||
+			got.Secret != want.Secret || got.Algorithm != want.Algorithm ||
+			got.Digits != want.Digits || got.Period != want.Period {
+			t.Errorf("entry %d mismatch: got %+v, want %+v", i, got, want)
+		}
+	}
+
+	t.Run("rejects wrong password", func(t *testing.T) {
+		t.Parallel()
+
+		if _, _, err := backup.Parse(enc, backup.FormatAndOTP, func() (string, error) { return "wrong", nil }); err == nil {
+			t.Fatal("expected error for wrong password")
+		}
+	})
+
+	t.Run("skips non-totp entries in plaintext", func(t *testing.T) {
+		t.Parallel()
+
+		plain := `[
+			{"secret":"` + testBackupSecret + `","issuer":"GitHub","label":"a","type":"TOTP","algorithm":"SHA1","digits":6,"period":30},
+			{"secret":"` + testSecondSecret + `","issuer":"HOTP","label":"b","type":"HOTP","algorithm":"SHA1","digits":6,"period":30}
+		]`
+
+		got, skipped, err := backup.Parse([]byte(plain), backup.FormatAuto, nil)
+		if err != nil {
+			t.Fatalf("Parse(andotp plaintext) failed: %v", err)
+		}
+
+		if skipped != 1 || len(got) != 1 || got[0].Issuer != testGitHubIssuer {
+			t.Fatalf("unexpected result: entries=%+v skipped=%d", got, skipped)
+		}
+	})
+
+	t.Run("rejects truncated encrypted backup", func(t *testing.T) {
+		t.Parallel()
+
+		if _, _, err := backup.Parse([]byte("short"), backup.FormatAndOTP, func() (string, error) { return password, nil }); err == nil {
+			t.Fatal("expected error for truncated encrypted backup")
+		}
+	})
+}
+
+func TestKeePassXCParsing(t *testing.T) {
+	t.Parallel()
+
+	t.Run("csv with otpauth uri and raw secret", func(t *testing.T) {
+		t.Parallel()
+
+		csvData := `Group,Title,Username,Password,URL,Notes,TOTP
+Root,GitHub,work@example.com,pw,https://github.com,,otpauth://totp/GitHub:work%40example.com?secret=` + testBackupSecret + `&issuer=GitHub
+Root,Cloudflare,ops@example.com,pw,https://cloudflare.com,,` + testSecondSecret + `
+Root,NoTOTP,none,pw,,,
+Root,Steam,gamer,pw,,,steam://` + testBackupSecret + `
+`
+
+		entries, skipped, err := backup.Parse([]byte(csvData), backup.FormatAuto, nil)
+		if err != nil {
+			t.Fatalf("Parse(keepassxc csv) failed: %v", err)
+		}
+
+		if skipped != 1 || len(entries) != 2 {
+			t.Fatalf("got %d entries (skipped %d), want 2 (skipped 1)", len(entries), skipped)
+		}
+
+		if entries[0].Issuer != testGitHubIssuer || entries[0].Secret != testBackupSecret {
+			t.Errorf("unexpected entry 0: %+v", entries[0])
+		}
+
+		if entries[1].Issuer != testCloudflareIssuer || entries[1].Account != "ops@example.com" ||
+			entries[1].Secret != testSecondSecret {
+			t.Errorf("unexpected entry 1: %+v", entries[1])
+		}
+	})
+
+	t.Run("xml with otp uri and TimeOtp fields", func(t *testing.T) {
+		t.Parallel()
+
+		xmlData := `<?xml version="1.0" encoding="utf-8"?>
+<KeePassFile>
+  <Root>
+    <Group>
+      <Name>Root</Name>
+      <Entry>
+        <String><Key>Title</Key><Value>GitHub</Value></String>
+        <String><Key>UserName</Key><Value>work@example.com</Value></String>
+        <String><Key>otp</Key><Value>otpauth://totp/GitHub:work%40example.com?secret=` + testBackupSecret + `&amp;issuer=GitHub</Value></String>
+      </Entry>
+      <Group>
+        <Name>Sub</Name>
+        <Entry>
+          <String><Key>Title</Key><Value>Cloudflare</Value></String>
+          <String><Key>UserName</Key><Value>ops@example.com</Value></String>
+          <String><Key>TimeOtp-Secret-Base32</Key><Value>` + testSecondSecret + `</Value></String>
+          <String><Key>TimeOtp-Length</Key><Value>8</Value></String>
+          <String><Key>TimeOtp-Period</Key><Value>60</Value></String>
+          <String><Key>TimeOtp-Algorithm</Key><Value>HMAC-SHA-256</Value></String>
+        </Entry>
+        <Entry>
+          <String><Key>Title</Key><Value>NoOTP</Value></String>
+          <String><Key>UserName</Key><Value>nobody</Value></String>
+        </Entry>
+      </Group>
+    </Group>
+  </Root>
+</KeePassFile>`
+
+		entries, skipped, err := backup.Parse([]byte(xmlData), backup.FormatAuto, nil)
+		if err != nil {
+			t.Fatalf("Parse(keepassxc xml) failed: %v", err)
+		}
+
+		if skipped != 0 || len(entries) != 2 {
+			t.Fatalf("got %d entries (skipped %d), want 2 (skipped 0)", len(entries), skipped)
+		}
+
+		if entries[0].Issuer != testGitHubIssuer || entries[0].Secret != testBackupSecret {
+			t.Errorf("unexpected entry 0: %+v", entries[0])
+		}
+
+		if entries[1].Issuer != testCloudflareIssuer || entries[1].Digits != 8 ||
+			entries[1].Period != 60 || entries[1].Algorithm != account.AlgoSHA256 {
+			t.Errorf("unexpected entry 1: %+v", entries[1])
+		}
+
+		sha512 := strings.Replace(xmlData, "HMAC-SHA-256", "HMAC-SHA-512", 1)
+
+		got, _, err := backup.Parse([]byte(sha512), backup.FormatAuto, nil)
+		if err != nil || len(got) != 2 || got[1].Algorithm != account.AlgoSHA512 {
+			t.Errorf("failed to import HMAC-SHA-512: %v", err)
+		}
+
+		for field, value := range map[string]string{"TimeOtp-Length": "8", "TimeOtp-Period": "60"} {
+			prefix := field + "</Key><Value>"
+			bad := strings.Replace(xmlData, prefix+value, prefix+testBackupSecret, 1)
+
+			_, _, err := backup.Parse([]byte(bad), backup.FormatAuto, nil)
+			if err == nil || !strings.Contains(err.Error(), field) ||
+				strings.Contains(err.Error(), testBackupSecret) {
+				t.Errorf("expected sanitized error for %s", field)
+			}
+		}
+	})
+}

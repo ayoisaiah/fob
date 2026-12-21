@@ -24,7 +24,7 @@
 - **TUI interactive** : Recherche floue, comptes épinglés, mode confidentialité, ajout/édition/suppression sur place et affichage de QR codes dans le terminal.
 - **Ajout simplifié** : Ajoutez des comptes depuis une image QR du presse-papiers, un fichier image, une URI `otpauth://`, stdin ou des invites masquées.
 - **Coffres nommés & trousseau** : Séparez vos comptes dans plusieurs coffres et déverrouillez-les optionnellement via le trousseau du système.
-- **Sauvegardes multi-formats** : Importez et exportez des sauvegardes `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `otpauth` et de migration Google Authenticator.
+- **Sauvegardes multi-formats** : Importez et exportez des sauvegardes `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth` et de migration Google Authenticator.
 
 `fob` prend uniquement en charge TOTP (HOTP, Steam Guard et la synchronisation cloud ne sont pas pris en charge).
 
