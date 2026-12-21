@@ -132,9 +132,9 @@ func withVault(
 
 	var v *vault.Vault
 	if create {
-		v, err = openOrCreateVault(cmd, cfg.Paths.Vault)
+		v, err = openOrCreateVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
 	} else {
-		v, err = openVault(cmd, cfg.Paths.Vault)
+		v, err = openVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
 	}
 
 	if err != nil {
@@ -198,13 +198,8 @@ func tryNonInteractiveUnlock(
 	openKC func(string) (*vault.Vault, error),
 ) (*vault.Vault, error) {
 	if envPass := os.Getenv("FOB_PASS"); envPass != "" {
-		v, err := vault.OpenExisting(path, envPass)
-		if err == nil {
-			return v, nil
-		}
-
-		// When FOB_PASS is set for CLI use, don't silently fall back to keychain on wrong password.
-		return nil, err
+		// A wrong explicit password must never fall back to the keychain.
+		return vault.OpenExisting(path, envPass)
 	}
 
 	if !usePassword {
@@ -232,7 +227,7 @@ func tryNonInteractiveUnlock(
 // 2. FOB_PASS, if set.
 // 3. Keychain slots, unless --password is passed.
 // 4. Prompt for the password (only on an interactive terminal).
-func openVault(cmd *cli.Command, path string) (*vault.Vault, error) {
+func openVault(cmd *cli.Command, path string, usePassword bool) (*vault.Vault, error) {
 	if pass, set, err := readPasswordFromFlags(cmd); err != nil {
 		return nil, err
 	} else if set {
@@ -240,67 +235,31 @@ func openVault(cmd *cli.Command, path string) (*vault.Vault, error) {
 		return v, wrapUnlockError(err)
 	}
 
-	v, err := tryNonInteractiveUnlock(path, cmd != nil && cmd.Bool("password"), nil)
+	v, err := tryNonInteractiveUnlock(path, usePassword, nil)
 	if !errors.Is(err, errNeedPassword) {
 		return v, wrapUnlockError(err)
 	}
 
-	return openVaultWithPassword(path)
-}
-
-func openVaultWithPasswordCmd(cmd *cli.Command, path string) (*vault.Vault, error) {
-	if pass, set, err := readPasswordFromFlags(cmd); err != nil {
-		return nil, err
-	} else if set {
-		v, err := vault.OpenExisting(path, pass)
-		return v, wrapUnlockError(err)
-	}
-
-	return openVaultWithPassword(path)
-}
-
-func openVaultWithPassword(path string) (*vault.Vault, error) {
 	pass, err := getMasterPassword(false)
 	if err != nil {
 		return nil, err
 	}
 
-	v, err := vault.OpenExisting(path, pass)
+	v, err = vault.OpenExisting(path, pass)
 
 	return v, wrapUnlockError(err)
 }
 
 // openOrCreateVault opens an existing vault using openVault or initializes a new one.
-func openOrCreateVault(cmd *cli.Command, path string) (*vault.Vault, error) {
+func openOrCreateVault(cmd *cli.Command, path string, usePassword bool) (*vault.Vault, error) {
 	if vault.Exists(path) {
-		return openVault(cmd, path)
+		return openVault(cmd, path, usePassword)
 	}
 
 	if pass, set, err := readPasswordFromFlags(cmd); err != nil {
 		return nil, err
 	} else if set {
 		return vault.NewVault(path, pass)
-	}
-
-	pass, err := getMasterPassword(true)
-	if err != nil {
-		return nil, err
-	}
-
-	return vault.NewVault(path, pass)
-}
-
-// openOrCreateVaultNoFlags opens an existing vault or creates a new one without
-// reading --password-file or --password-stdin, so callers like `mv --to-vault`
-// do not re-read a consumed stdin or silently reuse the source password file.
-func openOrCreateVaultNoFlags(path string, usePassword bool) (*vault.Vault, error) {
-	if vault.Exists(path) {
-		v, err := tryNonInteractiveUnlock(path, usePassword, nil)
-		if !errors.Is(err, errNeedPassword) {
-			return v, wrapUnlockError(err)
-		}
-
-		return openVaultWithPassword(path)
 	}
 
 	pass, err := getMasterPassword(true)

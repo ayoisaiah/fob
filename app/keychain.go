@@ -102,7 +102,7 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 		})
 
 	case keychainCmdDisable:
-		v, err := openVaultWithPasswordCmd(cmd, cfg.Paths.Vault)
+		v, err := openVault(cmd, cfg.Paths.Vault, true)
 		if err != nil {
 			return err
 		}

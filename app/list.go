@@ -54,7 +54,7 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	v, err := openVault(cmd, cfg.Paths.Vault)
+	v, err := openVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
 	if err != nil {
 		return err
 	}

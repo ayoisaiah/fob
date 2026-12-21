@@ -152,7 +152,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 
-	v, err := openOrCreateVault(cmd, cfg.Paths.Vault)
+	v, err := openOrCreateVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
 	if err != nil {
 		return err
 	}

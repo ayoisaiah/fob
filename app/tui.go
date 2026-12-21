@@ -245,7 +245,7 @@ func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 		return err
 	}
 
-	v, err := openVault(cmd, cfg.Paths.Vault)
+	v, err := openVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
 	if err != nil {
 		return err
 	}

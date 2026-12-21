@@ -182,7 +182,8 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 			targets = []account.Entry{target}
 		}
 
-		dst, err := openOrCreateVaultNoFlags(dstCfg.Paths.Vault, cmd.Bool("password"))
+		// Never reuse the source password file or read its stdin twice.
+		dst, err := openOrCreateVault(nil, dstCfg.Paths.Vault, cmd.Bool("password"))
 		if err != nil {
 			return err
 		}
