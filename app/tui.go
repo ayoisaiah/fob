@@ -85,47 +85,56 @@ type copiedToast struct {
 	label     string
 }
 
-type tuiModel struct {
-	pendingClearCode  string
-	pendingClearAt    time.Time
-	toastUntil        time.Time
-	pendingCopyAt     time.Time
-	now               time.Time
-	lastActivity      time.Time
+// Only these settings and hooks survive a lock or vault switch.
+type tuiSession struct {
 	readClip          func() string
 	readEnrollClip    func() (*account.Entry, error)
 	nowFunc           func() time.Time
 	listVaults        func() ([]string, error)
 	openVaultKeychain func(string) (*vault.Vault, error)
-	copied            *copiedToast
-	edit              *editState
-	confirmDelete     *deleteState
-	switcher          *vaultSwitcherState
-	qr                *qrState
-	unlocked          *vault.Vault
-	help              help.Model
-	vaultName         string
-	toast             string
-	pendingCopyLabel  string
-	unlockError       string
-	vaultPath         string
-	rows              []row
-	accounts          []account.Entry
-	password          textinput.Model
-	query             textinput.Model
-	theme             theme
 	settings          tuiSettings
 	copyGen           uint64
-	screen            screen
-	cursor            int
-	height            int
-	width             int
-	offset            int
-	sharedPeriod      int
-	searching         bool
-	mixedPeriods      bool
-	pendingG          bool
-	toastNeutral      bool
+}
+
+type clipboardState struct {
+	pendingClearCode string
+	pendingClearAt   time.Time
+	pendingCopyAt    time.Time
+	copied           *copiedToast
+	pendingCopyLabel string
+}
+
+type tuiModel struct {
+	toastUntil    time.Time
+	now           time.Time
+	lastActivity  time.Time
+	edit          *editState
+	confirmDelete *deleteState
+	switcher      *vaultSwitcherState
+	qr            *qrState
+	unlocked      *vault.Vault
+	help          help.Model
+	theme         theme
+	clipboardState
+	vaultPath   string
+	toast       string
+	unlockError string
+	vaultName   string
+	rows        []row
+	accounts    []account.Entry
+	password    textinput.Model
+	query       textinput.Model
+	tuiSession
+	screen       screen
+	cursor       int
+	height       int
+	width        int
+	offset       int
+	sharedPeriod int
+	searching    bool
+	mixedPeriods bool
+	pendingG     bool
+	toastNeutral bool
 }
 
 func newPanelInput(placeholder string, t *theme) textinput.Model {
@@ -177,19 +186,20 @@ func newTUIAt(items []account.Entry, now func() time.Time) *tuiModel {
 	q := newPanelInput(localize.T("tui.search.placeholder"), &t)
 	m := &tuiModel{
 		vaultName: config.DefaultVault, accounts: items, query: q,
-		width: defaultTermWidth, height: defaultTermHeight, now: now(), nowFunc: now,
-		readClip: readPlatformClipboard,
-		readEnrollClip: func() (*account.Entry, error) {
-			return otpauth.ReadClipboard(context.Background(), clipboard.Init)
-		},
-		help:  newHelp(&t),
-		theme: t,
-		settings: tuiSettings{
-			themeMode:      config.ThemeAuto,
-			icons:          true,
-			autoLock:       config.DefaultAutoLock,
-			clipboardClear: config.DefaultClipboardClear,
-			smartCopy:      config.DefaultMinValidity,
+		width: defaultTermWidth, height: defaultTermHeight, now: now(),
+		help: newHelp(&t), theme: t,
+		tuiSession: tuiSession{
+			nowFunc: now, readClip: readPlatformClipboard,
+			readEnrollClip: func() (*account.Entry, error) {
+				return otpauth.ReadClipboard(context.Background(), clipboard.Init)
+			},
+			settings: tuiSettings{
+				themeMode:      config.ThemeAuto,
+				icons:          true,
+				autoLock:       config.DefaultAutoLock,
+				clipboardClear: config.DefaultClipboardClear,
+				smartCopy:      config.DefaultMinValidity,
+			},
 		},
 	}
 	m.lastActivity = m.now
@@ -279,6 +289,8 @@ func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 	}
 
 	p := tea.NewProgram(m)
+	defer m.flushPendingClipboardClear()
+
 	if _, err := p.Run(); err != nil {
 		return err
 	}
@@ -454,7 +466,12 @@ func (m *tuiModel) flushPendingClipboardClear() {
 		remaining = time.Millisecond
 	}
 
-	_ = scheduleClipboardClear(m.pendingClearCode, remaining)
+	if err := scheduleClipboardClear(m.pendingClearCode, remaining); err != nil {
+		// Clear immediately if the helper cannot take over before the session ends.
+		m.handleClearClip(m.pendingClearCode)
+		return
+	}
+
 	m.pendingClearCode = ""
 	m.pendingClearAt = time.Time{}
 }
@@ -529,10 +546,13 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 		return nil
 	}
 
+	if m.settings.clipboardClear > 0 {
+		m.pendingClearCode = code
+		m.pendingClearAt = m.now.Add(m.settings.clipboardClear)
+	}
+
 	if quit {
-		if m.settings.clipboardClear > 0 {
-			_ = scheduleClipboardClear(code, m.settings.clipboardClear)
-		}
+		m.flushPendingClipboardClear()
 
 		return tea.Quit
 	}
@@ -559,9 +579,6 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 	if m.settings.clipboardClear <= 0 {
 		return nil
 	}
-
-	m.pendingClearCode = code
-	m.pendingClearAt = m.now.Add(m.settings.clipboardClear)
 
 	return tea.Tick(
 		m.settings.clipboardClear,

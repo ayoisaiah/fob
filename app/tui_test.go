@@ -2198,7 +2198,7 @@ func TestEditSchemeFields(t *testing.T) {
 	}
 }
 
-func TestApplyThemeRestylesAllEditInputsAndQuitClearsClipboard(t *testing.T) {
+func TestApplyThemeRestylesAllEditInputs(t *testing.T) {
 	t.Parallel()
 
 	m := newTUIModel([]account.Entry{
@@ -2225,44 +2225,83 @@ func TestApplyThemeRestylesAllEditInputsAndQuitClearsClipboard(t *testing.T) {
 			t.Errorf("%s focused text background = %v, want %v", name, got, wantBG)
 		}
 	}
+}
 
-	origWrite := writeClipboard
-	origSched := scheduleClipboardClear
+func TestClipboardCleanupOnExit(t *testing.T) {
+	const failure = "schedule failure"
 
-	t.Cleanup(func() {
-		writeClipboard = origWrite
-		scheduleClipboardClear = origSched
-	})
+	oldWrite, oldSchedule := writeClipboard, scheduleClipboardClear
 
-	var (
-		gotCode string
-		gotWait time.Duration
-	)
+	t.Cleanup(func() { writeClipboard, scheduleClipboardClear = oldWrite, oldSchedule })
 
-	writeClipboard = func(string) error { return nil }
-	scheduleClipboardClear = func(code string, delay time.Duration) error {
-		gotCode = code
-		gotWait = delay
+	for _, action := range []string{"quit", "copy and quit", "lock vault", "switch", failure} {
+		t.Run(action, func(t *testing.T) {
+			now := time.Unix(10, 0)
+			m := newTUIAt(
+				[]account.Entry{{Issuer: "test", Secret: testCopySecret, Period: 30, Digits: 6}},
+				func() time.Time { return now },
+			)
+			m.settings.clipboardClear = 30 * time.Second
 
-		return nil
-	}
+			var (
+				clip, scheduled string
+				delay           time.Duration
+			)
 
-	m.screen = screenList
-	m.settings.clipboardClear = 30 * time.Second
-	m.finishCopy(&m.accounts[0], false, true)
+			m.readClip = func() string { return clip }
+			writeClipboard = func(s string) error { clip = s; return nil }
+			scheduleClipboardClear = func(s string, d time.Duration) error {
+				if action == failure {
+					return errClipboardWrite
+				}
 
-	if gotCode == "" || gotWait != 30*time.Second {
-		t.Fatalf("expected detached clear scheduled on quit, got code=%q wait=%v", gotCode, gotWait)
-	}
+				scheduled, delay = s, d
 
-	// Copy without quit, then press q before the tick fires.
-	gotCode = ""
-	gotWait = 0
+				return nil
+			}
+			quit := action == "copy and quit"
 
-	m.finishCopy(&m.accounts[0], false, false)
-	m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
+			cmd := m.finishCopy(&m.accounts[0], false, quit)
+			if cmd == nil || clip == "" {
+				t.Fatal("copy failed")
+			}
 
-	if gotCode == "" || gotWait <= 0 {
-		t.Fatalf("expected pending clear flushed on q, got code=%q wait=%v", gotCode, gotWait)
+			want := 30 * time.Second
+			if !quit {
+				now = now.Add(time.Second)
+				m.Update(TickMsg(now))
+
+				want -= time.Second
+
+				switch action {
+				case "lock vault":
+					m.lock()
+				case "switch":
+					m.applySwitchedVault("test", "test", &vault.Vault{})
+				}
+
+				_, cmd = m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+			}
+
+			if cmd == nil {
+				t.Fatal("no exit command")
+			}
+
+			if _, ok := cmd().(tea.QuitMsg); !ok {
+				t.Fatal("did not quit")
+			}
+
+			if action == failure {
+				if clip != "" {
+					t.Fatal("clipboard not cleared on helper failure")
+				}
+
+				return
+			}
+
+			if scheduled == "" || scheduled != clip || delay != want {
+				t.Fatalf("expected cleanup in %s, got %s", want, delay)
+			}
+		})
 	}
 }

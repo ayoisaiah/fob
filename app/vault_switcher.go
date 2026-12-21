@@ -255,24 +255,14 @@ func (m *tuiModel) load(name, path string, v *vault.Vault) {
 	next.unlocked = v
 	next.vaultName = name
 	next.vaultPath = path
-	next.settings = m.settings
+	next.tuiSession = m.tuiSession
 	next.applyTheme(m.theme.isDark)
-	next.readClip = m.readClip
-	next.readEnrollClip = m.readEnrollClip
-	next.listVaults = m.listVaults
-	next.openVaultKeychain = m.openVaultKeychain
-	next.copyGen = m.copyGen + 1
 	next.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 	*m = *next
 }
 
 func (m *tuiModel) applySwitchedVault(name, path string, v *vault.Vault) {
-	if m.unlocked != nil {
-		m.unlocked.Lock()
-	}
-
-	clear(m.accounts)
-
+	m.endVaultSession()
 	m.load(name, path, v)
 	m.notify(localize.Tf("tui.vaults.switched", map[string]any{templateVault: name}))
 }

@@ -37,31 +37,30 @@ func (m *tuiModel) lockStatus() string {
 	})
 }
 
-func (m *tuiModel) lock() {
+func (m *tuiModel) endVaultSession() {
+	m.flushPendingClipboardClear()
+
+	m.copyGen++
 	if m.unlocked != nil {
 		m.unlocked.Lock()
 	}
 
 	clear(m.accounts)
+}
 
-	next := tuiModel{
-		screen:            screenLocked,
-		password:          newPasswordInput(m.width),
-		vaultName:         m.vaultName,
-		vaultPath:         m.vaultPath,
-		width:             m.width,
-		height:            m.height,
-		now:               m.now,
-		nowFunc:           m.nowFunc,
-		theme:             m.theme,
-		settings:          m.settings,
-		readClip:          m.readClip,
-		readEnrollClip:    m.readEnrollClip,
-		listVaults:        m.listVaults,
-		openVaultKeychain: m.openVaultKeychain,
-		copyGen:           m.copyGen + 1,
+func (m *tuiModel) lock() {
+	m.endVaultSession()
+	*m = tuiModel{
+		tuiSession: m.tuiSession,
+		screen:     screenLocked,
+		password:   newPasswordInput(m.width),
+		vaultName:  m.vaultName,
+		vaultPath:  m.vaultPath,
+		width:      m.width,
+		height:     m.height,
+		now:        m.now,
+		theme:      m.theme,
 	}
-	*m = next
 }
 
 func passwordWidth(width int) int {
