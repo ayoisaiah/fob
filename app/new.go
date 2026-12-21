@@ -178,7 +178,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 }
 
 func applyEnrollmentDefaults(entry, defaults *account.Entry) {
-	if variableAlgorithm(entry.EffectiveType()) {
+	if account.SchemeFor(entry.EffectiveType()).FixedAlgo == "" {
 		entry.Digits = cmp.Or(entry.Digits, defaults.Digits)
 		entry.Period = cmp.Or(entry.Period, defaults.Period)
 		entry.Algorithm = cmp.Or(entry.Algorithm, defaults.Algorithm)
@@ -311,7 +311,7 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 	}
 
 	if cmd.IsSet("pin") {
-		if !usesPIN(entry.Type) {
+		if !account.SchemeFor(entry.Type).NeedsPIN {
 			return errors.New("--pin requires Yandex")
 		}
 
@@ -342,7 +342,7 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 			return err
 		}
 
-		if !variableAlgorithm(entry.EffectiveType()) {
+		if account.SchemeFor(entry.EffectiveType()).FixedAlgo != "" {
 			return errors.New("--algo requires HOTP or TOTP")
 		}
 

@@ -213,7 +213,7 @@ func newTUIAt(items []account.Entry, now func() time.Time) *tuiModel {
 
 func (m *tuiModel) recomputePeriods() {
 	// Keep the countdown stable while filtering.
-	m.sharedPeriod = defaultTOTPPeriod
+	m.sharedPeriod = account.DefaultPeriod
 	m.mixedPeriods = false
 
 	if len(m.accounts) > 0 {
@@ -224,14 +224,14 @@ func (m *tuiModel) recomputePeriods() {
 
 	for i := range m.accounts {
 		it := &m.accounts[i]
-		hasStandard = hasStandard || it.Period == defaultTOTPPeriod
+		hasStandard = hasStandard || it.Period == account.DefaultPeriod
 		m.mixedPeriods = m.mixedPeriods || it.Period != m.sharedPeriod
 	}
 
 	if m.mixedPeriods {
 		m.sharedPeriod = 0
 		if hasStandard {
-			m.sharedPeriod = defaultTOTPPeriod
+			m.sharedPeriod = account.DefaultPeriod
 		}
 	}
 }

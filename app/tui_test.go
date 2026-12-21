@@ -1740,7 +1740,7 @@ func TestTUIAddManualAndValidation(t *testing.T) {
 		t.Fatalf("expected default algo SHA256, got %v", got)
 	}
 
-	if got := editDigits[m.edit.digitsIdx]; got != 8 {
+	if got := m.edit.digits; got != 8 {
 		t.Fatalf("expected default digits 8, got %d", got)
 	}
 
@@ -2148,7 +2148,7 @@ func TestEditSchemeFields(t *testing.T) {
 	ed.cycleSelector(1)
 	ed.moveFocus(-1)
 
-	if ed.kind != account.TypeHOTP || ed.activeInput() != &ed.period {
+	if ed.scheme.Type != account.TypeHOTP || ed.activeInput() != &ed.period {
 		t.Fatal("expected counter field")
 	}
 
