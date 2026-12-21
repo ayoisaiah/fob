@@ -251,7 +251,7 @@ func serializeExport(
 		return backup.Write(entries, format.Name)
 	}
 
-	backupPass, err := vault.GetBackupPassword(true)
+	backupPass, err := getBackupPassword(true)
 	if err != nil {
 		return nil, err
 	}

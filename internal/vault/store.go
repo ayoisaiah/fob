@@ -2,16 +2,12 @@ package vault
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -19,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/cryptox"
 )
 
 const (
@@ -673,82 +670,32 @@ func wrapDEK(
 	fileID, slotID [idLen]byte,
 	slotType SlotType,
 ) (nonce, wrapped []byte, err error) {
-	block, err := aes.NewCipher(kek)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	nonce = make([]byte, gcm.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return nil, nil, err
-	}
-
-	wrapped = gcm.Seal(nil, nonce, dek, slotAAD(fileID, slotID, slotType))
-
-	return nonce, wrapped, nil
+	return cryptox.SealDetached(kek, dek, slotAAD(fileID, slotID, slotType))
 }
 
 func unwrapDEK(slot *Slot, fileID [idLen]byte, kek []byte) ([]byte, error) {
-	block, err := aes.NewCipher(kek)
-	if err != nil {
-		return nil, err
-	}
-
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(slot.Nonce) != gcm.NonceSize() {
+	if len(slot.Nonce) != gcmNonceLen {
 		return nil, fmt.Errorf("%w: invalid slot nonce", ErrCorruptVault)
 	}
 
-	return gcm.Open(nil, slot.Nonce, slot.WrappedDEK, slotAAD(fileID, slot.ID, slot.Type))
+	return cryptox.OpenDetached(
+		kek,
+		slot.Nonce,
+		slot.WrappedDEK,
+		slotAAD(fileID, slot.ID, slot.Type),
+	)
 }
 
 // --- Crypto Helpers (AES-256-GCM) ---
 
 func encrypt(plaintext, key, aad []byte) ([]byte, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return nil, err
-	}
-
-	return gcm.Seal(nonce, nonce, plaintext, aad), nil
+	return cryptox.Seal(key, plaintext, aad)
 }
 
 func decrypt(ciphertext, key, aad []byte) ([]byte, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-
-	nonceSize := gcm.NonceSize()
-	if len(ciphertext) < nonceSize {
+	if len(ciphertext) < gcmNonceLen {
 		return nil, fmt.Errorf("%w: ciphertext too short", ErrCorruptVault)
 	}
 
-	nonce, ciphertext := ciphertext[:nonceSize], ciphertext[nonceSize:]
-
-	return gcm.Open(nil, nonce, ciphertext, aad)
+	return cryptox.Open(key, ciphertext, aad)
 }

@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"golang.design/x/clipboard"
+
+	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 const clipboardCmdTimeout = 2 * time.Second
@@ -25,7 +27,7 @@ var (
 	clipRunWrite = func(ctx context.Context, name string, args []string, input string) error {
 		cmd := exec.CommandContext(ctx, name, args...)
 		// Clear FOB_* password env vars so backgrounded clipboard helpers do not retain them.
-		cmd.Env = envWithoutSecrets(os.Environ())
+		cmd.Env = vault.EnvWithoutSecrets(os.Environ())
 		if input != "" {
 			cmd.Stdin = strings.NewReader(input)
 		}
@@ -36,7 +38,7 @@ var (
 	}
 	clipRunRead = func(ctx context.Context, name string, args []string) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, name, args...)
-		cmd.Env = envWithoutSecrets(os.Environ())
+		cmd.Env = vault.EnvWithoutSecrets(os.Environ())
 
 		return cmd.Output()
 	}

@@ -42,7 +42,7 @@ func TestExitCodeOf(t *testing.T) {
 		{name: "keychain unavailable", err: vault.ErrKeychainUnavailable, want: 5},
 		{name: "no vault", err: errNoVault("default"), want: 6},
 		{name: "usage error", err: errRemoveUsage, want: 7},
-		{name: "no tty", err: vault.ErrNoTTY, want: 7},
+		{name: "no tty", err: ErrNoTTY, want: 7},
 		{name: "vault busy", err: vault.ErrVaultBusy, want: 8},
 		{name: "vault changed", err: vault.ErrVaultChanged, want: 8},
 		{name: "interrupted", err: context.Canceled, want: 130},

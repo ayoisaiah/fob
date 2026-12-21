@@ -314,7 +314,7 @@ func exitCodeOf(err error) int {
 	switch {
 	case errors.Is(err, vault.ErrUnlockFailed), errors.Is(err, vault.ErrKeychainUnavailable):
 		return exitUnlockFailed
-	case errors.Is(err, vault.ErrNoTTY):
+	case errors.Is(err, ErrNoTTY):
 		return exitUsage
 	case errors.Is(err, vault.ErrVaultBusy), errors.Is(err, vault.ErrVaultChanged):
 		return exitVaultBusy

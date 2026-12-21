@@ -8,6 +8,8 @@ import (
 	"errors"
 	"slices"
 	"testing"
+
+	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 const (
@@ -156,7 +158,7 @@ func TestEnvWithoutSecrets(t *testing.T) {
 	}
 	want := []string{"PATH=/usr/bin", "DISPLAY=:0", "FOB_PASS_OTHER=keep"}
 
-	if got := envWithoutSecrets(env); !slices.Equal(got, want) {
+	if got := vault.EnvWithoutSecrets(env); !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }

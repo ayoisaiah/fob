@@ -41,7 +41,7 @@ func passwdAction(_ context.Context, cmd *cli.Command) error {
 	}
 	defer v.Lock()
 
-	newPass, err := vault.GetNewMasterPassword()
+	newPass, err := getNewMasterPassword()
 	if err != nil {
 		return err
 	}

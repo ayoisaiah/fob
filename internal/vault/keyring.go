@@ -2,15 +2,12 @@ package vault
 
 import (
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
-	"charm.land/huh/v2"
 	"golang.org/x/crypto/argon2"
-	"golang.org/x/term"
 )
 
 // EnvWithoutSecrets returns env without fob's password environment variables.
@@ -130,128 +127,4 @@ func deriveArgon2idKey(password string, salt []byte, p argon2Params) []byte {
 func Exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
-}
-
-// GetMasterPassword retrieves the vault password from FOB_PASS or an
-// interactive prompt. When creating is true, the user is asked to confirm
-// the password.
-func GetMasterPassword(creating bool) (string, error) {
-	if envPass := os.Getenv("FOB_PASS"); envPass != "" {
-		return envPass, nil
-	}
-
-	title := "🔒 Enter vault password"
-	if creating {
-		title = "🔒 Create vault password"
-	}
-
-	return promptPassword(
-		title,
-		"🔒 Confirm vault password",
-		"--password-file, --password-stdin, or FOB_PASS",
-		"vault password",
-		creating,
-	)
-}
-
-// GetNewMasterPassword retrieves a new vault password from FOB_NEW_PASS or an
-// interactive confirmation prompt.
-func GetNewMasterPassword() (string, error) {
-	if envPass := os.Getenv("FOB_NEW_PASS"); envPass != "" {
-		return envPass, nil
-	}
-
-	return promptPassword(
-		"🔒 Enter new vault password",
-		"🔒 Confirm new vault password",
-		"FOB_NEW_PASS",
-		"vault password",
-		true,
-	)
-}
-
-// GetBackupPassword retrieves a backup password from FOB_BACKUP_PASS or an
-// interactive prompt. When creating is true, the user is asked to confirm
-// the password.
-func GetBackupPassword(creating bool) (string, error) {
-	if envPass := os.Getenv("FOB_BACKUP_PASS"); envPass != "" {
-		return envPass, nil
-	}
-
-	title := "🔒 Enter backup password"
-	if creating {
-		title = "🔒 Create backup password"
-	}
-
-	return promptPassword(
-		title,
-		"🔒 Confirm backup password",
-		"FOB_BACKUP_PASS",
-		"backup password",
-		creating,
-	)
-}
-
-// ErrNoTTY indicates a password prompt was required without a controlling terminal.
-var ErrNoTTY = errors.New("no controlling terminal")
-
-func promptPassword(title, confirmTitle, hint, subject string, confirm bool) (string, error) {
-	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		return "", fmt.Errorf(
-			"%w: cannot prompt for a %s without a controlling terminal. Run interactively or use %s",
-			ErrNoTTY,
-			subject,
-			hint,
-		)
-	}
-
-	var password string
-
-	fields := []huh.Field{
-		huh.NewInput().
-			Title(title).
-			Prompt("Password: ").
-			Value(&password).
-			EchoMode(huh.EchoModePassword).
-			Validate(func(str string) error {
-				if str == "" {
-					return errors.New("password cannot be empty")
-				}
-
-				return nil
-			}),
-	}
-
-	var confirmPass string
-	if confirm {
-		fields = append(fields, huh.NewInput().
-			Title(confirmTitle).
-			Prompt("Confirm: ").
-			Value(&confirmPass).
-			EchoMode(huh.EchoModePassword).
-			Validate(func(str string) error {
-				if str != password {
-					return errors.New("passwords do not match")
-				}
-
-				return nil
-			}),
-		)
-	}
-
-	form := huh.NewForm(huh.NewGroup(fields...))
-	if err := form.Run(); err != nil {
-		if pathErr, ok := errors.AsType[*os.PathError](err); ok && pathErr.Path == "/dev/tty" {
-			return "", fmt.Errorf(
-				"%w: cannot prompt for a %s without a controlling terminal. Run interactively or use %s",
-				ErrNoTTY,
-				subject,
-				hint,
-			)
-		}
-
-		return "", fmt.Errorf("failed to read password: %w", err)
-	}
-
-	return password, nil
 }

@@ -262,7 +262,7 @@ func openVaultWithPasswordCmd(cmd *cli.Command, path string) (*vault.Vault, erro
 }
 
 func openVaultWithPassword(path string) (*vault.Vault, error) {
-	pass, err := vault.GetMasterPassword(false)
+	pass, err := getMasterPassword(false)
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +284,7 @@ func openOrCreateVault(cmd *cli.Command, path string) (*vault.Vault, error) {
 		return vault.NewVault(path, pass)
 	}
 
-	pass, err := vault.GetMasterPassword(true)
+	pass, err := getMasterPassword(true)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +305,7 @@ func openOrCreateVaultNoFlags(path string, usePassword bool) (*vault.Vault, erro
 		return openVaultWithPassword(path)
 	}
 
-	pass, err := vault.GetMasterPassword(true)
+	pass, err := getMasterPassword(true)
 	if err != nil {
 		return nil, err
 	}

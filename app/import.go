@@ -187,7 +187,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	// Best-effort clear of the raw backup/URI buffer; Go strings and parser copies may persist.
 	defer clear(data)
 
-	password := func() (string, error) { return vault.GetBackupPassword(false) }
+	password := func() (string, error) { return getBackupPassword(false) }
 
 	var (
 		entries []account.Entry

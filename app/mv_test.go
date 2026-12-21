@@ -268,7 +268,7 @@ func TestMoveToVaultDoesNotReusePasswordFlagsForDestination(t *testing.T) {
 		t.Fatalf("destination re-read consumed stdin: %v", err)
 	}
 
-	if !errors.Is(err, vault.ErrNoTTY) {
+	if !errors.Is(err, ErrNoTTY) {
 		t.Fatalf("expected ErrNoTTY for destination prompt, got %v", err)
 	}
 
