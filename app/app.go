@@ -87,6 +87,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 			newMvCmd(),
 			newRmCmd(),
 			newConfigCmd(),
+			newClearClipboardCmd(),
 		},
 		Action: defaultAction,
 		Flags: []cli.Flag{

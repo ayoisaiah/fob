@@ -93,11 +93,10 @@ func TestThemeContrast(t *testing.T) {
 	}
 }
 
+const iconGitHub = "github"
+
 func TestThemeIconContrastFallback(t *testing.T) {
-	const (
-		iconGitHub = "github"
-		iconApple  = "apple"
-	)
+	const iconApple = "apple"
 
 	light := newTheme(false)
 	for _, name := range []string{iconGitHub, iconApple} {

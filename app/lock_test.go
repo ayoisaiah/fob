@@ -72,13 +72,14 @@ func TestIdleLock(t *testing.T) {
 	}
 }
 
+const workVaultName = "work"
+
 func TestManualLockAndUnlock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "vault-work.enc")
 
 	const (
-		pass          = "test password"
-		lockSecret    = "MZXW6YTB"
-		workVaultName = "work"
+		pass       = "test password"
+		lockSecret = "MZXW6YTB"
 	)
 	t.Setenv("FOB_PASS", pass)
 
@@ -150,7 +151,7 @@ func TestManualLockAndUnlock(t *testing.T) {
 	enter()
 
 	if m.screen == screenLocked || m.width != 100 || m.settings.autoLock != 0 ||
-		m.vaultName != "work" ||
+		m.vaultName != workVaultName ||
 		m.lastActivity != now ||
 		!strings.Contains(m.View().Content, "Example") {
 		t.Fatal("failed to resume selected vault")

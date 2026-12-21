@@ -102,7 +102,7 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 		}
 
 		cli := CreateCLIApp(strings.NewReader(stdin), &out, &errOut)
-		err := cli.Run(t.Context(), append([]string{"fob"}, args...))
+		err := cli.Run(t.Context(), append([]string{appName}, args...))
 
 		return out.String() + errOut.String(), err
 	}

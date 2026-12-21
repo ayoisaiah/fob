@@ -13,6 +13,7 @@ import (
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/vault"
 
+	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/teatest/v2"
@@ -369,7 +370,13 @@ func TestBuildRowsSearchModes(t *testing.T) {
 
 func TestStartInSearchMode(t *testing.T) {
 	items := []account.Entry{
-		{Issuer: testGitHubName, Account: "work", Secret: testTUISecret, Digits: 6, Period: 30},
+		{
+			Issuer:  testGitHubName,
+			Account: workVaultName,
+			Secret:  testTUISecret,
+			Digits:  6,
+			Period:  30,
+		},
 		{Issuer: "Stripe", Account: "ops", Secret: testTUISecret, Digits: 6, Period: 30},
 	}
 
@@ -1643,7 +1650,7 @@ func TestRowCopyFeedback(t *testing.T) {
 		t.Run(fmt.Sprintf("width_%d", width), func(t *testing.T) {
 			items := []account.Entry{
 				{
-					Issuer:    "github",
+					Issuer:    iconGitHub,
 					Account:   "alice",
 					Secret:    testTUIPrivacySecret,
 					Period:    30,
@@ -2247,5 +2254,74 @@ func TestEditSchemeFields(t *testing.T) {
 
 	if m.edit == nil || !m.edit.confirmSensitive {
 		t.Fatal("PIN edit was not confirmed")
+	}
+}
+
+func TestApplyThemeRestylesAllEditInputsAndQuitClearsClipboard(t *testing.T) {
+	t.Parallel()
+
+	m := newTUIModel([]account.Entry{
+		{
+			Issuer:    "GitHub",
+			Secret:    testCopySecret,
+			Period:    30,
+			Digits:    6,
+			Algorithm: account.AlgoSHA1,
+		},
+	})
+	m.startEdit()
+	m.applyTheme(false)
+
+	wantBG := m.theme.panel
+	for name, in := range map[string]textinput.Model{
+		"issuer":  m.edit.issuer,
+		"account": m.edit.account,
+		"secret":  m.edit.secret,
+		"period":  m.edit.period,
+		"pin":     m.edit.pin,
+	} {
+		if got := in.Styles().Focused.Text.GetBackground(); got != wantBG {
+			t.Errorf("%s focused text background = %v, want %v", name, got, wantBG)
+		}
+	}
+
+	origWrite := writeClipboard
+	origSched := scheduleClipboardClear
+
+	t.Cleanup(func() {
+		writeClipboard = origWrite
+		scheduleClipboardClear = origSched
+	})
+
+	var (
+		gotCode string
+		gotWait time.Duration
+	)
+
+	writeClipboard = func(string) error { return nil }
+	scheduleClipboardClear = func(code string, delay time.Duration) error {
+		gotCode = code
+		gotWait = delay
+
+		return nil
+	}
+
+	m.screen = screenList
+	m.settings.clipboardClear = 30 * time.Second
+	m.finishCopy(&m.accounts[0], false, true)
+
+	if gotCode == "" || gotWait != 30*time.Second {
+		t.Fatalf("expected detached clear scheduled on quit, got code=%q wait=%v", gotCode, gotWait)
+	}
+
+	// Copy without quit, then press q before the tick fires.
+	gotCode = ""
+	gotWait = 0
+
+	m.finishCopy(&m.accounts[0], false, false)
+	m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
+
+	if gotCode == "" || gotWait <= 0 {
+		t.Fatalf("expected pending clear flushed on q, got code=%q wait=%v", gotCode, gotWait)
 	}
 }

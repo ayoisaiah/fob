@@ -227,7 +227,8 @@ func lookupCode(
 				out.Counter = item.Counter
 				if opts.next {
 					out.Counter++
-				} else if !opts.copyCode {
+				} else if opts.raw && !opts.copyCode {
+					// Advance only on single-match --raw (or --copy below), never on display.
 					if _, err := v.IncrementCounter(item.Label()); err != nil {
 						return err
 					}
@@ -243,6 +244,16 @@ func lookupCode(
 		if opts.copyCode {
 			if err := copyCode(v, &items[0], matches[0].Code, opts.next); err != nil {
 				return err
+			}
+
+			if cfg.ClipboardClear > 0 {
+				if err := scheduleClipboardClear(matches[0].Code, cfg.ClipboardClear); err != nil {
+					fmt.Fprintf(
+						cmd.ErrWriter,
+						"warning: could not schedule clipboard clear: %v\n",
+						err,
+					)
+				}
 			}
 
 			if !opts.raw && !opts.jsonOut {

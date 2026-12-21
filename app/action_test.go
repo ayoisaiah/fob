@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/config"
 
 	"github.com/adrg/xdg"
 
@@ -191,7 +192,7 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 		}
 
 		cliApp := CreateCLIApp(strings.NewReader(stdin), &out, &errBuf)
-		err := cliApp.Run(t.Context(), append([]string{"fob"}, args...))
+		err := cliApp.Run(t.Context(), append([]string{appName}, args...))
 
 		return out.String(), err
 	}
@@ -361,6 +362,8 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 	}
 }
 
+const appName = "fob"
+
 func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 	tmp := t.TempDir()
 	dataHome := filepath.Join(tmp, "data")
@@ -377,10 +380,7 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 	xdg.Reload()
 	t.Cleanup(xdg.Reload)
 
-	const (
-		appName = "fob"
-		cmdCode = "code"
-	)
+	const cmdCode = "code"
 
 	run := func(stdin string, args ...string) (string, error) {
 		var out, errBuf bytes.Buffer
@@ -499,5 +499,127 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 		strings.Contains(multiJSON, "secret") ||
 		strings.Contains(multiJSON, testCopySecret) {
 		t.Fatalf("unexpected multi --json output:\n%s", multiJSON)
+	}
+}
+
+func TestCodeHOTPCounterRuleAndCLIClipboardClear(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_DATA_HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("FOB_PASS", "test-pass")
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+
+	var (
+		copied      string
+		clearedCode string
+		clearedWait time.Duration
+	)
+
+	origWrite := writeClipboard
+	origSched := scheduleClipboardClear
+	writeClipboard = func(s string) error {
+		copied = s
+		return nil
+	}
+	scheduleClipboardClear = func(code string, delay time.Duration) error {
+		clearedCode = code
+		clearedWait = delay
+
+		return nil
+	}
+
+	t.Cleanup(func() {
+		writeClipboard = origWrite
+		scheduleClipboardClear = origSched
+	})
+
+	run := func(stdin string, args ...string) error {
+		t.Helper()
+
+		var out, errBuf bytes.Buffer
+
+		origStdin := os.Stdin
+
+		if stdin != "" {
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			_, _ = w.WriteString(stdin)
+			_ = w.Close()
+			os.Stdin = r
+
+			defer func() {
+				os.Stdin = origStdin
+				_ = r.Close()
+			}()
+		}
+
+		app := CreateCLIApp(strings.NewReader(stdin), &out, &errBuf)
+
+		return app.Run(t.Context(), append([]string{appName}, args...))
+	}
+
+	if err := run(testTUISecret+"\n", "new", "--type", "hotp", "otp:one"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := run("MFRGGZDFMZTWQ2LK\n", "new", "--type", "hotp", "otp:two"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Plain display of multiple HOTP entries must not advance either counter.
+	if err := run("", "code", "otp"); err != nil {
+		t.Fatalf("code otp failed: %v", err)
+	}
+
+	cfg, err := config.Load("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	v, err := vault.OpenExisting(cfg.Paths.Vault, "test-pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, label := range []string{"otp:one", "otp:two"} {
+		if it, ok := v.Get(label); !ok || it.Counter != 0 {
+			t.Fatalf("%s counter advanced on display: %+v", label, it)
+		}
+	}
+
+	v.Lock()
+
+	// --copy on a single match must advance its counter and schedule clipboard clear.
+	if err := run("", "code", "--copy", "otp:one"); err != nil {
+		t.Fatalf("code --copy otp:one failed: %v", err)
+	}
+
+	if clearedCode == "" || clearedCode != copied || clearedWait != config.DefaultClipboardClear {
+		t.Fatalf(
+			"expected clipboard clear scheduled for %q (%s), got %q (%s)",
+			copied,
+			config.DefaultClipboardClear,
+			clearedCode,
+			clearedWait,
+		)
+	}
+
+	v, err = vault.OpenExisting(cfg.Paths.Vault, "test-pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Lock()
+
+	if it, ok := v.Get("otp:one"); !ok || it.Counter != 1 {
+		t.Fatalf("otp:one counter = %d, want 1", it.Counter)
+	}
+
+	if it, ok := v.Get("otp:two"); !ok || it.Counter != 0 {
+		t.Fatalf("otp:two counter = %d, want 0", it.Counter)
 	}
 }

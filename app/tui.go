@@ -91,6 +91,8 @@ type cachedCode struct {
 }
 
 type tuiModel struct {
+	pendingClearCode  string
+	pendingClearAt    time.Time
 	toastUntil        time.Time
 	pendingCopyAt     time.Time
 	now               time.Time
@@ -159,10 +161,15 @@ func (m *tuiModel) applyTheme(isDark bool) {
 	applyHelpTheme(&m.help, &m.theme)
 
 	if m.edit != nil {
-		applyPanelInputTheme(&m.edit.issuer, &m.theme)
-		applyPanelInputTheme(&m.edit.account, &m.theme)
-		applyPanelInputTheme(&m.edit.secret, &m.theme)
-		applyPanelInputTheme(&m.edit.period, &m.theme)
+		for _, in := range []*textinput.Model{
+			&m.edit.issuer,
+			&m.edit.account,
+			&m.edit.secret,
+			&m.edit.period,
+			&m.edit.pin,
+		} {
+			applyPanelInputTheme(in, &m.theme)
+		}
 	}
 }
 
@@ -520,6 +527,32 @@ func (m *tuiModel) clearPendingCopy() {
 	m.pendingCopyLabel = ""
 }
 
+func (m *tuiModel) flushPendingClipboardClear() {
+	if m.pendingClearCode == "" {
+		return
+	}
+
+	remaining := m.pendingClearAt.Sub(m.now)
+	if remaining <= 0 {
+		remaining = time.Millisecond
+	}
+
+	_ = scheduleClipboardClear(m.pendingClearCode, remaining)
+	m.pendingClearCode = ""
+	m.pendingClearAt = time.Time{}
+}
+
+func (m *tuiModel) handleClearClip(code string) {
+	if code == m.pendingClearCode {
+		m.pendingClearCode = ""
+		m.pendingClearAt = time.Time{}
+	}
+
+	if code != "" && m.readClip() == code && writeClipboard("") != nil {
+		m.notify(localize.T("tui.toast.clipboard_clear_error"))
+	}
+}
+
 func (m *tuiModel) rowCopyGlyph(label string) string {
 	if !m.pendingCopyAt.IsZero() && m.pendingCopyLabel == label {
 		return "⧗"
@@ -580,6 +613,10 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 	}
 
 	if quit {
+		if m.settings.clipboardClear > 0 {
+			_ = scheduleClipboardClear(code, m.settings.clipboardClear)
+		}
+
 		return tea.Quit
 	}
 
@@ -605,6 +642,9 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 	if m.settings.clipboardClear <= 0 {
 		return nil
 	}
+
+	m.pendingClearCode = code
+	m.pendingClearAt = m.now.Add(m.settings.clipboardClear)
 
 	return tea.Tick(
 		m.settings.clipboardClear,
@@ -755,9 +795,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.applyTheme(msg.IsDark())
 		}
 	case clearClipMsg:
-		if msg.code != "" && m.readClip() == msg.code && writeClipboard("") != nil {
-			m.notify(localize.T("tui.toast.clipboard_clear_error"))
-		}
+		m.handleClearClip(msg.code)
 	case pendingCopyMsg:
 		if msg.gen != m.copyGen {
 			return m, nil
@@ -851,6 +889,7 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if msg.String() == keyCtrlC {
+		m.flushPendingClipboardClear()
 		return tea.Quit
 	}
 
@@ -906,6 +945,7 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, keys.lock):
 		m.lock()
 	case key.Matches(msg, keys.quit):
+		m.flushPendingClipboardClear()
 		return tea.Quit
 	case key.Matches(msg, keys.search):
 		m.searching = true
