@@ -18,20 +18,7 @@ import (
 
 const maxPasswordFileBytes = 4096
 
-var flagPassword = &cli.BoolFlag{
-	Name:  "password",
-	Usage: "Prompt for the vault password instead of using the keychain",
-}
-
-var flagPasswordFile = &cli.StringFlag{
-	Name:  "password-file",
-	Usage: "Read the vault password from a file (must have mode 0600)",
-}
-
-var flagPasswordStdin = &cli.BoolFlag{
-	Name:  "password-stdin",
-	Usage: "Read the vault password from stdin",
-}
+// newKeychain returns the keychain backend used by CLI commands.
 
 func wrapUnlockError(err error) error {
 	if err == nil {

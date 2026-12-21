@@ -231,7 +231,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 	}
 
 	// 5. Lookup nonexistent account -> non-zero exit + stderr
-	_, errOut, err = runFob("", "nonexistent")
+	_, errOut, err = runFob("", "code", "nonexistent")
 	if err == nil {
 		t.Fatal("expected non-zero exit for nonexistent account")
 	}
@@ -782,16 +782,20 @@ func TestCLIHelp(t *testing.T) {
 
 	out := outBuf.String()
 	for _, want := range []string{
-		"USAGE",
-		"COMMANDS",
+		"USAGE:",
+		"ACCOUNTS:",
+		"BACKUPS:",
+		"MANAGEMENT:",
 		"code",
+		"new, add",
+		"ls, list",
 		"vault",
-		"OPTIONS",
-		"ENVIRONMENT",
-		"FOB_PASS",
-		"FOB_BACKUP_PASS",
-		"EXIT CODES",
-		"LEARN MORE",
+		"completion",
+		"GLOBAL OPTIONS:",
+		"--help",
+		"--version",
+		"--search",
+		"--privacy",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help output missing %q:\n%s", want, out)

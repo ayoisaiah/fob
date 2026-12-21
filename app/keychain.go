@@ -35,7 +35,7 @@ func newKeychainCmd() *cli.Command {
 			{
 				Name:   keychainCmdStatus,
 				Usage:  "Check whether this keychain can unlock the vault",
-				Flags:  []cli.Flag{flagJSON},
+				Flags:  []cli.Flag{newJSONFlag()},
 				Action: keychainAction,
 			},
 		},

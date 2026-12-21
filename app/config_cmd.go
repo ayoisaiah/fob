@@ -13,15 +13,28 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 )
 
 var errNoEditor = errors.New("no editor configured; set VISUAL or EDITOR")
 
+func checkNoConfigArgs(cmd *cli.Command) error {
+	if cmd.Args().Present() {
+		return apperr.WithExitCode(
+			exitUsage,
+			fmt.Errorf("config %s takes no arguments", cmd.Name),
+		)
+	}
+
+	return nil
+}
+
 func newConfigCmd() *cli.Command {
 	return &cli.Command{
-		Name:  "config",
-		Usage: "Manage fob configuration",
+		Name:     "config",
+		Category: categoryManagement,
+		Usage:    "Manage fob configuration",
 		Commands: []*cli.Command{
 			{
 				Name:   "init",
@@ -48,6 +61,10 @@ func newConfigCmd() *cli.Command {
 }
 
 func configCheckAction(_ context.Context, cmd *cli.Command) error {
+	if err := checkNoConfigArgs(cmd); err != nil {
+		return err
+	}
+
 	cfg, err := config.Load("")
 	if err != nil {
 		return err
@@ -75,6 +92,10 @@ func configCheckAction(_ context.Context, cmd *cli.Command) error {
 }
 
 func configInitAction(_ context.Context, cmd *cli.Command) error {
+	if err := checkNoConfigArgs(cmd); err != nil {
+		return err
+	}
+
 	cfg, err := commandConfig(cmd)
 	if err != nil {
 		return err
@@ -96,6 +117,10 @@ func configInitAction(_ context.Context, cmd *cli.Command) error {
 }
 
 func configPathAction(_ context.Context, cmd *cli.Command) error {
+	if err := checkNoConfigArgs(cmd); err != nil {
+		return err
+	}
+
 	cfg, err := commandConfig(cmd)
 	if err != nil {
 		return err
@@ -107,6 +132,10 @@ func configPathAction(_ context.Context, cmd *cli.Command) error {
 }
 
 func configEditAction(ctx context.Context, cmd *cli.Command) error {
+	if err := checkNoConfigArgs(cmd); err != nil {
+		return err
+	}
+
 	cfg, err := commandConfig(cmd)
 	if err != nil {
 		return err

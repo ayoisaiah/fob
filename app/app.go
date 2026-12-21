@@ -7,6 +7,7 @@ import (
 	"net/mail"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/urfave/cli/v3"
 
@@ -17,33 +18,51 @@ import (
 const (
 	flagForceName = "force"
 	flagYesName   = "yes"
+
+	categoryAccounts   = "ACCOUNTS"
+	categoryBackups    = "BACKUPS"
+	categoryManagement = "MANAGEMENT"
 )
 
-var flagYes = &cli.BoolFlag{
-	Name:    flagYesName,
-	Aliases: []string{"y"},
-	Usage:   "Skip confirmation prompts",
+func newYesFlag() *cli.BoolFlag {
+	return &cli.BoolFlag{
+		Name:    flagYesName,
+		Aliases: []string{"y"},
+		Usage:   "Skip interactive confirmation",
+	}
 }
 
-var VersionString = "dev"
+var (
+	VersionString      = "dev"
+	versionPrinterOnce sync.Once
+)
+
+func initVersionPrinter() {
+	versionPrinterOnce.Do(func() {
+		oldVersionPrinter := cli.VersionPrinter
+		cli.VersionPrinter = func(cmd *cli.Command) {
+			oldVersionPrinter(cmd)
+			v := cmd.Version
+
+			if strings.Contains(v, "nightly") {
+				v = "nightly"
+			}
+
+			if len(cmd.Authors) > 0 {
+				fmt.Fprintf(cmd.Writer, "%s\n", cmd.Authors[0])
+			}
+
+			fmt.Fprintf(
+				cmd.Writer,
+				"https://github.com/ayoisaiah/fob/releases/%s\n",
+				v,
+			)
+		}
+	})
+}
 
 func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
-	// Override the default version printer
-	oldVersionPrinter := cli.VersionPrinter
-	cli.VersionPrinter = func(cmd *cli.Command) {
-		oldVersionPrinter(cmd)
-		v := cmd.Version
-
-		if strings.Contains(v, "nightly") {
-			v = "nightly"
-		}
-
-		fmt.Fprintf(
-			cmd.Writer,
-			"https://github.com/ayoisaiah/fob/releases/%s\n",
-			v,
-		)
-	}
+	initVersionPrinter()
 
 	app := &cli.Command{
 		Name: "fob",
@@ -53,19 +72,23 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 				Address: "ayo@freshman.tech",
 			},
 		},
-		Usage:                 "Manage TOTP 2FA codes from the terminal",
+		Usage:                 "TOTP authenticator for the terminal",
 		Version:               VersionString,
 		EnableShellCompletion: true,
+		ConfigureShellCompletionCommand: func(c *cli.Command) {
+			c.Category = categoryManagement
+			c.Hidden = false
+		},
 		Commands: []*cli.Command{
 			newCodeCmd(),
-			&newCmd,
+			newNewCmd(),
 			newImportCmd(),
 			newExportCmd(),
 			newListCmd(),
 			newVaultCmd(),
-			&qrCmd,
-			&mvCmd,
-			&rmCmd,
+			newQRCmd(),
+			newMvCmd(),
+			newRmCmd(),
 			newConfigCmd(),
 		},
 		Action: defaultAction,
@@ -75,11 +98,29 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 				Value: config.DefaultVault,
 				Usage: "Select the vault to use",
 			},
-			flagPassword,
-			flagPasswordFile,
-			flagPasswordStdin,
-			flagSearch,
-			flagPrivacy,
+			&cli.BoolFlag{
+				Name:  "password",
+				Usage: "Prompt for the vault password instead of using the keychain",
+			},
+			&cli.StringFlag{
+				Name:  "password-file",
+				Usage: "Read the vault password from a file (must have mode 0600)",
+			},
+			&cli.BoolFlag{
+				Name:  "password-stdin",
+				Usage: "Read the vault password from stdin",
+			},
+			&cli.BoolFlag{
+				Name:    "search",
+				Aliases: []string{"s"},
+				Usage:   "Open the TUI with search focused",
+				Local:   true,
+			},
+			&cli.BoolFlag{
+				Name:  "privacy",
+				Usage: "Hide codes in the TUI until copied or revealed",
+				Local: true,
+			},
 		},
 		UseShortOptionHandling:    true,
 		DisableSliceFlagSeparator: true,
@@ -91,9 +132,28 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 		Reader:    r,
 	}
 
-	app.CustomRootCommandHelpTemplate = cliHelpText(app)
+	attachSubcommandUsageHandlers(app)
 
 	return app
+}
+
+func attachSubcommandUsageHandlers(cmd *cli.Command) {
+	for _, sub := range cmd.Commands {
+		if len(sub.Commands) > 0 && sub.Action == nil {
+			sub.Action = func(_ context.Context, c *cli.Command) error {
+				if unknown := c.Args().First(); unknown != "" {
+					return apperr.WithExitCode(
+						exitUsage,
+						fmt.Errorf("unknown command %q for %q", unknown, c.FullName()),
+					)
+				}
+
+				return cli.ShowSubcommandHelp(c)
+			}
+		}
+
+		attachSubcommandUsageHandlers(sub)
+	}
 }
 
 func commandConfig(cmd *cli.Command) (*config.Config, error) {

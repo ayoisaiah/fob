@@ -71,9 +71,48 @@ func TestV040CLIContract(t *testing.T) {
 		}
 	}
 
-	// Missing vault returns exit code 6.
+	// Missing vault returns exit code 6 for code lookup, and [] for ls --json.
 	if _, _, err := run("", "code", "ls"); apperr.ExitCodeOf(err) != 6 {
 		t.Fatalf("no-vault exit code = %d, want 6 (err=%v)", apperr.ExitCodeOf(err), err)
+	}
+
+	if out, _, err := run("", "ls", "--json"); err != nil || strings.TrimSpace(out) != "[]" {
+		t.Fatalf("no-vault ls --json = (%q, %v), want (\"[]\", nil)", out, err)
+	}
+
+	// Usage errors and unknown subcommands return exit code 7 (never 3).
+	const (
+		cmdVault  = "vault"
+		cmdTypo   = "typo"
+		cmdLS     = "ls"
+		cmdConfig = "config"
+		argExtra  = "extra"
+		argWork   = "work"
+		argGitHub = "github"
+	)
+
+	for _, args := range [][]string{
+		{"qr"},
+		{"qr", argGitHub, argExtra},
+		{"rm", "--yes", "github:work", "other"},
+		{"code", argGitHub, argWork, "--raw"},
+		{cmdLS, argGitHub},
+		{cmdLS, "--privacy"},
+		{"export", "--search"},
+		{cmdVault, cmdLS, argExtra},
+		{cmdConfig, "path", argExtra},
+		{cmdConfig, "check", argExtra},
+		{cmdConfig, "init", argExtra},
+		{cmdConfig, "edit", argExtra},
+		{argGitHub},
+		{argGitHub, argWork},
+		{cmdVault, cmdTypo},
+		{cmdConfig, cmdTypo},
+		{cmdVault, "keychain", cmdTypo},
+	} {
+		if _, _, err := run("", args...); apperr.ExitCodeOf(err) != 7 {
+			t.Fatalf("%v exit code = %d, want 7 (err=%v)", args, apperr.ExitCodeOf(err), err)
+		}
 	}
 
 	// 2. Enroll an account named "ls" via stdin and look it up via `fob code ls`.
@@ -131,8 +170,13 @@ func TestV040CLIContract(t *testing.T) {
 		t.Fatal("expected --password-stdin with new (stdin secret) to fail")
 	}
 
-	// 6. Restore FOB_PASS and check vault keychain status --json prints structured JSON on stdout.
+	// 6. Restore FOB_PASS and check vault ls alias and vault keychain status --json.
 	t.Setenv("FOB_PASS", "master-pass")
+
+	if out, _, err := run("", "vault", "ls"); err != nil ||
+		strings.TrimSpace(out) != config.DefaultVault {
+		t.Fatalf("vault ls failed: out=%q err=%v", out, err)
+	}
 
 	kcOut, _, err := run("", "vault", "keychain", "status", "--json")
 	if err != nil {

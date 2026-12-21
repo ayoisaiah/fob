@@ -36,47 +36,45 @@ var (
 	)
 )
 
-var newCmd = cli.Command{
-	Name:      "new",
-	Usage:     "Add a new TOTP authenticator",
-	ArgsUsage: "[<issuer>[:<account>] | <qr-image>]",
-	Flags: []cli.Flag{
-		flagAlgo,
-		flagDigits,
-		flagForce,
-		flagPeriod,
-		flagYes,
-	},
-	Action: newAction,
-}
-
-var (
-	flagDigits = &cli.IntFlag{
-		Name:    "digits",
-		Aliases: []string{"d"},
-		Usage:   "Number of digits in the code (6, 7, 8)",
-	}
-
-	flagPeriod = &cli.IntFlag{
-		Name:    "period",
-		Aliases: []string{"p"},
-		Usage:   "Time period in seconds between rotations",
-	}
-
-	flagAlgo = &cli.StringFlag{
-		Name:    "algo",
-		Aliases: []string{"a"},
-		Usage:   "Hashing algorithm (SHA1, SHA256, or SHA512)",
-		Config: cli.StringConfig{
-			TrimSpace: true,
+func newNewCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "new",
+		Aliases:   []string{"add"},
+		Category:  categoryAccounts,
+		Usage:     "Add a new TOTP authenticator",
+		ArgsUsage: "[<issuer>[:<account>] | <qr-image>]",
+		Description: "Examples:\n" +
+			"  fob new\n" +
+			"  echo <secret> | fob new github:work\n" +
+			"  fob new --yes qr.png",
+		Flags: []cli.Flag{
+			&cli.StringFlag{
+				Name:    "algo",
+				Aliases: []string{"a"},
+				Usage:   "Hashing algorithm (SHA1, SHA256, or SHA512)",
+				Config: cli.StringConfig{
+					TrimSpace: true,
+				},
+			},
+			&cli.IntFlag{
+				Name:    "digits",
+				Aliases: []string{"d"},
+				Usage:   "Number of digits in the code (6, 7, 8)",
+			},
+			&cli.BoolFlag{
+				Name:  flagForceName,
+				Usage: "Overwrite an existing authenticator",
+			},
+			&cli.IntFlag{
+				Name:    "period",
+				Aliases: []string{"p"},
+				Usage:   "Time period in seconds between rotations",
+			},
+			newYesFlag(),
 		},
+		Action: newAction,
 	}
-
-	flagForce = &cli.BoolFlag{
-		Name:  flagForceName,
-		Usage: "Overwrite an existing authenticator",
-	}
-)
+}
 
 func newAction(ctx context.Context, cmd *cli.Command) error {
 	cfg, err := commandConfig(cmd)

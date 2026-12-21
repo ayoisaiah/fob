@@ -67,19 +67,6 @@ func errAmbiguousMatch(query, labels string) error {
 }
 
 var (
-	flagSearch = &cli.BoolFlag{
-		Name:    "search",
-		Aliases: []string{"s"},
-		Usage:   "Open the TUI with search focused",
-	}
-
-	flagPrivacy = &cli.BoolFlag{
-		Name:  "privacy",
-		Usage: "Hide codes in the TUI until copied or revealed",
-	}
-)
-
-var (
 	nowFunc   = time.Now
 	sleepFunc = func(ctx context.Context, d time.Duration) error {
 		timer := time.NewTimer(d)
@@ -99,6 +86,7 @@ var writeClipboard = writePlatformClipboard
 func newCodeCmd() *cli.Command {
 	return &cli.Command{
 		Name:      "code",
+		Category:  categoryAccounts,
 		Usage:     "Generate the current TOTP code for an authenticator",
 		ArgsUsage: "<query>",
 		Flags: []cli.Flag{
@@ -127,67 +115,74 @@ func newCodeCmd() *cli.Command {
 	}
 }
 
+type codeOptions struct {
+	minValidity    time.Duration
+	raw            bool
+	jsonOut        bool
+	copyCode       bool
+	next           bool
+	minValiditySet bool
+}
+
 func codeAction(ctx context.Context, cmd *cli.Command) error {
-	raw := cmd.Bool("raw")
-	jsonOut := cmd.Bool("json")
-	copyCode := cmd.Bool("copy")
-	next := cmd.Bool("next")
-	minValiditySet := cmd.IsSet("min-validity")
-	minValidity := cmd.Duration("min-validity")
+	opts := codeOptions{
+		raw:            cmd.Bool("raw"),
+		jsonOut:        cmd.Bool("json"),
+		copyCode:       cmd.Bool("copy"),
+		next:           cmd.Bool("next"),
+		minValiditySet: cmd.IsSet("min-validity"),
+		minValidity:    cmd.Duration("min-validity"),
+	}
 	serviceName := strings.TrimSpace(cmd.Args().First())
 
-	if minValidity < 0 {
+	if opts.minValidity < 0 {
 		return errInvalidMinValidity
 	}
 
-	if jsonOut && raw {
+	if opts.jsonOut && opts.raw {
 		return errJSONWithRaw
 	}
 
-	if serviceName == "" {
+	if cmd.Args().Len() != 1 || serviceName == "" {
 		return apperr.WithExitCode(
 			exitUsage,
-			errors.New("specify an account query (e.g. 'fob code github')"),
+			errors.New("expected exactly one account query (e.g. 'fob code github')"),
 		)
 	}
 
-	return lookupCode(
-		ctx,
-		cmd,
-		serviceName,
-		raw,
-		jsonOut,
-		copyCode,
-		next,
-		minValiditySet,
-		minValidity,
-	)
+	return lookupCode(ctx, cmd, serviceName, opts)
 }
 
-// defaultAction is the default command (e.g. `fob` for TUI or `fob github`).
-func defaultAction(ctx context.Context, cmd *cli.Command) error {
-	serviceName := strings.TrimSpace(cmd.Args().First())
-	if serviceName == "" {
-		cfg, err := commandConfig(cmd)
-		if err != nil {
-			return err
-		}
-
-		return tuiAction(cmd, cfg)
+// defaultAction launches the interactive TUI when invoked with no command.
+func defaultAction(_ context.Context, cmd *cli.Command) error {
+	if unknown := strings.TrimSpace(cmd.Args().First()); unknown != "" {
+		return apperr.WithExitCode(
+			exitUsage,
+			fmt.Errorf(
+				"unknown command %q (use 'fob code %s' to look up a code)",
+				unknown,
+				unknown,
+			),
+		)
 	}
 
-	return lookupCode(ctx, cmd, serviceName, false, false, false, false, false, 0)
+	cfg, err := commandConfig(cmd)
+	if err != nil {
+		return err
+	}
+
+	return tuiAction(cmd, cfg)
 }
 
 func lookupCode(
 	ctx context.Context,
 	cmd *cli.Command,
 	serviceName string,
-	raw, jsonOut, copyCode, next, minValiditySet bool,
-	minValidity time.Duration,
+	opts codeOptions,
 ) error {
 	return withVault(cmd, false, func(cfg *config.Config, v *vault.Vault) error {
-		if !minValiditySet && copyCode && !next {
+		minValidity := opts.minValidity
+		if !opts.minValiditySet && opts.copyCode && !opts.next {
 			minValidity = cfg.MinValidity
 		}
 
@@ -196,14 +191,14 @@ func lookupCode(
 			return errServiceNotFound(serviceName)
 		}
 
-		if (raw || copyCode) && len(items) > 1 {
+		if (opts.raw || opts.copyCode) && len(items) > 1 {
 			return ambiguousMatchError(serviceName, items)
 		}
 
 		now := nowFunc()
 
 		var err error
-		if !next && minValidity > 0 {
+		if !opts.next && minValidity > 0 {
 			now, err = waitForMinValidity(ctx, cmd.ErrWriter, items, now, minValidity)
 			if err != nil {
 				return err
@@ -215,7 +210,7 @@ func lookupCode(
 		for i := range items {
 			item := &items[i]
 
-			code, err := generateCode(item, now, next)
+			code, err := generateCode(item, now, opts.next)
 			if err != nil {
 				return err
 			}
@@ -230,26 +225,22 @@ func lookupCode(
 			})
 		}
 
-		if copyCode {
+		if opts.copyCode {
 			if err := writeClipboard(matches[0].Code); err != nil {
 				return err
 			}
 
-			if !raw && !jsonOut {
+			if !opts.raw && !opts.jsonOut {
 				printCopied(cmd.ErrWriter, matches[0].Label)
 				return nil
 			}
 		}
 
-		if jsonOut {
-			if len(matches) == 1 {
-				return writeJSON(cmd.Writer, matches[0])
-			}
-
+		if opts.jsonOut {
 			return writeJSON(cmd.Writer, matches)
 		}
 
-		if raw {
+		if opts.raw {
 			fmt.Fprintln(cmd.Writer, matches[0].Code)
 			return nil
 		}

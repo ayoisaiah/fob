@@ -36,18 +36,24 @@ var (
 	errMoveCancelled = errors.New("move cancelled")
 )
 
-var mvCmd = cli.Command{
-	Name:      "mv",
-	Aliases:   []string{"rename"},
-	Usage:     "Rename an authenticator, or move one to another vault with --to-vault",
-	ArgsUsage: "[<issuer>[:<account>]] [<new-issuer>[:<new-account>]]",
-	Flags: []cli.Flag{
-		&cli.StringFlag{
-			Name:  "to-vault",
-			Usage: "Move the authenticator to another vault instead of renaming it",
+func newMvCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "mv",
+		Aliases:   []string{"rename"},
+		Category:  categoryAccounts,
+		Usage:     "Rename an authenticator, or move one to another vault with --to-vault",
+		ArgsUsage: "[<issuer>[:<account>]] [<new-issuer>[:<new-account>]]",
+		Description: "Examples:\n" +
+			"  fob mv github:work github:personal\n" +
+			"  fob mv github:work --to-vault work",
+		Flags: []cli.Flag{
+			&cli.StringFlag{
+				Name:  "to-vault",
+				Usage: "Move the authenticator to another vault instead of renaming it",
+			},
 		},
-	},
-	Action: mvAction,
+		Action: mvAction,
+	}
 }
 
 func parseAccountLabel(raw string) (issuer, acct string, err error) {

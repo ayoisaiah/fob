@@ -13,6 +13,7 @@ import (
 	"github.com/makiuchi-d/gozxing"
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otpauth"
@@ -20,28 +21,35 @@ import (
 )
 
 var (
-	errQRUsage  = errors.New("specify an authenticator to display (e.g. 'fob qr github:work')")
-	errQRNotTTY = errors.New(
-		"refusing to write QR code secret to a non-terminal output (use --force)",
+	errQRUsage = apperr.WithExitCode(
+		exitUsage,
+		errors.New("specify an authenticator to display (e.g. 'fob qr github:work')"),
+	)
+	errQRNotTTY = apperr.WithExitCode(
+		exitUsage,
+		errors.New("refusing to write QR code secret to a non-terminal output (use --force)"),
 	)
 )
 
-var qrCmd = cli.Command{
-	Name:      "qr",
-	Usage:     "Display a QR code for an authenticator",
-	ArgsUsage: "<issuer>[:<account>]",
-	Flags: []cli.Flag{
-		&cli.BoolFlag{
-			Name:  flagForceName,
-			Usage: "Allow writing QR code output to a non-terminal",
+func newQRCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "qr",
+		Category:  categoryAccounts,
+		Usage:     "Display a QR code for an authenticator",
+		ArgsUsage: "<issuer>[:<account>]",
+		Flags: []cli.Flag{
+			&cli.BoolFlag{
+				Name:  flagForceName,
+				Usage: "Allow writing QR code output to a non-terminal",
+			},
 		},
-	},
-	Action: qrAction,
+		Action: qrAction,
+	}
 }
 
 func qrAction(_ context.Context, cmd *cli.Command) error {
 	query := strings.TrimSpace(cmd.Args().First())
-	if query == "" {
+	if cmd.Args().Len() != 1 || query == "" {
 		return errQRUsage
 	}
 

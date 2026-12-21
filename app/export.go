@@ -25,8 +25,12 @@ var errExportCancelled = errors.New("export cancelled")
 func newExportCmd() *cli.Command {
 	return &cli.Command{
 		Name:      "export",
+		Category:  categoryBackups,
 		Usage:     "Export authenticators in a backup format",
 		ArgsUsage: "[<issuer>[:<account>] ...]",
+		Description: "Examples:\n" +
+			"  fob export --output backup.fob\n" +
+			"  fob export -F aegis --unencrypted --yes --output aegis.json github",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:    "format",
@@ -42,7 +46,7 @@ func newExportCmd() *cli.Command {
 			&cli.BoolFlag{
 				Name:    flagYesName,
 				Aliases: []string{"y"},
-				Usage:   "Skip confirmation prompts",
+				Usage:   "Skip interactive confirmation",
 			},
 			&cli.BoolFlag{
 				Name:  "unencrypted",

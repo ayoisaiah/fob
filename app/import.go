@@ -23,8 +23,13 @@ var errImportCancelled = errors.New("import cancelled")
 func newImportCmd() *cli.Command {
 	return &cli.Command{
 		Name:      "import",
+		Category:  categoryBackups,
 		Usage:     "Import authenticators from a backup file or QR image",
 		ArgsUsage: "FILE... | -",
+		Description: "Examples:\n" +
+			"  fob import backup.fob\n" +
+			"  fob import --compare --json backup.json\n" +
+			"  fob import qr1.png qr2.jpg",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:    "format",

@@ -2,15 +2,15 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
-
-var flagJSON = newJSONFlag()
 
 func newJSONFlag() *cli.BoolFlag {
 	return &cli.BoolFlag{
@@ -21,21 +21,30 @@ func newJSONFlag() *cli.BoolFlag {
 
 func newListCmd() *cli.Command {
 	return &cli.Command{
-		Name:    "ls",
-		Aliases: []string{"list"},
-		Usage:   "List stored authenticators",
-		Flags:   []cli.Flag{newJSONFlag()},
-		Action:  listAction,
+		Name:     "ls",
+		Aliases:  []string{"list"},
+		Category: categoryAccounts,
+		Usage:    "List stored authenticators",
+		Flags:    []cli.Flag{newJSONFlag()},
+		Action:   listAction,
 	}
 }
 
 func listAction(_ context.Context, cmd *cli.Command) error {
+	if cmd.Args().Present() {
+		return apperr.WithExitCode(exitUsage, errors.New("ls takes no arguments"))
+	}
+
 	cfg, err := commandConfig(cmd)
 	if err != nil {
 		return err
 	}
 
 	if !vault.Exists(cfg.Paths.Vault) {
+		if cmd.Bool("json") {
+			return writeJSON(cmd.Writer, []listEntryJSON{})
+		}
+
 		fmt.Fprintf(
 			cmd.ErrWriter,
 			"No vault found. Run '%s' to add an authenticator.\n",
@@ -73,14 +82,16 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 
 func newVaultCmd() *cli.Command {
 	return &cli.Command{
-		Name:  "vault",
-		Usage: "Manage vaults, passwords, and keychain unlock",
+		Name:     "vault",
+		Category: categoryManagement,
+		Usage:    "Manage vaults, passwords, and keychain unlock",
 		Commands: []*cli.Command{
 			{
-				Name:   "list",
-				Usage:  "List available vaults",
-				Flags:  []cli.Flag{newJSONFlag()},
-				Action: vaultListAction,
+				Name:    "ls",
+				Aliases: []string{"list"},
+				Usage:   "List available vaults",
+				Flags:   []cli.Flag{newJSONFlag()},
+				Action:  vaultListAction,
 			},
 			newPasswdCmd(),
 			newKeychainCmd(),
@@ -89,6 +100,10 @@ func newVaultCmd() *cli.Command {
 }
 
 func vaultListAction(_ context.Context, cmd *cli.Command) error {
+	if cmd.Args().Present() {
+		return apperr.WithExitCode(exitUsage, errors.New("vault ls takes no arguments"))
+	}
+
 	names, err := config.VaultNames()
 	if err != nil {
 		return err

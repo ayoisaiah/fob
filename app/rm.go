@@ -22,20 +22,23 @@ var (
 	errRemoveCancelled = errors.New("removal cancelled")
 )
 
-var rmCmd = cli.Command{
-	Name:      "rm",
-	Aliases:   []string{"remove"},
-	Usage:     "Remove an authenticator from the vault",
-	ArgsUsage: "<issuer>[:<account>]",
-	Flags: []cli.Flag{
-		flagYes,
-	},
-	Action: rmAction,
+func newRmCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "rm",
+		Aliases:   []string{"remove"},
+		Category:  categoryAccounts,
+		Usage:     "Remove an authenticator from the vault",
+		ArgsUsage: "<issuer>[:<account>]",
+		Flags: []cli.Flag{
+			newYesFlag(),
+		},
+		Action: rmAction,
+	}
 }
 
 func rmAction(_ context.Context, cmd *cli.Command) error {
 	query := strings.TrimSpace(cmd.Args().First())
-	if query == "" {
+	if cmd.Args().Len() != 1 || query == "" {
 		return errRemoveUsage
 	}
 

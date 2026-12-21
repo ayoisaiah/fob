@@ -362,7 +362,7 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 	}
 
 	// Case-insensitive issuer query prints both matches.
-	out, err := run("", "GITHUB")
+	out, err := run("", cmdCode, "GITHUB")
 	if err != nil {
 		t.Fatalf("case-insensitive issuer query failed: %v", err)
 	}
@@ -394,7 +394,11 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 	}
 
 	// No match (including fuzzy query) returns exit code 2.
-	for _, args := range [][]string{{"nonexistent"}, {"ghwk"}, {"rm", "git", "--yes"}} {
+	for _, args := range [][]string{
+		{cmdCode, "nonexistent"},
+		{cmdCode, "ghwk"},
+		{"rm", "git", "--yes"},
+	} {
 		_, err := run("", args...)
 		if got := apperr.ExitCodeOf(err); got != exitNoMatch {
 			t.Errorf("%v: exit code = %d, want %d (err=%v)", args, got, exitNoMatch, err)
@@ -410,13 +414,14 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 		t.Error("expected --json with --raw to fail")
 	}
 
-	// Single match --json returns one object with no secret.
+	// Single match --json always returns a JSON array with no secret.
 	singleJSON, err := run("", "code", "github:work", "--json")
 	if err != nil {
 		t.Fatalf("single --json failed: %v", err)
 	}
 
-	if !strings.Contains(singleJSON, `"issuer": "GitHub"`) ||
+	if !strings.HasPrefix(strings.TrimSpace(singleJSON), "[") ||
+		!strings.Contains(singleJSON, `"issuer": "GitHub"`) ||
 		!strings.Contains(singleJSON, `"account": "work"`) ||
 		!strings.Contains(singleJSON, `"code":`) ||
 		!strings.Contains(singleJSON, `"period": 30`) ||
