@@ -41,7 +41,7 @@ var (
 	ErrMissingSecret   = errors.New("missing secret in QR code")
 	ErrParseInt        = errors.New("failed to parse integer parameter")
 	ErrUnsupportedType = errors.New(
-		"unsupported OTP type (supported: totp, hotp, steam, yandex, motp)",
+		"unsupported OTP type (supported: totp, hotp, steam, yandex)",
 	)
 )
 
@@ -188,7 +188,7 @@ func RenderTerminalQR(matrix *gozxing.BitMatrix) string {
 }
 
 // ParseURI parses an otpauth:// URI into an account entry.
-// Supported hosts: totp, hotp, steam, yaotp/yandex, and motp.
+// Supported hosts: totp, hotp, steam, and yaotp/yandex.
 // Returned errors intentionally omit the URI and secret.
 func ParseURI(uriString string) (*account.Entry, error) {
 	u, err := url.Parse(strings.TrimSpace(uriString))
@@ -283,7 +283,7 @@ func parseURIParams(ret *account.Entry, q url.Values) error {
 		}
 
 		minD := otp.MinDigits
-		if ret.Type == account.TypeSteam || ret.Type == account.TypeMOTP ||
+		if ret.Type == account.TypeSteam ||
 			ret.Type == account.TypeYandex {
 			minD = 1
 		}
@@ -340,7 +340,7 @@ func FormatURI(entry *account.Entry) string {
 	switch typ {
 	case account.TypeHOTP:
 		q.Set("counter", strconv.FormatUint(entry.Counter, 10))
-	case account.TypeYandex, account.TypeMOTP:
+	case account.TypeYandex:
 		q.Set("period", strconv.Itoa(entry.Period))
 
 		if entry.PIN != "" {

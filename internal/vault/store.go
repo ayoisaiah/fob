@@ -345,7 +345,7 @@ func UnmarshalEncryptedBackup(
 
 	items := v.List()
 	if len(items) == 0 {
-		return nil, 0, errors.New("no TOTP accounts found in encrypted backup")
+		return nil, 0, errors.New("no OTP accounts found in encrypted backup")
 	}
 
 	for i := range items {

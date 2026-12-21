@@ -120,7 +120,7 @@ func Parse(
 	}
 
 	if len(data) == 0 {
-		return nil, 0, errors.New("no TOTP accounts found in plaintext backup")
+		return nil, 0, errors.New("no OTP accounts found in plaintext backup")
 	}
 
 	if formatName == "" || formatName == FormatAuto {
@@ -161,8 +161,7 @@ func supportsType(format string, typ account.Type) bool {
 
 	switch format {
 	case FormatFob, FormatOTPAuth, FormatBitwarden, FormatAegis, FormatStratum:
-		return typ == account.TypeHOTP || typ == account.TypeSteam || typ == account.TypeYandex ||
-			typ == account.TypeMOTP
+		return typ == account.TypeHOTP || typ == account.TypeSteam || typ == account.TypeYandex
 	case FormatAndOTP, Format2FAS, FormatEnte:
 		return typ == account.TypeHOTP || typ == account.TypeSteam
 	case FormatFreeOTP:
@@ -185,12 +184,10 @@ func (f Format) checkTypes(entries []account.Entry) error {
 }
 
 const (
-	yandexKeySize       = 16
-	fullYandexKeySize   = 26
-	motpMinSecretHexLen = 16
-	motpPinLength       = 4
-	minYandexPinLength  = 4
-	maxYandexPinLength  = 16
+	yandexKeySize      = 16
+	fullYandexKeySize  = 26
+	minYandexPinLength = 4
+	maxYandexPinLength = 16
 )
 
 func (f Format) checkEntry(e *account.Entry) error {
@@ -221,20 +218,12 @@ func (f Format) checkEntry(e *account.Entry) error {
 		}
 	}
 
-	if f.Name == FormatStratum {
-		if typ == account.TypeMOTP &&
-			(len(e.Secret) < motpMinSecretHexLen || len(e.PIN) != motpPinLength) {
-			return errors.New("invalid mOTP key or PIN length")
-		}
-
-		if typ == account.TypeYandex &&
-			(len(e.PIN) < minYandexPinLength || len(e.PIN) > maxYandexPinLength) {
-			return errors.New("invalid Yandex PIN length")
-		}
+	if f.Name == FormatStratum && typ == account.TypeYandex &&
+		(len(e.PIN) < minYandexPinLength || len(e.PIN) > maxYandexPinLength) {
+		return errors.New("invalid Yandex PIN length")
 	}
 
-	if typ == account.TypeMOTP || typ == account.TypeYandex ||
-		typ == account.TypeSteam && f.Name == FormatStratum {
+	if typ == account.TypeYandex || typ == account.TypeSteam && f.Name == FormatStratum {
 		defaults := account.Entry{Type: typ}
 		defaults.ApplyDefaults()
 
@@ -314,7 +303,7 @@ func Encrypt(entries []account.Entry, formatName, password string) ([]byte, erro
 
 func validateEntries(entries []account.Entry, skipped int) ([]account.Entry, int, error) {
 	if len(entries) == 0 {
-		return nil, skipped, errors.New("no TOTP accounts found in backup")
+		return nil, skipped, errors.New("no OTP accounts found in backup")
 	}
 
 	for i := range entries {

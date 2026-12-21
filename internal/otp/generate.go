@@ -2,12 +2,10 @@ package otp
 
 import (
 	"crypto/hmac"
-	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base32"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"hash"
 	"strconv"
@@ -22,8 +20,6 @@ const (
 	SteamPeriod  = 30
 	YandexDigits = 8
 	YandexPeriod = 30
-	MOTPDigits   = 6
-	MOTPPeriod   = 10
 
 	steamAlphabet = "23456789BCDFGHJKMNPQRTVWXY"
 )
@@ -37,11 +33,13 @@ var (
 	ErrInvalidTime   = errors.New("timestamp must not be negative")
 )
 
-func stripWhitespace(s string) string {
+// NormalizeSecret standardizes a Base32 secret by removing all whitespace,
+// converting to uppercase, and stripping trailing padding.
+func NormalizeSecret(secret string) string {
 	var b strings.Builder
-	b.Grow(len(s))
+	b.Grow(len(secret))
 
-	for _, r := range s {
+	for _, r := range secret {
 		switch r {
 		case ' ', '\t', '\n', '\r':
 			continue
@@ -50,13 +48,7 @@ func stripWhitespace(s string) string {
 		}
 	}
 
-	return b.String()
-}
-
-// NormalizeSecret standardizes a Base32 secret by removing all whitespace,
-// converting to uppercase, and stripping trailing padding.
-func NormalizeSecret(secret string) string {
-	return strings.TrimRight(strings.ToUpper(stripWhitespace(secret)), "=")
+	return strings.TrimRight(strings.ToUpper(b.String()), "=")
 }
 
 // DecodeSecret normalizes and decodes a Base32 secret.
@@ -75,27 +67,6 @@ func DecodeSecret(secret string) ([]byte, error) {
 	}
 
 	return key, nil
-}
-
-// DecodeHexSecret normalizes and decodes a hexadecimal secret (used by mOTP).
-// Returned errors intentionally omit the secret value.
-func DecodeHexSecret(secret string) ([]byte, error) {
-	clean := NormalizeHexSecret(secret)
-	if clean == "" {
-		return nil, ErrEmptySecret
-	}
-
-	key, err := hex.DecodeString(clean)
-	if err != nil || len(key) == 0 {
-		return nil, errors.New("invalid hex secret")
-	}
-
-	return key, nil
-}
-
-// NormalizeHexSecret removes whitespace and lowercases a hex secret.
-func NormalizeHexSecret(secret string) string {
-	return strings.ToLower(stripWhitespace(secret))
 }
 
 // ValidateParams validates the secret, period, and digit length for TOTP.
@@ -122,27 +93,6 @@ func ValidateHOTPParams(secret string, digits int) error {
 	}
 
 	if digits < MinDigits || digits > MaxDigits {
-		return ErrInvalidDigits
-	}
-
-	return nil
-}
-
-// ValidateMOTPParams validates the hex secret, PIN, period, and digit length for mOTP.
-func ValidateMOTPParams(secret, pin string, period, digits int) error {
-	if _, err := DecodeHexSecret(secret); err != nil {
-		return err
-	}
-
-	if strings.TrimSpace(pin) == "" {
-		return ErrInvalidPIN
-	}
-
-	if period <= 0 {
-		return ErrInvalidPeriod
-	}
-
-	if digits <= 0 || digits > MaxDigits {
 		return ErrInvalidDigits
 	}
 
@@ -376,43 +326,6 @@ func GenerateYandexWithKey(
 	}
 
 	return string(out), nil
-}
-
-// GenerateMOTPAt calculates a Mobile-OTP (mOTP) code at the given timestamp.
-func GenerateMOTPAt(secret, pin string, period, digits int, t time.Time) (string, error) {
-	if _, err := DecodeHexSecret(secret); err != nil {
-		return "", err
-	}
-
-	cleanSecret := NormalizeHexSecret(secret)
-
-	if strings.TrimSpace(pin) == "" {
-		return "", ErrInvalidPIN
-	}
-
-	if period <= 0 {
-		return "", ErrInvalidPeriod
-	}
-
-	if digits <= 0 {
-		digits = MOTPDigits
-	}
-
-	unixTime := t.Unix()
-	if unixTime < 0 {
-		return "", ErrInvalidTime
-	}
-
-	step := strconv.FormatInt(unixTime/int64(period), 10)
-
-	sum := md5.Sum([]byte(step + cleanSecret + pin))
-	hexSum := hex.EncodeToString(sum[:])
-
-	if digits > len(hexSum) {
-		digits = len(hexSum)
-	}
-
-	return hexSum[:digits], nil
 }
 
 const hotpTruncateMask = 0x7fffffff

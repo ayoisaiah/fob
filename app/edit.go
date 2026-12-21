@@ -89,7 +89,7 @@ func editAction(_ context.Context, cmd *cli.Command) error {
 	})
 }
 
-func usesPIN(t account.Type) bool { return t == account.TypeYandex || t == account.TypeMOTP }
+func usesPIN(t account.Type) bool { return t == account.TypeYandex }
 
 func variableAlgorithm(t account.Type) bool {
 	return t == account.TypeTOTP || t == account.TypeHOTP
@@ -143,7 +143,6 @@ var (
 		account.TypeHOTP,
 		account.TypeSteam,
 		account.TypeYandex,
-		account.TypeMOTP,
 	}
 	editAlgorithms = []account.Algorithm{account.AlgoSHA1, account.AlgoSHA256, account.AlgoSHA512}
 	editDigits     = []int{6, 7, 8}
@@ -380,7 +379,7 @@ func (e *editState) candidate() (account.Entry, error) {
 		}
 
 		item.Counter = counter
-	case account.TypeSteam, account.TypeYandex, account.TypeMOTP:
+	case account.TypeSteam, account.TypeYandex:
 	// These schemes keep their original or default settings.
 	case account.TypeTOTP:
 		period, err := strconv.Atoi(strings.TrimSpace(e.period.Value()))

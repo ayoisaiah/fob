@@ -561,18 +561,16 @@ func TestSchemeBackups(t *testing.T) {
 	data := []byte("otpauth://hotp/A:a?secret=MZXW6YTB&counter=42\n" +
 		"otpauth://steam/B:b?secret=MZXW6YTB\n" +
 		"otpauth://yaotp/C:c?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY&pin=0123\n" +
-		"otpauth://motp/D:d?secret=0123456789abcdef&pin=1234\n" +
 		"otpauth://steam/E:e?secret=MZXW6YTB&digits=6&period=45")
 
 	entries, skipped, err := backup.Parse(data, backup.FormatOTPAuth, nil)
-	if err != nil || skipped != 0 || len(entries) != 5 {
+	if err != nil || skipped != 0 || len(entries) != 4 {
 		t.Fatalf("URI import: %d skipped, %v", skipped, err)
 	}
 
 	if entries[0].Counter != 42 || entries[1].Digits != 5 || entries[2].Digits != 8 ||
-		entries[3].Period != 10 ||
-		entries[4].Digits != 6 ||
-		entries[4].Period != 45 {
+		entries[3].Digits != 6 ||
+		entries[3].Period != 45 {
 		t.Fatal("incorrect URI defaults or overrides")
 	}
 
@@ -580,16 +578,16 @@ func TestSchemeBackups(t *testing.T) {
 		format    string
 		supported []int
 	}{
-		{backup.FormatFob, []int{0, 1, 2, 3, 4}},
-		{backup.FormatOTPAuth, []int{0, 1, 2, 3, 4}},
-		{backup.FormatBitwarden, []int{0, 1, 2, 3, 4}},
-		{backup.FormatAegis, []int{0, 1, 2, 3, 4}},
-		{backup.FormatStratum, []int{0, 1, 2, 3}},
-		{backup.FormatAndOTP, []int{0, 1, 4}},
+		{backup.FormatFob, []int{0, 1, 2, 3}},
+		{backup.FormatOTPAuth, []int{0, 1, 2, 3}},
+		{backup.FormatBitwarden, []int{0, 1, 2, 3}},
+		{backup.FormatAegis, []int{0, 1, 2, 3}},
+		{backup.FormatStratum, []int{0, 1, 2}},
+		{backup.FormatAndOTP, []int{0, 1, 3}},
 		{backup.Format2FAS, []int{0, 1}},
-		{backup.FormatEnte, []int{0, 1, 4}},
+		{backup.FormatEnte, []int{0, 1, 3}},
 		{backup.FormatFreeOTP, []int{0}},
-		{backup.FormatKeePassXC, []int{1, 4}},
+		{backup.FormatKeePassXC, []int{1, 3}},
 		{backup.FormatGoogle, nil},
 	} {
 		t.Run(tc.format, func(t *testing.T) {
@@ -669,11 +667,6 @@ func TestNativeSchemeFields(t *testing.T) {
 		secret  string
 		counter uint64
 	}{
-		{
-			format: backup.FormatAegis,
-			raw:    `{"db":{"entries":[{"type":"motp","issuer":"A","info":{"secret":"GEZDGNBVGY3TQ","algo":"MD5","pin":"0012"}}]}}`,
-			typ:    account.TypeMOTP, counter: 0, secret: "3132333435363738",
-		},
 		{
 			format: backup.FormatStratum,
 			raw:    `{"Authenticators":[{"Type":1,"Counter":23,"Issuer":"A","Secret":"MZXW6YTB"}]}`,

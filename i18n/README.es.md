@@ -26,7 +26,7 @@
 - **Bóvedas con nombre y llavero**: Separa cuentas en múltiples bóvedas y desbloquéalas opcionalmente mediante el llavero del sistema operativo.
 - **Copias de seguridad multiformato**: Importa y exporta respaldos de `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth` y migraciones de Google Authenticator.
 
-`fob` admite TOTP, HOTP, Steam Guard, Yandex.Key (`yaotp`) y mOTP (no admite sincronización en la nube).
+`fob` admite TOTP, HOTP, Steam Guard y Yandex.Key (`yaotp`) (no admite sincronización en la nube).
 
 ## ⚡ Instalación
 

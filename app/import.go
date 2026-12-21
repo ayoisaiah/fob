@@ -266,13 +266,18 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		if res.Duplicates > 0 {
 			fmt.Fprintf(
 				cmd.ErrWriter,
-				"Validated %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries. Vault not opened.\n",
+				"Validated %d OTP accounts, skipped %d duplicates, %d unsupported entries. Vault not opened.\n",
 				res.Imported,
 				res.Duplicates,
 				skipped,
 			)
 		} else {
-			fmt.Fprintf(cmd.ErrWriter, "Validated %d TOTP accounts, skipped %d non-TOTP entries. Vault not opened.\n", res.Imported, skipped)
+			fmt.Fprintf(
+				cmd.ErrWriter,
+				"Validated %d OTP accounts, skipped %d unsupported entries. Vault not opened.\n",
+				res.Imported,
+				skipped,
+			)
 		}
 
 		return nil
@@ -287,13 +292,18 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		if res.Duplicates > 0 {
 			fmt.Fprintf(
 				cmd.ErrWriter,
-				"Imported %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries.\n",
+				"Imported %d OTP accounts, skipped %d duplicates, %d unsupported entries.\n",
 				res.Imported,
 				res.Duplicates,
 				skipped,
 			)
 		} else {
-			fmt.Fprintf(cmd.ErrWriter, "Imported %d TOTP accounts, skipped %d non-TOTP entries.\n", res.Imported, skipped)
+			fmt.Fprintf(
+				cmd.ErrWriter,
+				"Imported %d OTP accounts, skipped %d unsupported entries.\n",
+				res.Imported,
+				skipped,
+			)
 		}
 
 		return nil

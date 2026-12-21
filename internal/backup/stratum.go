@@ -9,12 +9,12 @@ import (
 	"github.com/ayoisaiah/fob/internal/account"
 )
 
-// Stratum uses numeric OTP type IDs starting at one.
+// Stratum uses numeric OTP type IDs starting at one (index 3 is unused mOTP).
 var stratumTypes = []account.Type{
 	"",
 	account.TypeHOTP,
 	account.TypeTOTP,
-	account.TypeMOTP,
+	"",
 	account.TypeSteam,
 	account.TypeYandex,
 }
@@ -53,7 +53,7 @@ func parseStratumBackup(data []byte) ([]account.Entry, int, error) {
 	skipped := 0
 
 	for i, a := range backup.Authenticators {
-		if a.Type <= 0 || a.Type >= len(stratumTypes) ||
+		if a.Type <= 0 || a.Type >= len(stratumTypes) || stratumTypes[a.Type] == "" ||
 			stratumTypes[a.Type] == account.TypeHOTP && a.Counter == nil {
 			skipped++
 			continue
@@ -71,8 +71,7 @@ func parseStratumBackup(data []byte) ([]account.Entry, int, error) {
 			Secret:    a.Secret,
 			Algorithm: algorithms[a.Algorithm],
 		}
-		if entry.Type == account.TypeSteam || entry.Type == account.TypeMOTP ||
-			entry.Type == account.TypeYandex {
+		if entry.Type == account.TypeSteam || entry.Type == account.TypeYandex {
 			// Stratum ignores the saved digits and period for fixed schemes.
 			a.Digits, a.Period = nil, nil
 		}

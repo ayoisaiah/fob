@@ -446,37 +446,6 @@ func TestGenerateYandexAt(t *testing.T) {
 	}
 }
 
-func TestGenerateMOTPAt(t *testing.T) {
-	t.Parallel()
-
-	// step = 1700000000 / 10 = 170000000
-	got, err := otp.GenerateMOTPAt("0123456789abcdef", "1234", 10, 6, time.Unix(1700000000, 0))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if len(got) != 6 {
-		t.Fatalf("len(got)=%d, want 6 (%q)", len(got), got)
-	}
-
-	// Same 10s window produces same code.
-	got2, err := otp.GenerateMOTPAt("0123456789abcdef", "1234", 10, 6, time.Unix(1700000009, 0))
-	if err != nil || got2 != got {
-		t.Fatalf("expected same code within 10s window: %q vs %q (%v)", got, got2, err)
-	}
-
-	if _, err := otp.GenerateMOTPAt("not-hex", "1234", 10, 6, time.Unix(1700000000, 0)); err == nil {
-		t.Fatal("expected error for invalid hex secret")
-	}
-
-	if _, err := otp.GenerateMOTPAt("0123456789abcdef", "", 10, 6, time.Unix(1700000000, 0)); !errors.Is(
-		err,
-		otp.ErrInvalidPIN,
-	) {
-		t.Fatalf("expected ErrInvalidPIN for empty PIN, got %v", err)
-	}
-}
-
 func containsRune(s string, target rune) bool {
 	for _, r := range s {
 		if r == target {

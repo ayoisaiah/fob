@@ -437,26 +437,20 @@ func (m *tuiModel) cachedCode(it *account.Entry, now time.Time, next bool) (stri
 		entry.Counter = counter
 	}
 
-	var secretKey []byte
+	if m.decodedKeys == nil {
+		m.decodedKeys = make(map[string][]byte)
+	}
 
-	if entry.EffectiveType() != account.TypeMOTP {
-		if m.decodedKeys == nil {
-			m.decodedKeys = make(map[string][]byte)
+	secretKey, ok := m.decodedKeys[label]
+	if !ok {
+		var err error
+
+		secretKey, err = otp.DecodeSecret(entry.Secret)
+		if err != nil {
+			return "", err
 		}
 
-		var ok bool
-
-		secretKey, ok = m.decodedKeys[label]
-		if !ok {
-			var err error
-
-			secretKey, err = otp.DecodeSecret(entry.Secret)
-			if err != nil {
-				return "", err
-			}
-
-			m.decodedKeys[label] = secretKey
-		}
+		m.decodedKeys[label] = secretKey
 	}
 
 	code, err := entry.GenerateWithKeyAt(secretKey, now)

@@ -151,7 +151,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 
 			fmt.Fprintf(
 				cmd.ErrWriter,
-				"Exported %d TOTP accounts to %s (%s).\n",
+				"Exported %d OTP accounts to %s (%s).\n",
 				len(items),
 				outPath,
 				format.Name,

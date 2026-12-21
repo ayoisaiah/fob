@@ -26,7 +26,7 @@
 - **Benannte Tresore & Schlüsselbund**: Konten auf mehrere Tresore aufteilen und optional über den OS-Schlüsselbund entsperren.
 - **Multi-Format-Backups**: Import und Export von `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth` und Google-Authenticator-Migrations-Backups.
 
-`fob` unterstützt TOTP, HOTP, Steam Guard, Yandex.Key (`yaotp`) und mOTP (Cloud-Sync wird nicht unterstützt).
+`fob` unterstützt TOTP, HOTP, Steam Guard und Yandex.Key (`yaotp`) (Cloud-Sync wird nicht unterstützt).
 
 ## ⚡ Installation
 

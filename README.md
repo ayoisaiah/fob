@@ -28,7 +28,7 @@
 - **Named Vaults & Keychain**: Isolate accounts across multiple vaults and optionally unlock via your OS keychain.
 - **Multi-Format Backups**: Import and export `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth`, and Google Authenticator migration backups.
 
-`fob` supports TOTP, HOTP, Steam Guard, Yandex.Key (`yaotp`), and mOTP (cloud sync is not supported).
+`fob` supports TOTP, HOTP, Steam Guard, and Yandex.Key (`yaotp`) (cloud sync is not supported).
 
 ## ⚡ Installation
 

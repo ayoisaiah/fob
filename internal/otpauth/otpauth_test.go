@@ -285,13 +285,6 @@ func TestParseURI_MultiType(t *testing.T) {
 			wantType: account.TypeYandex,
 			wantPIN:  "5678",
 		},
-		{
-			name:       "motp",
-			uri:        "otpauth://motp/Legacy:ops?secret=0123456789abcdef&pin=1234&digits=6&period=10",
-			wantType:   account.TypeMOTP,
-			wantPIN:    "1234",
-			wantDigits: 6,
-		},
 	}
 
 	for _, tc := range tests {

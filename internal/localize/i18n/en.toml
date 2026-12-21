@@ -38,10 +38,10 @@ Run 'fob <command> --help' for more information on a command.
 
 [cmd]
   [cmd.import]
-    usage = "Import TOTP accounts from a backup (otpauth, stratum, aegis, 2fas, google, bitwarden, ente, freeotp, andotp, keepassxc, fob)"
+    usage = "Import OTP accounts from a backup (otpauth, stratum, aegis, 2fas, google, bitwarden, ente, freeotp, andotp, keepassxc, fob)"
 
   [cmd.export]
-    usage = "Export TOTP accounts to a backup format"
+    usage = "Export OTP accounts to a backup format"
 
   [cmd.ls]
     usage = "List stored authenticators without revealing codes"

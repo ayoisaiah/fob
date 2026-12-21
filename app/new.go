@@ -71,7 +71,7 @@ func otpFlags() []cli.Flag {
 		&cli.StringFlag{
 			Name:    "type",
 			Aliases: []string{"t"},
-			Usage:   "OTP type (totp, hotp, steam, yandex, or motp)",
+			Usage:   "OTP type (totp, hotp, steam, or yandex)",
 			Config: cli.StringConfig{
 				TrimSpace: true,
 			},
@@ -82,7 +82,7 @@ func otpFlags() []cli.Flag {
 		},
 		&cli.StringFlag{
 			Name:  "pin",
-			Usage: "PIN for Yandex or mOTP authenticators",
+			Usage: "PIN for Yandex authenticators",
 			Config: cli.StringConfig{
 				TrimSpace: true,
 			},
@@ -307,7 +307,7 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 
 	if cmd.IsSet("pin") {
 		if !usesPIN(entry.Type) {
-			return errors.New("--pin requires Yandex or mOTP")
+			return errors.New("--pin requires Yandex")
 		}
 
 		entry.PIN = cmd.String("pin")

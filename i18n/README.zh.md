@@ -26,7 +26,7 @@
 - **具名保險庫與鑰匙圈**：將帳戶隔離至多個保險庫，並可選擇透過作業系統鑰匙圈自動解鎖。
 - **多格式備份**：支援匯入與匯出 `fob`、`aegis`、`2fas`、`stratum`、`bitwarden`、`ente`、`freeotp`、`andotp`、`keepassxc`、`otpauth` 與 Google Authenticator 移轉備份。
 
-`fob` 支援 TOTP、HOTP、Steam Guard、Yandex.Key (`yaotp`) 與 mOTP（不支援雲端同步）。
+`fob` 支援 TOTP、HOTP、Steam Guard 與 Yandex.Key (`yaotp`)（不支援雲端同步）。
 
 ## ⚡ 安裝
 

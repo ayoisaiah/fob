@@ -2081,7 +2081,6 @@ func TestSchemeForms(t *testing.T) {
 		{Type: account.TypeHOTP, Counter: 42, Secret: testCopySecret},
 		{Type: account.TypeSteam, Secret: testCopySecret},
 		{Type: account.TypeYandex, PIN: "0123", Secret: testCopySecret},
-		{Type: account.TypeMOTP, PIN: "1234", Secret: "0123456789abcdef"},
 	} {
 		t.Run(string(entry.Type), func(t *testing.T) {
 			m := newEditTestModel(t, nil)

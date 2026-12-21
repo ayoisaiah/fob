@@ -36,7 +36,6 @@ const (
 	TypeHOTP   Type = "hotp"
 	TypeSteam  Type = "steam"
 	TypeYandex Type = "yandex"
-	TypeMOTP   Type = "motp"
 )
 
 // ParseType normalizes an OTP type string, defaulting empty values to TypeTOTP.
@@ -50,8 +49,6 @@ func ParseType(s string) (Type, error) {
 		return TypeSteam, nil
 	case "yandex", "yaotp":
 		return TypeYandex, nil
-	case "motp":
-		return TypeMOTP, nil
 	default:
 		return "", errUnsupportedType
 	}
@@ -199,10 +196,6 @@ func (e *Entry) ApplyDefaults() {
 		e.Algorithm = AlgoSHA256
 		e.Digits = cmp.Or(e.Digits, otp.YandexDigits)
 		e.Period = cmp.Or(e.Period, otp.YandexPeriod)
-	case TypeMOTP:
-		e.Algorithm = AlgoSHA1
-		e.Digits = cmp.Or(e.Digits, otp.MOTPDigits)
-		e.Period = cmp.Or(e.Period, otp.MOTPPeriod)
 	case TypeTOTP, TypeHOTP:
 		e.Algorithm = cmp.Or(e.Algorithm, AlgoSHA1)
 
@@ -237,14 +230,6 @@ func (e *Entry) normalizeByType() error {
 		}
 	case TypeSteam, TypeYandex:
 		return e.normalizeFixedScheme()
-	case TypeMOTP:
-		if err := otp.ValidateMOTPParams(e.Secret, e.PIN, e.Period, e.Digits); err != nil {
-			return err
-		}
-
-		e.Secret = otp.NormalizeHexSecret(e.Secret)
-
-		return nil
 	}
 
 	e.Secret = otp.NormalizeSecret(e.Secret)
@@ -286,8 +271,6 @@ func (e Entry) GenerateAt(t time.Time) (string, error) {
 		return otp.GenerateSteamAt(e.Secret, e.Period, e.Digits, t)
 	case TypeYandex:
 		return otp.GenerateYandexAt(e.Secret, e.PIN, e.Period, e.Digits, t)
-	case TypeMOTP:
-		return otp.GenerateMOTPAt(e.Secret, e.PIN, e.Period, e.Digits, t)
 	case TypeTOTP:
 		return otp.GenerateTOTPAt(e.Secret, e.Period, e.Digits, e.Algorithm.HashFunc(), t)
 	default:
@@ -296,7 +279,6 @@ func (e Entry) GenerateAt(t time.Time) (string, error) {
 }
 
 // GenerateWithKeyAt calculates the entry's OTP code using a pre-decoded secret key.
-// For mOTP, key is ignored because mOTP hashes the hex secret string directly.
 //
 //nolint:gocritic // Value receiver matches Label() and IsPinned().
 func (e Entry) GenerateWithKeyAt(key []byte, t time.Time) (string, error) {
@@ -307,8 +289,6 @@ func (e Entry) GenerateWithKeyAt(key []byte, t time.Time) (string, error) {
 		return otp.GenerateSteamWithKey(key, e.Period, e.Digits, t)
 	case TypeYandex:
 		return otp.GenerateYandexWithKey(key, e.PIN, e.Period, e.Digits, t)
-	case TypeMOTP:
-		return otp.GenerateMOTPAt(e.Secret, e.PIN, e.Period, e.Digits, t)
 	case TypeTOTP:
 		return otp.GenerateTOTPWithKey(key, e.Period, e.Digits, e.Algorithm.HashFunc(), t)
 	default:
