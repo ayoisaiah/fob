@@ -56,6 +56,25 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a go test -race -tags=integration -v ./app -run TestClipboardIntegration
 
+  vulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools.sum
+
+      - name: Install Just
+        uses: taiki-e/install-action@just
+
+      - name: Run Go Vulnerability Check
+        run: just vulncheck
+
   trigger_stable_release:
     runs-on: ubuntu-latest
     timeout-minutes: 5
