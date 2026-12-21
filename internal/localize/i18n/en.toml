@@ -1,13 +1,14 @@
 [app]
   usage = """
-  fob is a secure, terminal-based TOTP authenticator for generating 2FA codes.
+  fob is a secure, terminal-based OTP authenticator for generating 2FA codes.
   It encrypts secrets locally and offers both a pipe-friendly CLI and an interactive TUI."""
 
 [help]
   [help.usage]
     heading = "USAGE"
     text = """
-fob [OPTIONS] [QUERY]
+fob [OPTIONS]
+  fob code [OPTIONS] [QUERY]
   fob <COMMAND> [OPTIONS]"""
 
   [help.commands]
@@ -21,7 +22,7 @@ fob [OPTIONS] [QUERY]
     vault = "Default vault name for the current shell session."
     pass = "Vault master password for non-interactive unlock."
     new_pass = "New vault master password when running passwd non-interactively."
-    backup_pass = "Backup password for encrypted fob or Aegis import or export."
+    backup_pass = "Backup password for encrypted fob, aegis, andotp, or ente import or export."
 
   [help.color]
     text = "Set to any value to disable coloured output."
@@ -34,7 +35,7 @@ Run 'fob <command> --help' for more information on a command.
 
 [new]
   usage = """
-  Add a TOTP authenticator to your vault from clipboard QR/URI, stdin, or interactive prompt."""
+  Add an OTP authenticator to your vault from clipboard QR/URI, stdin, or interactive prompt."""
 
 [cmd]
   [cmd.import]
@@ -75,7 +76,7 @@ Run 'fob <command> --help' for more information on a command.
     usage = "Print only the raw code for scripting"
 
   [flag.next]
-    usage = "Generate the next TOTP code instead of the current one"
+    usage = "Generate the next OTP code instead of the current one"
 
   [flag.min_validity]
     usage = "Wait until the code has at least this much time remaining (e.g. 10s)"

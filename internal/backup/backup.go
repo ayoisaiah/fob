@@ -325,11 +325,11 @@ func validateEntries(entries []account.Entry, skipped int) ([]account.Entry, int
 		// Explicit 0 in a backup file must be rejected rather than defaulted.
 		if entries[i].Digits == 0 ||
 			(entries[i].EffectiveType() != account.TypeHOTP && entries[i].Period == 0) {
-			return nil, 0, fmt.Errorf("TOTP entry %d: invalid digits or period", i+1)
+			return nil, 0, fmt.Errorf("OTP entry %d: invalid digits or period", i+1)
 		}
 
 		if err := entries[i].Normalize(); err != nil {
-			return nil, 0, fmt.Errorf("TOTP entry %d: %w", i+1, err)
+			return nil, 0, fmt.Errorf("OTP entry %d: %w", i+1, err)
 		}
 	}
 

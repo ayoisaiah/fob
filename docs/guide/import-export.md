@@ -8,10 +8,14 @@
 | --- | --- | --- |
 | `fob` | — | Yes (default) |
 | `aegis` | — | Yes (default) |
+| `andotp` | — | Yes (default) |
+| `ente` | `ente-auth` | Yes (default) |
 | `otpauth` | `uri` | No |
 | `stratum` | `authenticator-pro` | No |
 | `2fas` | `twofas` | No |
 | `bitwarden` | — | No |
+| `freeotp` | `freeotp+`, `freeotp-plus` | No |
+| `keepassxc` | `keepass` | No |
 | `google` | `otpauth-migration` | No |
 
 Import supports automatic format detection (`--format auto`, the default). Export defaults to `fob`.
@@ -86,5 +90,5 @@ When importing or exporting an encrypted backup, `fob` prompts for a backup pass
 ## Limits & safety
 
 - Maximum import input size: **32 MiB** per file/stream.
-- Non-TOTP entries (such as HOTP or Steam Guard) are skipped and counted in the summary output.
+- Entries using an OTP type unsupported by the target format are skipped and counted in the summary output.
 - `--password-stdin` cannot be used when reading import data from stdin (`-`).

@@ -358,7 +358,7 @@ func UnmarshalEncryptedBackup(
 
 	for i := range items {
 		if err := items[i].Normalize(); err != nil {
-			return nil, 0, fmt.Errorf("TOTP entry %d: %w", i+1, err)
+			return nil, 0, fmt.Errorf("OTP entry %d: %w", i+1, err)
 		}
 	}
 

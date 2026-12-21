@@ -1191,7 +1191,7 @@ func TestBatchImportMatcher(t *testing.T) {
 		}
 
 		_, err = stageImport(itemsCopy, incoming, false)
-		if err == nil || err.Error() != "TOTP entry 1: duplicate account label" {
+		if err == nil || err.Error() != "OTP entry 1: duplicate account label" {
 			t.Fatalf("expected duplicate account label error, got %v", err)
 		}
 	})
@@ -1230,7 +1230,7 @@ func TestBatchImportMatcher(t *testing.T) {
 				{Issuer: "first", Secret: testSecret},
 				{Issuer: "bad", Secret: "!!!invalid!!!"},
 			}, true)
-			if err == nil || !strings.Contains(err.Error(), "TOTP entry 2:") {
+			if err == nil || !strings.Contains(err.Error(), "OTP entry 2:") {
 				t.Fatalf("expected error on entry 2, got %v", err)
 			}
 

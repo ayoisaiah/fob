@@ -8,7 +8,7 @@ Any program running as your OS user account may be able to read the stored keych
 
 ## Platform requirements
 
-- **macOS**: Uses the macOS Keychain.
+- **macOS**: Uses the macOS Keychain via `/usr/bin/security`. Because the item ACL trusts `security` itself, any process running as the same OS user can read the stored key without a prompt.
 - **Windows**: Uses Windows Credential Manager.
 - **Linux**: Requires `secret-tool` and a running Secret Service (e.g., GNOME Keyring or KWallet).
 

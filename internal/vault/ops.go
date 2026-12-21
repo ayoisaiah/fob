@@ -119,7 +119,7 @@ func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
 	for i := range entries {
 		entry := entries[i]
 		if err := entry.Normalize(); err != nil {
-			return ImportDiff{}, fmt.Errorf("TOTP entry %d: %w", i+1, err)
+			return ImportDiff{}, fmt.Errorf("OTP entry %d: %w", i+1, err)
 		}
 
 		label := entry.Label()
@@ -161,7 +161,7 @@ func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
 	return diff, nil
 }
 
-// Add validates, normalizes, and stores a TOTP entry in the vault, then saves to disk.
+// Add validates, normalizes, and stores an OTP entry in the vault, then saves to disk.
 //
 //nolint:gocritic // Entry value avoids caller-side mutation and matches List/Get ergonomics.
 func (v *Vault) Add(entry account.Entry, force bool) error {
@@ -214,7 +214,7 @@ func stageImport(
 		entry := entries[i]
 
 		if err := entry.Normalize(); err != nil {
-			return ImportResult{}, fmt.Errorf("TOTP entry %d: %w", i+1, err)
+			return ImportResult{}, fmt.Errorf("OTP entry %d: %w", i+1, err)
 		}
 
 		kind, secretLabel, labelExists := idx.classify(&entry)
@@ -225,11 +225,11 @@ func stageImport(
 			}
 
 			if labelExists {
-				return ImportResult{}, fmt.Errorf("TOTP entry %d: duplicate account label", i+1)
+				return ImportResult{}, fmt.Errorf("OTP entry %d: duplicate account label", i+1)
 			}
 
 			return ImportResult{}, fmt.Errorf(
-				"TOTP entry %d: %w",
+				"OTP entry %d: %w",
 				i+1,
 				errDuplicateSecret(secretLabel),
 			)

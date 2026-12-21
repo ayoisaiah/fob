@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.4.0 (Unreleased)
+
+This release expands `fob` beyond TOTP to support HOTP, Steam Guard, and Yandex.Key, adds four more backup formats, reorganizes vault commands under `fob vault`, and fixes several CLI and security issues.
+
+### Breaking changes
+
+- Moved code lookup to `fob code [OPTIONS] [QUERY]` (running `fob` with a positional query now directs you to `fob code`).
+- Grouped vault management subcommands under `fob vault` (`fob vault ls`, `fob vault passwd`, `fob vault keychain`).
+- Removed mOTP support.
+
+### Features
+
+- Added support for HOTP, Steam Guard, and Yandex.Key OTP schemes alongside TOTP, driven by a shared scheme table (`internal/account`).
+- Added import/export support for `ente`, `freeotp`, `andotp`, and `keepassxc` backups, with data-driven per-format OTP capability checks.
+- Added detached clipboard auto-clearing (`__clear-clipboard`) for `fob code --copy` and when quitting the TUI (`y`, `q`, `ctrl+c`).
+- Added fuzz targets for `otpauth.ParseURI`, `backup.Parse`, Google migration payload decoding, KeePassXC CSV/XML, and andOTP headers.
+
+### Security and fixes
+
+- Fixed `fob mv --to-vault` re-reading consumed `--password-stdin` or silently reusing `--password-file` for the destination vault.
+- Fixed `fob code <query>` incrementing HOTP counters on plain display; counters now advance only on `--copy` or single-match `--raw`.
+- Refused plaintext `fob export` to a terminal unless `--force` is passed.
+- Enforced `winacl.Check` on Windows `--password-file`.
+- Enforced a tighter Argon2 budget (`time <= 4`, `memory <= 256 MiB`) when parsing encrypted `fob` backups before prompting.
+- Fixed `applyTheme` missing the PIN input in the TUI edit form.
+- Fixed `fob new` confirmation displaying `Period: 0s` instead of `Counter` for HOTP entries.
+- Renumbered imported `PinOrder` values after existing vault pins.
+- Moved interactive password prompts out of `internal/vault` into `app`, removed the TUI code cache, and shared AES-GCM helpers via `internal/cryptox`.
+
 ## 0.3.0 (2026-12-20)
 
 This release fills in the day-to-day account management gaps in both the TUI and CLI, adds QR code import and display, and cleans up a few rough edges around config and terminal rendering. It also includes a handful of breaking config and alias cleanups.

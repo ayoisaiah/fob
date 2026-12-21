@@ -270,7 +270,7 @@ func confirmExport(
 	format *backup.Format,
 	overwrite, encrypt, needPlaintext bool,
 ) (bool, error) {
-	title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", count, format.Name)
+	title := fmt.Sprintf("Export %d unencrypted OTP secrets as %s?", count, format.Name)
 	desc := reportTheme().warn.Render("⚠ Anyone with this output can generate your 2FA codes.")
 	nonInteractiveErr := apperr.WithExitCode(
 		exitUsage,
@@ -308,7 +308,7 @@ func confirmExport(
 			desc = ""
 		} else {
 			title = fmt.Sprintf(
-				"Overwrite %q with %d unencrypted TOTP secrets (%s)?",
+				"Overwrite %q with %d unencrypted OTP secrets (%s)?",
 				outPath,
 				count,
 				format.Name,
