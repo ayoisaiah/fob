@@ -4,6 +4,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
@@ -122,7 +124,7 @@ func UnmarshalEncryptedBackup(
 	}
 
 	items := make([]account.Entry, 0, len(decoded.Items))
-	for k := range decoded.Items {
+	for _, k := range slices.Sorted(maps.Keys(decoded.Items)) {
 		items = append(items, decoded.Items[k])
 	}
 

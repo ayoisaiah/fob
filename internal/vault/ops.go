@@ -208,7 +208,10 @@ func stageImport(
 		}
 	}
 
-	var res ImportResult
+	var (
+		res  ImportResult
+		pins []string
+	)
 
 	for i := range entries {
 		entry := entries[i]
@@ -239,16 +242,27 @@ func stageImport(
 			entry.CreatedAt = time.Now()
 		}
 
-		if entry.PinOrder > 0 {
-			nextPin++
-			entry.PinOrder = nextPin
+		label := entry.Label()
+		if entry.IsPinned() {
+			pins = append(pins, label)
 		}
 
-		label := entry.Label()
 		items[label] = entry
 		idx.add(label, &entry)
 
 		res.Imported++
+	}
+
+	// Preserve source positions independently of backup order, breaking ties by input order.
+	slices.SortStableFunc(pins, func(a, b string) int {
+		return cmp.Compare(items[a].PinOrder, items[b].PinOrder)
+	})
+
+	for _, label := range pins {
+		nextPin++
+		entry := items[label]
+		entry.PinOrder = nextPin
+		items[label] = entry
 	}
 
 	return res, nil

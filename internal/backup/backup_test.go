@@ -2,10 +2,13 @@ package backup_test
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ayoisaiah/fob/internal/vault"
 
 	"github.com/ayoisaiah/fob/internal/account"
 
@@ -684,5 +687,41 @@ func TestNativeSchemeFields(t *testing.T) {
 			entries[0].Secret != tc.secret {
 			t.Errorf("%s native import failed: %v", tc.format, err)
 		}
+	}
+}
+
+func TestEncryptedPinOrder(t *testing.T) {
+	t.Parallel()
+
+	entries := []account.Entry{
+		{Issuer: "A", Secret: testBackupSecret, PinOrder: 2},
+		{Issuer: "B", Secret: testSecondSecret, PinOrder: 1},
+	}
+
+	data, err := backup.Encrypt(entries, backup.FormatFob, "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, _, err := backup.Parse(
+		data,
+		backup.FormatFob,
+		func() (string, error) { return "pass", nil },
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	v, err := vault.NewVault(filepath.Join(t.TempDir(), "vault.enc"), "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Lock()
+	if _, err = v.Import(got, false); err != nil {
+		t.Fatal(err)
+	}
+
+	if a, b := v.Items["A"], v.Items["B"]; a.PinOrder != 2 || b.PinOrder != 1 {
+		t.Fatalf("restored positions %d, %d", a.PinOrder, b.PinOrder)
 	}
 }
