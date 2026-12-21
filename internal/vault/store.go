@@ -41,6 +41,7 @@ var (
 	ErrVaultChanged = errors.New(
 		"vault changed on disk by another process; close and reopen fob (or re-run the command) and retry",
 	)
+	ErrVaultBusy    = errors.New("vault is busy")
 	ErrCorruptVault = errors.New("corrupt vault file")
 	ErrUnlockFailed = errors.New("failed to decrypt vault (wrong password or tampered file)")
 	ErrNotFobVault  = errors.New("not a fob vault")

@@ -14,23 +14,38 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
-	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 )
 
-var errEnrollmentCancelled = errors.New("enrollment cancelled")
+var (
+	errEnrollmentCancelled = errors.New("enrollment cancelled")
+	errSecretAsArg         = apperr.WithExitCode(
+		exitUsage,
+		errors.New(
+			"passing secrets as command arguments is not allowed; pipe the secret via stdin instead (e.g. 'echo <secret> | fob new github:work')",
+		),
+	)
+	errNewNonInteractive = apperr.WithExitCode(
+		exitUsage,
+		errors.New(
+			"issuer and secret are required in non-interactive mode (e.g. 'echo <secret> | fob new github:work')",
+		),
+	)
+)
 
 var newCmd = cli.Command{
-	Name:    "new",
-	Aliases: []string{"n"},
-	Usage:   localize.T("new.usage"),
+	Name:      "new",
+	Usage:     "Add a new TOTP authenticator",
+	ArgsUsage: "[<issuer>[:<account>] | <qr-image>]",
 	Flags: []cli.Flag{
 		flagAlgo,
 		flagDigits,
 		flagForce,
 		flagPeriod,
+		flagYes,
 	},
 	Action: newAction,
 }
@@ -58,9 +73,8 @@ var (
 	}
 
 	flagForce = &cli.BoolFlag{
-		Name:    flagForceName,
-		Aliases: []string{"f"},
-		Usage:   "Overwrite an existing authenticator",
+		Name:  flagForceName,
+		Usage: "Overwrite an existing authenticator",
 	}
 )
 
@@ -83,7 +97,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if confirmPrompt != "" {
+	if confirmPrompt != "" && !cmd.Bool(flagYesName) {
 		ok, confirmErr := confirm(
 			cmd.ErrWriter,
 			confirmPrompt,
@@ -95,14 +109,19 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 				entry.Algorithm,
 			),
 			"Save",
-			nil,
+			apperr.WithExitCode(
+				exitUsage,
+				errors.New(
+					"refusing to save imported authenticator without confirmation in non-interactive mode (use --yes)",
+				),
+			),
 		)
 		if confirmErr != nil {
 			return confirmErr
 		}
 
-		if !ok && isTerminal(os.Stdin) {
-			return errEnrollmentCancelled
+		if !ok {
+			return apperr.WithExitCode(exitCancelled, errEnrollmentCancelled)
 		}
 	}
 
@@ -131,7 +150,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printSuccess(cmd.Writer, &item, code)
+	printSuccess(cmd.ErrWriter, &item, code)
 
 	return nil
 }
@@ -228,8 +247,15 @@ func readNewEntry(
 	}
 
 	if cmd.Args().Len() > 1 {
-		entry.Secret = cmd.Args().Get(1)
+		return account.Entry{}, false, "", errSecretAsArg
 	} else if entry.Secret == "" {
+		if cmd.Bool("password-stdin") {
+			return account.Entry{}, false, "", apperr.WithExitCode(
+				exitUsage,
+				errors.New("--password-stdin cannot be used when reading the secret from stdin"),
+			)
+		}
+
 		if stat, err := os.Stdin.Stat(); err == nil && (stat.Mode()&os.ModeCharDevice) == 0 {
 			scanner := bufio.NewScanner(os.Stdin)
 			if scanner.Scan() {
@@ -256,6 +282,10 @@ func readNewEntry(
 	}
 
 	if entry.Issuer == "" || entry.Secret == "" {
+		if !isTerminal(os.Stdin) {
+			return account.Entry{}, false, "", errNewNonInteractive
+		}
+
 		if err := promptNewEntry(&entry); err != nil {
 			return account.Entry{}, false, "", err
 		}

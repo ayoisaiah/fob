@@ -6,29 +6,36 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
-	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
+)
+
+const (
+	keychainCmdEnable  = "enable"
+	keychainCmdDisable = "disable"
+	keychainCmdStatus  = "status"
 )
 
 func newKeychainCmd() *cli.Command {
 	return &cli.Command{
 		Name:  "keychain",
-		Usage: localize.T("cmd.keychain.usage"),
+		Usage: "Manage OS keychain unlock for a vault",
 		Commands: []*cli.Command{
 			{
-				Name:   "enable",
+				Name:   keychainCmdEnable,
 				Usage:  "Enable automatic unlock with this keychain",
 				Action: keychainAction,
 			},
 			{
-				Name:   "disable",
+				Name:   keychainCmdDisable,
 				Usage:  "Disable automatic unlock (requires the current vault password)",
 				Action: keychainAction,
 			},
 			{
-				Name:   "status",
+				Name:   keychainCmdStatus,
 				Usage:  "Check whether this keychain can unlock the vault",
+				Flags:  []cli.Flag{flagJSON},
 				Action: keychainAction,
 			},
 		},
@@ -37,9 +44,12 @@ func newKeychainCmd() *cli.Command {
 
 func keychainAction(_ context.Context, cmd *cli.Command) error {
 	if cmd.Args().Present() {
-		return fmt.Errorf(
-			"keychain %s takes no arguments (use --vault <name> to select a vault)",
-			cmd.Name,
+		return apperr.WithExitCode(
+			exitUsage,
+			fmt.Errorf(
+				"keychain %s takes no arguments (use --vault <name> to select a vault)",
+				cmd.Name,
+			),
 		)
 	}
 
@@ -55,10 +65,17 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 	kc := newKeychain()
 
 	switch cmd.Name {
-	case "status":
+	case keychainCmdStatus:
 		enabled, err := vault.KeychainEnabled(cfg.Paths.Vault, kc)
 		if err != nil {
 			return err
+		}
+
+		if cmd.Bool("json") {
+			return writeJSON(cmd.Writer, keychainStatusJSON{
+				Vault:   cfg.VaultName,
+				Enabled: enabled,
+			})
 		}
 
 		if !enabled {
@@ -68,7 +85,7 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 
 		fmt.Fprintln(cmd.Writer, "Keychain unlock is enabled.")
 
-	case "enable":
+	case keychainCmdEnable:
 		return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
 			fmt.Fprintln(
 				cmd.ErrWriter,
@@ -79,13 +96,13 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 				return err
 			}
 
-			fmt.Fprintln(cmd.Writer, "Keychain unlock is enabled.")
+			fmt.Fprintln(cmd.ErrWriter, "Keychain unlock is enabled.")
 
 			return nil
 		})
 
-	case "disable":
-		v, err := openVaultWithPassword(cfg.Paths.Vault)
+	case keychainCmdDisable:
+		v, err := openVaultWithPasswordCmd(cmd, cfg.Paths.Vault)
 		if err != nil {
 			return err
 		}
@@ -100,7 +117,7 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 			fmt.Fprintf(cmd.ErrWriter, "warning: %v\n", err)
 		}
 
-		fmt.Fprintln(cmd.Writer, "Keychain unlock is disabled.")
+		fmt.Fprintln(cmd.ErrWriter, "Keychain unlock is disabled.")
 	}
 
 	return nil

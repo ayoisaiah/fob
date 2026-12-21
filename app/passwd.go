@@ -6,19 +6,24 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/ayoisaiah/fob/internal/localize"
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
-var passwdCmd = cli.Command{
-	Name:   "passwd",
-	Usage:  localize.T("cmd.passwd.usage"),
-	Action: passwdAction,
+func newPasswdCmd() *cli.Command {
+	return &cli.Command{
+		Name:   "passwd",
+		Usage:  "Change the master password for a vault",
+		Action: passwdAction,
+	}
 }
 
 func passwdAction(_ context.Context, cmd *cli.Command) error {
 	if cmd.Args().Present() {
-		return errors.New("passwd takes no arguments (use --vault <name> to select a vault)")
+		return apperr.WithExitCode(
+			exitUsage,
+			errors.New("passwd takes no arguments (use --vault <name> to select a vault)"),
+		)
 	}
 
 	cfg, err := commandConfig(cmd)
@@ -30,7 +35,7 @@ func passwdAction(_ context.Context, cmd *cli.Command) error {
 		return errNoVault(cfg.VaultName)
 	}
 
-	v, err := openVaultWithPassword(cfg.Paths.Vault)
+	v, err := openVaultWithPasswordCmd(cmd, cfg.Paths.Vault)
 	if err != nil {
 		return err
 	}
@@ -45,7 +50,7 @@ func passwdAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printPasswordChanged(cmd.Writer, cfg.VaultName)
+	printPasswordChanged(cmd.ErrWriter, cfg.VaultName)
 
 	return nil
 }

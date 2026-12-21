@@ -10,11 +10,20 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
-	"github.com/ayoisaiah/fob/internal/localize"
 )
 
-const flagForceName = "force"
+const (
+	flagForceName = "force"
+	flagYesName   = "yes"
+)
+
+var flagYes = &cli.BoolFlag{
+	Name:    flagYesName,
+	Aliases: []string{"y"},
+	Usage:   "Skip confirmation prompts",
+}
 
 var VersionString = "dev"
 
@@ -44,20 +53,19 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 				Address: "ayo@freshman.tech",
 			},
 		},
-		Usage:                 localize.T("app.usage"),
+		Usage:                 "Manage TOTP 2FA codes from the terminal",
 		Version:               VersionString,
 		EnableShellCompletion: true,
 		Commands: []*cli.Command{
+			newCodeCmd(),
 			&newCmd,
-			&importCmd,
-			&exportCmd,
-			&listCmd,
-			&vaultsCmd,
+			newImportCmd(),
+			newExportCmd(),
+			newListCmd(),
+			newVaultCmd(),
 			&qrCmd,
 			&mvCmd,
 			&rmCmd,
-			&passwdCmd,
-			newKeychainCmd(),
 			newConfigCmd(),
 		},
 		Action: defaultAction,
@@ -65,21 +73,18 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 			&cli.StringFlag{
 				Name:  "vault",
 				Value: config.DefaultVault,
-				Usage: localize.T("flag.vault.usage"),
+				Usage: "Select the vault to use",
 			},
-			flagCopy,
-			flagRaw,
-			flagJSON,
-			flagNext,
-			flagMinValidity,
 			flagPassword,
+			flagPasswordFile,
+			flagPasswordStdin,
 			flagSearch,
 			flagPrivacy,
 		},
 		UseShortOptionHandling:    true,
 		DisableSliceFlagSeparator: true,
 		OnUsageError: func(_ context.Context, _ *cli.Command, err error, _ bool) error {
-			return err
+			return apperr.WithExitCode(exitUsage, err)
 		},
 		Writer:    w,
 		ErrWriter: errW,

@@ -1,21 +1,125 @@
 package app
 
 import (
+	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
-	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
+const maxPasswordFileBytes = 4096
+
 var flagPassword = &cli.BoolFlag{
 	Name:  "password",
-	Usage: localize.T("flag.password.usage"),
+	Usage: "Prompt for the vault password instead of using the keychain",
+}
+
+var flagPasswordFile = &cli.StringFlag{
+	Name:  "password-file",
+	Usage: "Read the vault password from a file (must have mode 0600)",
+}
+
+var flagPasswordStdin = &cli.BoolFlag{
+	Name:  "password-stdin",
+	Usage: "Read the vault password from stdin",
+}
+
+func wrapUnlockError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	if errors.Is(err, vault.ErrUnlockFailed) || errors.Is(err, vault.ErrKeychainUnavailable) {
+		return apperr.WithExitCode(exitUnlockFailed, err)
+	}
+
+	return err
+}
+
+func readPasswordFromFlags(cmd *cli.Command) (pass string, set bool, err error) {
+	if cmd == nil {
+		return "", false, nil
+	}
+
+	filePath := cmd.String("password-file")
+	fromFile := cmd.IsSet("password-file") || filePath != ""
+	fromStdin := cmd.Bool("password-stdin")
+
+	if fromFile && fromStdin {
+		return "", false, apperr.WithExitCode(
+			exitUsage,
+			errors.New("--password-file and --password-stdin cannot be used together"),
+		)
+	}
+
+	if fromFile {
+		pass, err = readPasswordFile(filePath)
+		return pass, true, err
+	}
+
+	if fromStdin {
+		var r io.Reader = os.Stdin
+		if root := cmd.Root(); root != nil && root.Reader != nil {
+			r = root.Reader
+		}
+
+		pass, err = readPasswordLine(r, "stdin")
+
+		return pass, true, err
+	}
+
+	return "", false, nil
+}
+
+func readPasswordFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("open password file: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	info, err := f.Stat()
+	if err != nil {
+		return "", fmt.Errorf("stat password file: %w", err)
+	}
+
+	if err := checkPasswordFilePermissions(path, info); err != nil {
+		return "", err
+	}
+
+	return readPasswordLine(io.LimitReader(f, maxPasswordFileBytes+1), "password file")
+}
+
+func readPasswordLine(r io.Reader, source string) (string, error) {
+	scanner := bufio.NewScanner(r)
+	if !scanner.Scan() {
+		if err := scanner.Err(); err != nil {
+			return "", fmt.Errorf("read password from %s: %w", source, err)
+		}
+
+		return "", fmt.Errorf("password from %s is empty", source)
+	}
+
+	line := scanner.Text()
+	if len(line) > maxPasswordFileBytes {
+		return "", fmt.Errorf("password from %s exceeds maximum length", source)
+	}
+
+	line = strings.TrimRight(line, "\r\n")
+	if line == "" {
+		return "", fmt.Errorf("password from %s is empty", source)
+	}
+
+	return line, nil
 }
 
 // newKeychain returns the keychain backend used by CLI commands.
@@ -139,13 +243,32 @@ func tryNonInteractiveUnlock(
 }
 
 // openVault unlocks an existing vault using the unlock order:
-// 1. FOB_PASS, if set.
-// 2. Keychain slots, unless --password is passed.
-// 3. Prompt for the password.
+// 1. --password-file or --password-stdin, if set.
+// 2. FOB_PASS, if set.
+// 3. Keychain slots, unless --password is passed.
+// 4. Prompt for the password (only on an interactive terminal).
 func openVault(cmd *cli.Command, path string) (*vault.Vault, error) {
+	if pass, set, err := readPasswordFromFlags(cmd); err != nil {
+		return nil, err
+	} else if set {
+		v, err := vault.OpenExisting(path, pass)
+		return v, wrapUnlockError(err)
+	}
+
 	v, err := tryNonInteractiveUnlock(path, cmd != nil && cmd.Bool("password"), nil)
 	if !errors.Is(err, errNeedPassword) {
-		return v, err
+		return v, wrapUnlockError(err)
+	}
+
+	return openVaultWithPassword(path)
+}
+
+func openVaultWithPasswordCmd(cmd *cli.Command, path string) (*vault.Vault, error) {
+	if pass, set, err := readPasswordFromFlags(cmd); err != nil {
+		return nil, err
+	} else if set {
+		v, err := vault.OpenExisting(path, pass)
+		return v, wrapUnlockError(err)
 	}
 
 	return openVaultWithPassword(path)
@@ -157,13 +280,21 @@ func openVaultWithPassword(path string) (*vault.Vault, error) {
 		return nil, err
 	}
 
-	return vault.OpenExisting(path, pass)
+	v, err := vault.OpenExisting(path, pass)
+
+	return v, wrapUnlockError(err)
 }
 
 // openOrCreateVault opens an existing vault using openVault or initializes a new one.
 func openOrCreateVault(cmd *cli.Command, path string) (*vault.Vault, error) {
 	if vault.Exists(path) {
 		return openVault(cmd, path)
+	}
+
+	if pass, set, err := readPasswordFromFlags(cmd); err != nil {
+		return nil, err
+	} else if set {
+		return vault.NewVault(path, pass)
 	}
 
 	pass, err := vault.GetMasterPassword(true)

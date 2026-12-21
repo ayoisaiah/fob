@@ -12,31 +12,39 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
-	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 var (
-	errRenameUsage = errors.New(
-		"specify the current and new authenticator names (e.g. 'fob mv github:work github:personal')",
+	errRenameUsage = apperr.WithExitCode(
+		exitUsage,
+		errors.New(
+			"specify the current and new authenticator names (e.g. 'fob mv github:work github:personal')",
+		),
 	)
-	errMoveVaultUsage = errors.New(
-		"specify an authenticator to move (e.g. 'fob mv github:work --to-vault work')",
+	errMoveVaultUsage = apperr.WithExitCode(
+		exitUsage,
+		errors.New("specify an authenticator to move (e.g. 'fob mv github:work --to-vault work')"),
 	)
-	errSameVault   = errors.New("source and destination vaults are the same")
-	errEmptyIssuer = errors.New("issuer cannot be empty")
+	errSameVault = apperr.WithExitCode(
+		exitUsage,
+		errors.New("source and destination vaults are the same"),
+	)
+	errEmptyIssuer   = apperr.WithExitCode(exitUsage, errors.New("issuer cannot be empty"))
+	errMoveCancelled = errors.New("move cancelled")
 )
 
 var mvCmd = cli.Command{
 	Name:      "mv",
 	Aliases:   []string{"rename"},
-	Usage:     localize.T("cmd.mv.usage"),
+	Usage:     "Rename an authenticator, or move one to another vault with --to-vault",
 	ArgsUsage: "[<issuer>[:<account>]] [<new-issuer>[:<new-account>]]",
 	Flags: []cli.Flag{
 		&cli.StringFlag{
 			Name:  "to-vault",
-			Usage: "Move the authenticator to another vault",
+			Usage: "Move the authenticator to another vault instead of renaming it",
 		},
 	},
 	Action: mvAction,
@@ -95,7 +103,7 @@ func mvAction(_ context.Context, cmd *cli.Command) error {
 			return err
 		}
 
-		printRenamed(cmd.Writer, target.Label(), renamed.Label())
+		printRenamed(cmd.ErrWriter, target.Label(), renamed.Label())
 
 		return nil
 	})
@@ -147,12 +155,11 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 			}
 
 			if cancelled {
-				fmt.Fprintln(cmd.Writer, "Move cancelled.")
-				return nil
+				return apperr.WithExitCode(exitCancelled, errMoveCancelled)
 			}
 
 			if len(targets) == 0 {
-				fmt.Fprintln(cmd.Writer, "No accounts selected; nothing moved.")
+				fmt.Fprintln(cmd.ErrWriter, "No accounts selected; nothing moved.")
 				return nil
 			}
 		} else {
@@ -175,7 +182,7 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 		}
 		defer dst.Lock()
 
-		return executeMove(cmd.Writer, srcCfg.VaultName, dstCfg.VaultName, src, dst, targets)
+		return executeMove(cmd.ErrWriter, srcCfg.VaultName, dstCfg.VaultName, src, dst, targets)
 	})
 }
 

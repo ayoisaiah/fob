@@ -1,13 +1,16 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 	"text/tabwriter"
 
+	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"golang.org/x/term"
@@ -210,6 +213,63 @@ func printListJSON(w io.Writer, items []account.Entry) error {
 	return writeJSON(w, out)
 }
 
+type importDryRunJSON struct {
+	Validated  int `json:"validated"`
+	Duplicates int `json:"duplicates"`
+	Skipped    int `json:"skipped"`
+}
+
+type importDiffEntryJSON struct {
+	Label  string `json:"label"`
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+}
+
+type importCompareJSON struct {
+	Entries    []importDiffEntryJSON `json:"entries"`
+	New        int                   `json:"new"`
+	Duplicates int                   `json:"duplicates"`
+	Conflicts  int                   `json:"conflicts"`
+	Skipped    int                   `json:"skipped"`
+}
+
+type keychainStatusJSON struct {
+	Vault   string `json:"vault"`
+	Enabled bool   `json:"enabled"`
+}
+
+func printImportDiffJSON(w io.Writer, diff *vault.ImportDiff, skipped int) error {
+	entries := make([]importDiffEntryJSON, len(diff.Entries))
+	for i := range diff.Entries {
+		e := &diff.Entries[i]
+
+		var status string
+
+		switch e.Status {
+		case vault.ImportStatusNew:
+			status = "new"
+		case vault.ImportStatusDuplicate:
+			status = "duplicate"
+		case vault.ImportStatusConflict:
+			status = "conflict"
+		}
+
+		entries[i] = importDiffEntryJSON{
+			Label:  e.Label,
+			Status: status,
+			Reason: e.Reason,
+		}
+	}
+
+	return writeJSON(w, importCompareJSON{
+		New:        diff.New,
+		Duplicates: diff.Duplicates,
+		Conflicts:  diff.Conflicts,
+		Skipped:    skipped,
+		Entries:    entries,
+	})
+}
+
 func writeJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
@@ -218,10 +278,40 @@ func writeJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
+// exitCodeOf maps err to the documented CLI exit code table.
+func exitCodeOf(err error) int {
+	if err == nil {
+		return 0
+	}
+
+	if errors.Is(err, context.Canceled) {
+		return exitInterrupted
+	}
+
+	if errors.Is(err, huh.ErrUserAborted) {
+		return exitCancelled
+	}
+
+	if code := apperr.ExitCodeOf(err); code != 1 {
+		return code
+	}
+
+	switch {
+	case errors.Is(err, vault.ErrUnlockFailed), errors.Is(err, vault.ErrKeychainUnavailable):
+		return exitUnlockFailed
+	case errors.Is(err, vault.ErrNoTTY):
+		return exitUsage
+	case errors.Is(err, vault.ErrVaultBusy), errors.Is(err, vault.ErrVaultChanged):
+		return exitVaultBusy
+	default:
+		return 1
+	}
+}
+
 // Fatal prints an error to stderr and exits with a non-zero status code.
 func Fatal(err error) {
 	t := reportTheme()
 	errStyle := lipgloss.NewStyle().Foreground(t.urgent)
 	fmt.Fprintln(reportWriter(os.Stderr), errStyle.Render(err.Error()))
-	os.Exit(apperr.ExitCodeOf(err))
+	os.Exit(exitCodeOf(err))
 }

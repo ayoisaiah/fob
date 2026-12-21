@@ -14,7 +14,6 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/ayoisaiah/fob/internal/config"
-	"github.com/ayoisaiah/fob/internal/localize"
 )
 
 var errNoEditor = errors.New("no editor configured; set VISUAL or EDITOR")
@@ -22,7 +21,7 @@ var errNoEditor = errors.New("no editor configured; set VISUAL or EDITOR")
 func newConfigCmd() *cli.Command {
 	return &cli.Command{
 		Name:  "config",
-		Usage: localize.T("cmd.config.usage"),
+		Usage: "Manage fob configuration",
 		Commands: []*cli.Command{
 			{
 				Name:   "init",
@@ -57,7 +56,7 @@ func configCheckAction(_ context.Context, cmd *cli.Command) error {
 	if _, err := os.Stat(cfg.Paths.Config); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			fmt.Fprintf(
-				cmd.Writer,
+				cmd.ErrWriter,
 				"No config file found (using defaults): %s\n",
 				cfg.Paths.Config,
 			)
@@ -70,7 +69,7 @@ func configCheckAction(_ context.Context, cmd *cli.Command) error {
 
 	t := reportTheme()
 	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Config valid:")
-	fmt.Fprintf(reportWriter(cmd.Writer), "%s %s\n", check, cfg.Paths.Config)
+	fmt.Fprintf(reportWriter(cmd.ErrWriter), "%s %s\n", check, cfg.Paths.Config)
 
 	return nil
 }
@@ -87,11 +86,11 @@ func configInitAction(_ context.Context, cmd *cli.Command) error {
 	}
 
 	if created {
-		fmt.Fprintf(cmd.Writer, "Created config file: %s\n", cfg.Paths.Config)
+		fmt.Fprintf(cmd.ErrWriter, "Created config file: %s\n", cfg.Paths.Config)
 		return nil
 	}
 
-	fmt.Fprintf(cmd.Writer, "Config file already exists: %s\n", cfg.Paths.Config)
+	fmt.Fprintf(cmd.ErrWriter, "Config file already exists: %s\n", cfg.Paths.Config)
 
 	return nil
 }

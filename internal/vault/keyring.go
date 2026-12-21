@@ -10,6 +10,7 @@ import (
 
 	"charm.land/huh/v2"
 	"golang.org/x/crypto/argon2"
+	"golang.org/x/term"
 )
 
 // EnvWithoutSecrets returns env without fob's password environment variables.
@@ -129,7 +130,13 @@ func GetMasterPassword(creating bool) (string, error) {
 		title = "🔒 Create vault password"
 	}
 
-	return promptPassword(title, "🔒 Confirm vault password", "FOB_PASS", "vault password", creating)
+	return promptPassword(
+		title,
+		"🔒 Confirm vault password",
+		"--password-file, --password-stdin, or FOB_PASS",
+		"vault password",
+		creating,
+	)
 }
 
 // GetNewMasterPassword retrieves a new vault password from FOB_NEW_PASS or an
@@ -170,7 +177,19 @@ func GetBackupPassword(creating bool) (string, error) {
 	)
 }
 
-func promptPassword(title, confirmTitle, envVar, subject string, confirm bool) (string, error) {
+// ErrNoTTY indicates a password prompt was required without a controlling terminal.
+var ErrNoTTY = errors.New("no controlling terminal")
+
+func promptPassword(title, confirmTitle, hint, subject string, confirm bool) (string, error) {
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return "", fmt.Errorf(
+			"%w: cannot prompt for a %s without a controlling terminal. Run interactively or use %s",
+			ErrNoTTY,
+			subject,
+			hint,
+		)
+	}
+
 	var password string
 
 	fields := []huh.Field{
@@ -209,9 +228,10 @@ func promptPassword(title, confirmTitle, envVar, subject string, confirm bool) (
 	if err := form.Run(); err != nil {
 		if pathErr, ok := errors.AsType[*os.PathError](err); ok && pathErr.Path == "/dev/tty" {
 			return "", fmt.Errorf(
-				"cannot prompt for a %s without a controlling terminal. Run interactively or set %s",
+				"%w: cannot prompt for a %s without a controlling terminal. Run interactively or use %s",
+				ErrNoTTY,
 				subject,
-				envVar,
+				hint,
 			)
 		}
 

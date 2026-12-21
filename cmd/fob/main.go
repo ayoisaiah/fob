@@ -3,12 +3,16 @@ package main
 import (
 	"context"
 	"os"
+	"os/signal"
 
 	"github.com/ayoisaiah/fob/app"
 )
 
 func main() {
-	if err := app.CreateCLIApp(os.Stdin, os.Stdout, os.Stderr).Run(context.Background(), os.Args); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	if err := app.CreateCLIApp(os.Stdin, os.Stdout, os.Stderr).Run(ctx, os.Args); err != nil {
 		app.Fatal(err)
 	}
 }

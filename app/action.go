@@ -20,23 +20,35 @@ import (
 )
 
 const (
-	exitNoMatch   = 2
-	exitAmbiguous = 3
+	exitNoMatch      = 2
+	exitAmbiguous    = 3
+	exitCancelled    = 4
+	exitUnlockFailed = 5
+	exitNoVault      = 6
+	exitUsage        = 7
+	exitVaultBusy    = 8
+	exitInterrupted  = 130
 )
 
 var (
-	errFlagNeedsQuery = errors.New(
-		"specify an account when using --raw, --copy, --next, --min-validity, or --json",
+	errJSONWithRaw = apperr.WithExitCode(
+		exitUsage,
+		errors.New("--json and --raw cannot be used together"),
 	)
-	errJSONWithRaw        = errors.New("--json and --raw cannot be used together")
 	errClipboardWrite     = errors.New("clipboard unavailable")
-	errInvalidMinValidity = errors.New("min-validity must be a non-negative duration")
+	errInvalidMinValidity = apperr.WithExitCode(
+		exitUsage,
+		errors.New("min-validity must be a non-negative duration"),
+	)
 )
 
 func errNoVault(vaultName string) error {
-	return fmt.Errorf(
-		"vault does not exist yet. Run '%s' to add an authenticator",
-		enrollmentCommand(vaultName),
+	return apperr.WithExitCode(
+		exitNoVault,
+		fmt.Errorf(
+			"vault does not exist yet. Run '%s' to add an authenticator",
+			enrollmentCommand(vaultName),
+		),
 	)
 }
 
@@ -55,38 +67,15 @@ func errAmbiguousMatch(query, labels string) error {
 }
 
 var (
-	flagCopy = &cli.BoolFlag{
-		Name:    "copy",
-		Aliases: []string{"c"},
-		Usage:   localize.T("flag.copy.usage"),
-	}
-
-	flagRaw = &cli.BoolFlag{
-		Name:    "raw",
-		Aliases: []string{"r"},
-		Usage:   localize.T("flag.raw.usage"),
-	}
-
-	flagNext = &cli.BoolFlag{
-		Name:    "next",
-		Aliases: []string{"n"},
-		Usage:   localize.T("flag.next.usage"),
-	}
-
-	flagMinValidity = &cli.DurationFlag{
-		Name:  "min-validity",
-		Usage: localize.T("flag.min_validity.usage"),
-	}
-
 	flagSearch = &cli.BoolFlag{
 		Name:    "search",
 		Aliases: []string{"s"},
-		Usage:   localize.T("flag.search.usage"),
+		Usage:   "Open the TUI with search focused",
 	}
 
 	flagPrivacy = &cli.BoolFlag{
 		Name:  "privacy",
-		Usage: localize.T("flag.privacy.usage"),
+		Usage: "Hide codes in the TUI until copied or revealed",
 	}
 )
 
@@ -107,8 +96,38 @@ var (
 
 var writeClipboard = writePlatformClipboard
 
-// defaultAction is the default command (e.g. `fob` for TUI or `fob github`).
-func defaultAction(ctx context.Context, cmd *cli.Command) error {
+func newCodeCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "code",
+		Usage:     "Generate the current TOTP code for an authenticator",
+		ArgsUsage: "<query>",
+		Flags: []cli.Flag{
+			&cli.BoolFlag{
+				Name:    "copy",
+				Aliases: []string{"c"},
+				Usage:   "Copy the code to the clipboard",
+			},
+			&cli.BoolFlag{
+				Name:    "raw",
+				Aliases: []string{"r"},
+				Usage:   "Print only the unformatted code",
+			},
+			newJSONFlag(),
+			&cli.BoolFlag{
+				Name:    "next",
+				Aliases: []string{"n"},
+				Usage:   "Generate the next code instead of the current one",
+			},
+			&cli.DurationFlag{
+				Name:  "min-validity",
+				Usage: "Wait for the next code if remaining validity is shorter than this duration",
+			},
+		},
+		Action: codeAction,
+	}
+}
+
+func codeAction(ctx context.Context, cmd *cli.Command) error {
 	raw := cmd.Bool("raw")
 	jsonOut := cmd.Bool("json")
 	copyCode := cmd.Bool("copy")
@@ -126,10 +145,29 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if serviceName == "" {
-		if raw || copyCode || next || minValiditySet || jsonOut {
-			return errFlagNeedsQuery
-		}
+		return apperr.WithExitCode(
+			exitUsage,
+			errors.New("specify an account query (e.g. 'fob code github')"),
+		)
+	}
 
+	return lookupCode(
+		ctx,
+		cmd,
+		serviceName,
+		raw,
+		jsonOut,
+		copyCode,
+		next,
+		minValiditySet,
+		minValidity,
+	)
+}
+
+// defaultAction is the default command (e.g. `fob` for TUI or `fob github`).
+func defaultAction(ctx context.Context, cmd *cli.Command) error {
+	serviceName := strings.TrimSpace(cmd.Args().First())
+	if serviceName == "" {
 		cfg, err := commandConfig(cmd)
 		if err != nil {
 			return err
@@ -138,6 +176,16 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 		return tuiAction(cmd, cfg)
 	}
 
+	return lookupCode(ctx, cmd, serviceName, false, false, false, false, false, 0)
+}
+
+func lookupCode(
+	ctx context.Context,
+	cmd *cli.Command,
+	serviceName string,
+	raw, jsonOut, copyCode, next, minValiditySet bool,
+	minValidity time.Duration,
+) error {
 	return withVault(cmd, false, func(cfg *config.Config, v *vault.Vault) error {
 		if !minValiditySet && copyCode && !next {
 			minValidity = cfg.MinValidity
@@ -188,7 +236,7 @@ func defaultAction(ctx context.Context, cmd *cli.Command) error {
 			}
 
 			if !raw && !jsonOut {
-				printCopied(cmd.Writer, matches[0].Label)
+				printCopied(cmd.ErrWriter, matches[0].Label)
 				return nil
 			}
 		}

@@ -11,43 +11,48 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/backup"
 	"github.com/ayoisaiah/fob/internal/config"
-	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
-var importCmd = cli.Command{
-	Name:      "import",
-	Usage:     localize.T("cmd.import.usage"),
-	ArgsUsage: "FILE... | -",
-	Flags: []cli.Flag{
-		&cli.StringFlag{
-			Name:    "format",
-			Aliases: []string{"f"},
-			Value:   backup.FormatAuto,
-			Usage:   fmt.Sprintf("Backup format (%s)", backup.FormatList(true)),
+var errImportCancelled = errors.New("import cancelled")
+
+func newImportCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "import",
+		Usage:     "Import authenticators from a backup file or QR image",
+		ArgsUsage: "FILE... | -",
+		Flags: []cli.Flag{
+			&cli.StringFlag{
+				Name:    "format",
+				Aliases: []string{"F"},
+				Value:   backup.FormatAuto,
+				Usage:   fmt.Sprintf("Backup format (%s)", backup.FormatList(true)),
+			},
+			&cli.BoolFlag{
+				Name:  "skip-duplicates",
+				Usage: "Skip accounts whose label or secret already exists",
+			},
+			&cli.BoolFlag{
+				Name:  "dry-run",
+				Usage: "Validate the backup without modifying your vault",
+			},
+			&cli.BoolFlag{
+				Name:  "compare",
+				Usage: "Compare entries against the vault without modifying it (implies --dry-run)",
+			},
+			&cli.BoolFlag{
+				Name:    "interactive",
+				Aliases: []string{"i"},
+				Usage:   "Interactively select accounts to import",
+			},
+			newJSONFlag(),
 		},
-		&cli.BoolFlag{
-			Name:  "skip-duplicates",
-			Usage: "Skip accounts whose label or secret already exists",
-		},
-		&cli.BoolFlag{
-			Name:  "dry-run",
-			Usage: "Validate the backup without opening your vault",
-		},
-		&cli.BoolFlag{
-			Name:  "compare",
-			Usage: "Compare --dry-run entries against the vault (opens vault read-only)",
-		},
-		&cli.BoolFlag{
-			Name:    "interactive",
-			Aliases: []string{"i"},
-			Usage:   "Interactively select accounts to import",
-		},
-	},
-	Action: importAction,
+		Action: importAction,
+	}
 }
 
 const maxImportBytes = 32 << 20 // 32 MiB
@@ -79,7 +84,10 @@ func readBoundedFile(path string, limit int64) ([]byte, error) {
 func readImportData(cmd *cli.Command) ([]byte, error) {
 	args := cmd.Args().Slice()
 	if len(args) == 0 {
-		return nil, errors.New("expected one or more backup files or - for stdin")
+		return nil, apperr.WithExitCode(
+			exitUsage,
+			errors.New("expected one or more backup files or - for stdin"),
+		)
 	}
 
 	if len(args) == 1 {
@@ -89,6 +97,15 @@ func readImportData(cmd *cli.Command) ([]byte, error) {
 		)
 
 		if args[0] == "-" {
+			if cmd.Bool("password-stdin") {
+				return nil, apperr.WithExitCode(
+					exitUsage,
+					errors.New(
+						"--password-stdin cannot be used when reading import data from stdin (-)",
+					),
+				)
+			}
+
 			data, err = readBounded(cmd.Root().Reader, maxImportBytes)
 		} else {
 			data, err = readBoundedFile(args[0], maxImportBytes)
@@ -142,8 +159,15 @@ func readImportData(cmd *cli.Command) ([]byte, error) {
 }
 
 func importAction(_ context.Context, cmd *cli.Command) error {
-	if cmd.Bool("compare") && !cmd.Bool("dry-run") {
-		return errors.New("--compare requires --dry-run")
+	compare := cmd.Bool("compare")
+	dryRun := cmd.Bool("dry-run") || compare
+	jsonOut := cmd.Bool("json")
+
+	if jsonOut && !dryRun {
+		return apperr.WithExitCode(
+			exitUsage,
+			errors.New("--json is only supported with --dry-run or --compare"),
+		)
 	}
 
 	format, err := backup.Lookup(cmd.String("format"), true)
@@ -192,27 +216,30 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		}
 
 		if cancelled {
-			fmt.Fprintln(cmd.Writer, "Import cancelled.")
-			return nil
+			return apperr.WithExitCode(exitCancelled, errImportCancelled)
 		}
 
 		if len(entries) == 0 {
-			fmt.Fprintln(cmd.Writer, "No accounts selected; nothing imported.")
+			fmt.Fprintln(cmd.ErrWriter, "No accounts selected; nothing imported.")
 			return nil
 		}
 	}
 
 	skipDuplicates := cmd.Bool("skip-duplicates")
 
-	if cmd.Bool("dry-run") {
-		if cmd.Bool("compare") {
+	if dryRun {
+		if compare {
 			return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
 				diff, err := v.CompareImport(entries)
 				if err != nil {
 					return err
 				}
 
-				printImportDiff(cmd.Writer, &diff, skipped)
+				if jsonOut {
+					return printImportDiffJSON(cmd.Writer, &diff, skipped)
+				}
+
+				printImportDiff(cmd.ErrWriter, &diff, skipped)
 
 				return nil
 			})
@@ -223,16 +250,24 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 			return err
 		}
 
+		if jsonOut {
+			return writeJSON(cmd.Writer, importDryRunJSON{
+				Validated:  res.Imported,
+				Duplicates: res.Duplicates,
+				Skipped:    skipped,
+			})
+		}
+
 		if res.Duplicates > 0 {
 			fmt.Fprintf(
-				cmd.Writer,
+				cmd.ErrWriter,
 				"Validated %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries. Vault not opened.\n",
 				res.Imported,
 				res.Duplicates,
 				skipped,
 			)
 		} else {
-			fmt.Fprintf(cmd.Writer, "Validated %d TOTP accounts, skipped %d non-TOTP entries. Vault not opened.\n", res.Imported, skipped)
+			fmt.Fprintf(cmd.ErrWriter, "Validated %d TOTP accounts, skipped %d non-TOTP entries. Vault not opened.\n", res.Imported, skipped)
 		}
 
 		return nil
@@ -246,14 +281,14 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 
 		if res.Duplicates > 0 {
 			fmt.Fprintf(
-				cmd.Writer,
+				cmd.ErrWriter,
 				"Imported %d TOTP accounts, skipped %d duplicates, %d non-TOTP entries.\n",
 				res.Imported,
 				res.Duplicates,
 				skipped,
 			)
 		} else {
-			fmt.Fprintf(cmd.Writer, "Imported %d TOTP accounts, skipped %d non-TOTP entries.\n", res.Imported, skipped)
+			fmt.Fprintf(cmd.ErrWriter, "Imported %d TOTP accounts, skipped %d non-TOTP entries.\n", res.Imported, skipped)
 		}
 
 		return nil

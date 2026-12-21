@@ -32,9 +32,8 @@ var qrCmd = cli.Command{
 	ArgsUsage: "<issuer>[:<account>]",
 	Flags: []cli.Flag{
 		&cli.BoolFlag{
-			Name:    flagForceName,
-			Aliases: []string{"f"},
-			Usage:   "Allow writing QR code output to a non-terminal",
+			Name:  flagForceName,
+			Usage: "Allow writing QR code output to a non-terminal",
 		},
 	},
 	Action: qrAction,

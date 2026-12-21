@@ -11,46 +11,50 @@ import (
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/backup"
-	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
-var exportCmd = cli.Command{
-	Name:      "export",
-	Usage:     localize.T("cmd.export.usage"),
-	ArgsUsage: "[<issuer>[:<account>] ...]",
-	Flags: []cli.Flag{
-		&cli.StringFlag{
-			Name:    "format",
-			Aliases: []string{"f"},
-			Value:   backup.FormatFob,
-			Usage:   fmt.Sprintf("Export format (%s)", backup.FormatList(false)),
+var errExportCancelled = errors.New("export cancelled")
+
+func newExportCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "export",
+		Usage:     "Export authenticators in a backup format",
+		ArgsUsage: "[<issuer>[:<account>] ...]",
+		Flags: []cli.Flag{
+			&cli.StringFlag{
+				Name:    "format",
+				Aliases: []string{"F"},
+				Value:   backup.FormatFob,
+				Usage:   fmt.Sprintf("Export format (%s)", backup.FormatList(false)),
+			},
+			&cli.StringFlag{
+				Name:    "output",
+				Aliases: []string{"o"},
+				Usage:   "Write export to a file instead of stdout",
+			},
+			&cli.BoolFlag{
+				Name:    flagYesName,
+				Aliases: []string{"y"},
+				Usage:   "Skip confirmation prompts",
+			},
+			&cli.BoolFlag{
+				Name:  "unencrypted",
+				Usage: "Export unencrypted plaintext secrets (opts out of encryption for fob and aegis)",
+			},
+			&cli.BoolFlag{
+				Name:  flagForceName,
+				Usage: "Allow overwriting an existing output file",
+			},
 		},
-		&cli.StringFlag{
-			Name:    "output",
-			Aliases: []string{"o"},
-			Usage:   "Write export to a file instead of stdout",
-		},
-		&cli.BoolFlag{
-			Name:    "yes",
-			Aliases: []string{"y"},
-			Usage:   "Skip plaintext confirmation (still prompt before overwriting)",
-		},
-		&cli.BoolFlag{
-			Name:  "unencrypted",
-			Usage: "Export unencrypted plaintext secrets (opts out of encryption for fob and aegis)",
-		},
-		&cli.BoolFlag{
-			Name:  flagForceName,
-			Usage: "Export and overwrite existing files without confirmation",
-		},
-	},
-	Action: exportAction,
+		Action: exportAction,
+	}
 }
 
 func exportAction(_ context.Context, cmd *cli.Command) error {
@@ -99,7 +103,8 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			return err
 		}
 
-		force := cmd.Bool("force")
+		force := cmd.Bool(flagForceName)
+		yes := cmd.Bool(flagYesName)
 
 		overwrite := force
 		if toFile && !force {
@@ -111,14 +116,25 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			overwrite = err == nil
 		}
 
-		if !force && (overwrite || (!encrypt && !cmd.Bool("yes"))) {
-			confirmed, err := confirmExport(cmd, outPath, len(items), format, overwrite, encrypt)
+		needOverwriteConfirm := overwrite && !force
+		needPlaintextConfirm := !encrypt && !yes
+
+		if needOverwriteConfirm || needPlaintextConfirm {
+			confirmed, err := confirmExport(
+				cmd,
+				outPath,
+				len(items),
+				format,
+				needOverwriteConfirm,
+				encrypt,
+				needPlaintextConfirm,
+			)
 			if err != nil {
 				return err
 			}
 
 			if !confirmed {
-				return nil
+				return apperr.WithExitCode(exitCancelled, errExportCancelled)
 			}
 		}
 
@@ -128,7 +144,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			}
 
 			fmt.Fprintf(
-				cmd.Writer,
+				cmd.ErrWriter,
 				"Exported %d TOTP accounts to %s (%s).\n",
 				len(items),
 				outPath,
@@ -229,19 +245,36 @@ func confirmExport(
 	outPath string,
 	count int,
 	format backup.Format,
-	overwrite, encrypt bool,
+	overwrite, encrypt, needPlaintext bool,
 ) (bool, error) {
 	title := fmt.Sprintf("Export %d unencrypted TOTP secrets as %s?", count, format.Name)
 	desc := reportTheme().warn.Render("⚠ Anyone with this output can generate your 2FA codes.")
-	nonInteractiveErr := errors.New(
-		"refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)",
+	nonInteractiveErr := apperr.WithExitCode(
+		exitUsage,
+		errors.New(
+			"refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)",
+		),
 	)
 
 	if overwrite {
-		nonInteractiveErr = fmt.Errorf(
-			"refusing to overwrite %q without confirmation (use --force)",
-			outPath,
-		)
+		if needPlaintext {
+			nonInteractiveErr = apperr.WithExitCode(
+				exitUsage,
+				fmt.Errorf(
+					"refusing to overwrite %q with unencrypted secrets without confirmation (use --yes --force)",
+					outPath,
+				),
+			)
+		} else {
+			nonInteractiveErr = apperr.WithExitCode(
+				exitUsage,
+				fmt.Errorf(
+					"refusing to overwrite %q without confirmation (use --force)",
+					outPath,
+				),
+			)
+		}
+
 		if encrypt {
 			title = fmt.Sprintf(
 				"Overwrite %q with %d encrypted TOTP secrets (%s)?",

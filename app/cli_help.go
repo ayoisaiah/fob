@@ -6,12 +6,11 @@ import (
 
 	"github.com/pterm/pterm"
 	"github.com/urfave/cli/v3"
-
-	"github.com/ayoisaiah/fob/internal/localize"
 )
 
 func cliHelpText(app *cli.Command) string {
 	var commands strings.Builder
+
 	for _, cmd := range app.Commands {
 		fmt.Fprintf(&commands, "  %s\n\t%s\n\n", pterm.Green(cmd.Name), cmd.Usage)
 	}
@@ -55,8 +54,12 @@ Project repository: https://github.com/ayoisaiah/fob
 %s
 %s%s
 %s
+
 %s
   %s
+
+%s
+%s
 
 %s
   %s
@@ -65,16 +68,18 @@ Project repository: https://github.com/ayoisaiah/fob
 		app.Version,
 		app.Authors[0],
 		app.Usage,
-		pterm.Bold.Sprintf("%s", localize.T("help.usage.heading")),
-		localize.T("help.usage.text"),
-		pterm.Bold.Sprintf("%s", localize.T("help.commands.heading")),
+		pterm.Bold.Sprintf("USAGE"),
+		"fob [global options] [command [command options] | query]",
+		pterm.Bold.Sprintf("COMMANDS"),
 		commands.String(),
-		pterm.Bold.Sprintf("%s", localize.T("help.options.heading")),
+		pterm.Bold.Sprintf("OPTIONS"),
 		options.String(),
-		pterm.Bold.Sprintf("%s", localize.T("help.env.heading")),
+		pterm.Bold.Sprintf("ENVIRONMENT"),
 		envHelp(),
-		pterm.Bold.Sprintf("%s", localize.T("help.learn_more.heading")),
-		localize.T("help.learn_more.text"),
+		pterm.Bold.Sprintf("EXIT CODES"),
+		exitCodesHelp(),
+		pterm.Bold.Sprintf("LEARN MORE"),
+		"Run 'fob <command> --help' for details on any command.",
 	)
 }
 
@@ -102,14 +107,39 @@ func envHelp() string {
   %s
 	%s`,
 		pterm.Green("FOB_VAULT"),
-		localize.T("help.env.vault"),
+		"Select the default vault when --vault is not set",
 		pterm.Green("FOB_PASS"),
-		localize.T("help.env.pass"),
+		"Vault master password for non-interactive unlock",
 		pterm.Green("FOB_NEW_PASS"),
-		localize.T("help.env.new_pass"),
+		"New vault password for 'fob vault passwd'",
 		pterm.Green("FOB_BACKUP_PASS"),
-		localize.T("help.env.backup_pass"),
+		"Password for encrypted backups during import/export",
 		pterm.Green("NO_COLOR"),
-		localize.T("help.color.text"),
+		"Disable ANSI colors in CLI output",
+	)
+}
+
+func exitCodesHelp() string {
+	return fmt.Sprintf(
+		"  %s    ok\n"+
+			"  %s    error (anything not listed below)\n"+
+			"  %s    no matching authenticator\n"+
+			"  %s    ambiguous match\n"+
+			"  %s    cancelled at a prompt\n"+
+			"  %s    unlock failed (wrong password, or keychain refused)\n"+
+			"  %s    no vault\n"+
+			"  %s    usage error (bad flags or arguments; input needed but no terminal)\n"+
+			"  %s    vault busy or changed on disk (safe to retry)\n"+
+			"  %s  interrupted (Ctrl-C)",
+		pterm.Green("0"),
+		pterm.Green("1"),
+		pterm.Green("2"),
+		pterm.Green("3"),
+		pterm.Green("4"),
+		pterm.Green("5"),
+		pterm.Green("6"),
+		pterm.Green("7"),
+		pterm.Green("8"),
+		pterm.Green("130"),
 	)
 }

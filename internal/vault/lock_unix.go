@@ -24,7 +24,8 @@ func acquireFileLock(lockPath string) (func(), error) {
 		_ = f.Close()
 
 		return nil, fmt.Errorf(
-			"failed to lock vault (%s): wait for other fob processes to finish and retry: %w",
+			"%w (%s): wait for other fob processes to finish and retry: %w",
+			ErrVaultBusy,
 			lockPath,
 			err,
 		)

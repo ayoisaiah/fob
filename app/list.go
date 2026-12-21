@@ -7,21 +7,26 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/config"
-	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
-var flagJSON = &cli.BoolFlag{
-	Name:  "json",
-	Usage: "Output as JSON",
+var flagJSON = newJSONFlag()
+
+func newJSONFlag() *cli.BoolFlag {
+	return &cli.BoolFlag{
+		Name:  "json",
+		Usage: "Output as JSON",
+	}
 }
 
-var listCmd = cli.Command{
-	Name:    "ls",
-	Aliases: []string{"list"},
-	Usage:   localize.T("cmd.ls.usage"),
-	Flags:   []cli.Flag{flagJSON},
-	Action:  listAction,
+func newListCmd() *cli.Command {
+	return &cli.Command{
+		Name:    "ls",
+		Aliases: []string{"list"},
+		Usage:   "List stored authenticators",
+		Flags:   []cli.Flag{newJSONFlag()},
+		Action:  listAction,
+	}
 }
 
 func listAction(_ context.Context, cmd *cli.Command) error {
@@ -66,30 +71,42 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-var vaultsCmd = cli.Command{
-	Name:  "vaults",
-	Usage: localize.T("cmd.vaults.usage"),
-	Flags: []cli.Flag{flagJSON},
-	Action: func(_ context.Context, cmd *cli.Command) error {
-		names, err := config.VaultNames()
-		if err != nil {
+func newVaultCmd() *cli.Command {
+	return &cli.Command{
+		Name:  "vault",
+		Usage: "Manage vaults, passwords, and keychain unlock",
+		Commands: []*cli.Command{
+			{
+				Name:   "list",
+				Usage:  "List available vaults",
+				Flags:  []cli.Flag{newJSONFlag()},
+				Action: vaultListAction,
+			},
+			newPasswdCmd(),
+			newKeychainCmd(),
+		},
+	}
+}
+
+func vaultListAction(_ context.Context, cmd *cli.Command) error {
+	names, err := config.VaultNames()
+	if err != nil {
+		return err
+	}
+
+	if cmd.Bool("json") {
+		if names == nil {
+			names = []string{}
+		}
+
+		return writeJSON(cmd.Writer, names)
+	}
+
+	for _, name := range names {
+		if _, err := fmt.Fprintln(cmd.Writer, name); err != nil {
 			return err
 		}
+	}
 
-		if cmd.Bool("json") {
-			if names == nil {
-				names = []string{}
-			}
-
-			return writeJSON(cmd.Writer, names)
-		}
-
-		for _, name := range names {
-			if _, err := fmt.Fprintln(cmd.Writer, name); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	},
+	return nil
 }

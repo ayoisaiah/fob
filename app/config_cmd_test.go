@@ -88,7 +88,7 @@ func TestConfigCommandsAndReadOnlyCommands(t *testing.T) {
 		t.Fatalf("expected missing editor error, got %v", err)
 	}
 
-	if runtime.GOOS != "windows" {
+	if runtime.GOOS != testOSWindows {
 		// Fake editor writes a valid edit and succeeds.
 		editorPath := filepath.Join(t.TempDir(), "editor.sh")
 		if err := os.WriteFile(

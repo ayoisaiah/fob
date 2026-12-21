@@ -116,18 +116,18 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 	checkStatus := func(want string) {
 		t.Helper()
 
-		out, err := run("", "keychain", "status")
+		out, err := run("", "vault", "keychain", "status")
 		if err != nil || !strings.Contains(out, want) || strings.Contains(out, "slot") {
-			t.Fatalf("keychain status: want %s, got %q, %v", want, out, err)
+			t.Fatalf("vault keychain status: want %s, got %q, %v", want, out, err)
 		}
 	}
 
 	checkStatus("disabled")
 
 	for range 2 {
-		out, err := run("", "keychain", "enable")
+		out, err := run("", "vault", "keychain", "enable")
 		if err != nil || !strings.Contains(out, "any program running as you") {
-			t.Fatalf("keychain enable: %v\n%s", err, out)
+			t.Fatalf("vault keychain enable: %v\n%s", err, out)
 		}
 	}
 
@@ -139,8 +139,11 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 
 	kc.getErr = vault.ErrKeychainUnavailable
 	for _, action := range []string{"status", "enable", "disable"} {
-		if _, err := run("", "keychain", action); !errors.Is(err, vault.ErrKeychainUnavailable) {
-			t.Fatalf("keychain %s should report an unavailable keychain, got %v", action, err)
+		if _, err := run("", "vault", "keychain", action); !errors.Is(
+			err,
+			vault.ErrKeychainUnavailable,
+		) {
+			t.Fatalf("vault keychain %s should report an unavailable keychain, got %v", action, err)
 		}
 	}
 
@@ -149,7 +152,7 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 	// Unlock without FOB_PASS uses keychain slot.
 	t.Setenv("FOB_PASS", "")
 
-	codeOut, err := run("", "github", "--raw")
+	codeOut, err := run("", "code", "github", "--raw")
 	if err != nil {
 		t.Fatalf("keychain unlock failed: %v\n%s", err, codeOut)
 	}
@@ -160,7 +163,7 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 
 	t.Setenv("FOB_PASS", "wrong-password")
 
-	if _, err := run("", "keychain", "disable"); !errors.Is(err, vault.ErrUnlockFailed) {
+	if _, err := run("", "vault", "keychain", "disable"); !errors.Is(err, vault.ErrUnlockFailed) {
 		t.Fatalf("expected incorrect password to prevent disabling keychain unlock, got %v", err)
 	}
 
@@ -170,9 +173,9 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 	// The vault change must survive a failure to delete the credential.
 	kc.deleteErr = vault.ErrKeychainUnavailable
 
-	rmOut, err := run("", "keychain", "disable")
+	rmOut, err := run("", "vault", "keychain", "disable")
 	if err != nil {
-		t.Fatalf("keychain disable failed: %v\n%s", err, rmOut)
+		t.Fatalf("vault keychain disable failed: %v\n%s", err, rmOut)
 	}
 
 	if !strings.Contains(rmOut, "Keychain unlock is disabled.") {
@@ -187,9 +190,9 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 
 	t.Setenv("FOB_NEW_PASS", "updated-pass")
 
-	passwdOut, err := run("", "passwd")
+	passwdOut, err := run("", "vault", "passwd")
 	if err != nil {
-		t.Fatalf("passwd failed: %v\n%s", err, passwdOut)
+		t.Fatalf("vault passwd failed: %v\n%s", err, passwdOut)
 	}
 
 	if !strings.Contains(passwdOut, "password for vault") {
@@ -199,7 +202,7 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 	// Open with new password succeeds.
 	t.Setenv("FOB_PASS", "updated-pass")
 
-	if out, err := run("", "github", "--raw"); err != nil {
+	if out, err := run("", "code", "github", "--raw"); err != nil {
 		t.Fatalf("unlock with new password failed: %v\n%s", err, out)
 	}
 

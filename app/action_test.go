@@ -17,7 +17,46 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/otp"
+	"github.com/ayoisaiah/fob/internal/vault"
 )
+
+func TestExitCodeOf(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		err  error
+		name string
+		want int
+	}{
+		{name: "nil", err: nil, want: 0},
+		{name: "generic error", err: errors.New("boom"), want: 1},
+		{name: "no match", err: errServiceNotFound("x"), want: 2},
+		{name: "ambiguous", err: errAmbiguousMatch("x", "a, b"), want: 3},
+		{
+			name: "cancelled",
+			err:  apperr.WithExitCode(exitCancelled, errEnrollmentCancelled),
+			want: 4,
+		},
+		{name: "unlock failed", err: vault.ErrUnlockFailed, want: 5},
+		{name: "keychain unavailable", err: vault.ErrKeychainUnavailable, want: 5},
+		{name: "no vault", err: errNoVault("default"), want: 6},
+		{name: "usage error", err: errRemoveUsage, want: 7},
+		{name: "no tty", err: vault.ErrNoTTY, want: 7},
+		{name: "vault busy", err: vault.ErrVaultBusy, want: 8},
+		{name: "vault changed", err: vault.ErrVaultChanged, want: 8},
+		{name: "interrupted", err: context.Canceled, want: 130},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := exitCodeOf(tc.err); got != tc.want {
+				t.Errorf("exitCodeOf(%v) = %d, want %d", tc.err, got, tc.want)
+			}
+		})
+	}
+}
 
 func TestWaitForMinValidity(t *testing.T) {
 	origNow, origSleep := nowFunc, sleepFunc
@@ -192,13 +231,13 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 
 	// Missing query errors
 	for _, flag := range []string{"--next", "--min-validity=10s"} {
-		if _, err := run("", flag); !errors.Is(err, errFlagNeedsQuery) {
-			t.Errorf("%s without query: got %v, want %v", flag, err, errFlagNeedsQuery)
+		if _, err := run("", "code", flag); err == nil {
+			t.Errorf("code %s without query: expected error", flag)
 		}
 	}
 
 	// Negative min-validity rejected
-	if _, err := run("", testGitHubIssuer, "--min-validity=-1s"); !errors.Is(
+	if _, err := run("", "code", testGitHubIssuer, "--min-validity=-1s"); !errors.Is(
 		err,
 		errInvalidMinValidity,
 	) {
@@ -207,7 +246,7 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 
 	// Default min_validity is 5s -> waits when < 5s remaining
 	copied, waited = "", 0
-	if _, err := run("", testGitHubIssuer, "-c"); err != nil || copied != wantNext ||
+	if _, err := run("", "code", testGitHubIssuer, "-c"); err != nil || copied != wantNext ||
 		waited != 3*time.Second {
 		t.Fatalf("default copy: err=%v copied=%q want=%q waited=%v", err, copied, wantNext, waited)
 	}
@@ -216,7 +255,8 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 	now = time.Unix(27, 0)
 
 	copied, waited = "", 0
-	if _, err := run("", testGitHubIssuer, "-c", "--next"); err != nil || copied != wantNext ||
+	if _, err := run("", "code", testGitHubIssuer, "-c", "--next"); err != nil ||
+		copied != wantNext ||
 		waited != 0 {
 		t.Fatalf("next copy: err=%v copied=%q want=%q waited=%v", err, copied, wantNext, waited)
 	}
@@ -225,12 +265,12 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 	now = time.Unix(27, 0)
 	waited = 0
 
-	out, err := run("", testGitHubIssuer, "-r", "--min-validity", "10s")
+	out, err := run("", "code", testGitHubIssuer, "-r", "--min-validity", "10s")
 	if err != nil || strings.TrimSpace(out) != wantNext || waited != 3*time.Second {
 		t.Fatalf("min-validity: err=%v out=%q want=%q waited=%v", err, out, wantNext, waited)
 	}
 
-	// Configure min_validity: 0 -> fob github -c does not wait
+	// Configure min_validity: 0 -> fob code github -c does not wait
 	cfgPath := filepath.Join(cfgDir, "config.yaml")
 	if err := os.WriteFile(cfgPath, []byte("min_validity: 0\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -239,7 +279,8 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 	now = time.Unix(27, 0)
 	copied, waited = "", 0
 
-	if _, err := run("", testGitHubIssuer, "-c"); err != nil || copied != wantCur || waited != 0 {
+	if _, err := run("", "code", testGitHubIssuer, "-c"); err != nil || copied != wantCur ||
+		waited != 0 {
 		t.Fatalf(
 			"disabled smart copy: err=%v copied=%q want=%q waited=%v",
 			err,
@@ -257,7 +298,7 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 	now = time.Unix(27, 0)
 	copied, waited = "", 0
 
-	if _, err := run("", testGitHubIssuer, "-c", "--min-validity", "0s"); err != nil ||
+	if _, err := run("", "code", testGitHubIssuer, "-c", "--min-validity", "0s"); err != nil ||
 		copied != wantCur ||
 		waited != 0 {
 		t.Fatalf("override copy: err=%v copied=%q want=%q waited=%v", err, copied, wantCur, waited)
@@ -280,7 +321,10 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 	xdg.Reload()
 	t.Cleanup(xdg.Reload)
 
-	const appName = "fob"
+	const (
+		appName = "fob"
+		cmdCode = "code"
+	)
 
 	run := func(stdin string, args ...string) (string, error) {
 		var out, errBuf bytes.Buffer
@@ -328,15 +372,15 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 	}
 
 	// Case-insensitive exact label resolves cleanly for --raw.
-	if _, err := run("", "github:WORK", "--raw"); err != nil {
+	if _, err := run("", cmdCode, "github:WORK", "--raw"); err != nil {
 		t.Fatalf("case-insensitive exact label --raw failed: %v", err)
 	}
 
 	// Ambiguous match returns exit code 3 and lists candidates.
 	for _, args := range [][]string{
-		{testGitHubIssuer, "--raw"},
-		{testGitHubIssuer, "--copy"},
-		{"rm", testGitHubIssuer, "--force"},
+		{cmdCode, testGitHubIssuer, "--raw"},
+		{cmdCode, testGitHubIssuer, "--copy"},
+		{"rm", testGitHubIssuer, "--yes"},
 	} {
 		_, err := run("", args...)
 		if got := apperr.ExitCodeOf(err); got != exitAmbiguous {
@@ -350,7 +394,7 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 	}
 
 	// No match (including fuzzy query) returns exit code 2.
-	for _, args := range [][]string{{"nonexistent"}, {"ghwk"}, {"rm", "git", "--force"}} {
+	for _, args := range [][]string{{"nonexistent"}, {"ghwk"}, {"rm", "git", "--yes"}} {
 		_, err := run("", args...)
 		if got := apperr.ExitCodeOf(err); got != exitNoMatch {
 			t.Errorf("%v: exit code = %d, want %d (err=%v)", args, got, exitNoMatch, err)
@@ -358,16 +402,16 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 	}
 
 	// --json requires a query and cannot be combined with --raw.
-	if _, err := run("", "--json"); err == nil {
+	if _, err := run("", "code", "--json"); err == nil {
 		t.Error("expected --json without query to fail")
 	}
 
-	if _, err := run("", "github:work", "--json", "--raw"); err == nil {
+	if _, err := run("", "code", "github:work", "--json", "--raw"); err == nil {
 		t.Error("expected --json with --raw to fail")
 	}
 
 	// Single match --json returns one object with no secret.
-	singleJSON, err := run("", "github:work", "--json")
+	singleJSON, err := run("", "code", "github:work", "--json")
 	if err != nil {
 		t.Fatalf("single --json failed: %v", err)
 	}
@@ -383,7 +427,7 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 	}
 
 	// Multiple matches --json returns a JSON array with no secrets.
-	multiJSON, err := run("", "github", "--json")
+	multiJSON, err := run("", "code", "github", "--json")
 	if err != nil {
 		t.Fatalf("multi --json failed: %v", err)
 	}

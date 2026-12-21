@@ -9,24 +9,26 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
-	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
-var errRemoveUsage = errors.New("specify an authenticator to remove (e.g. 'fob rm github:work')")
+var (
+	errRemoveUsage = apperr.WithExitCode(
+		exitUsage,
+		errors.New("specify an authenticator to remove (e.g. 'fob rm github:work')"),
+	)
+	errRemoveCancelled = errors.New("removal cancelled")
+)
 
 var rmCmd = cli.Command{
 	Name:      "rm",
 	Aliases:   []string{"remove"},
-	Usage:     localize.T("cmd.rm.usage"),
+	Usage:     "Remove an authenticator from the vault",
 	ArgsUsage: "<issuer>[:<account>]",
 	Flags: []cli.Flag{
-		&cli.BoolFlag{
-			Name:    flagForceName,
-			Aliases: []string{"f"},
-			Usage:   "Remove without confirmation",
-		},
+		flagYes,
 	},
 	Action: rmAction,
 }
@@ -43,14 +45,17 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 			return err
 		}
 
-		if !cmd.Bool("force") {
+		if !cmd.Bool(flagYesName) {
 			confirmed, err := confirm(
 				cmd.ErrWriter,
 				fmt.Sprintf("Remove authenticator '%s'?", target.Label()),
 				"This cannot be undone.",
 				"Remove",
-				errors.New(
-					"refusing to remove without confirmation in non-interactive mode (use --force)",
+				apperr.WithExitCode(
+					exitUsage,
+					errors.New(
+						"refusing to remove without confirmation in non-interactive mode (use --yes)",
+					),
 				),
 			)
 			if err != nil {
@@ -58,7 +63,7 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 			}
 
 			if !confirmed {
-				return nil
+				return apperr.WithExitCode(exitCancelled, errRemoveCancelled)
 			}
 		}
 
@@ -66,7 +71,7 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 			return err
 		}
 
-		printRemoved(cmd.Writer, target.Label())
+		printRemoved(cmd.ErrWriter, target.Label())
 
 		return nil
 	})
