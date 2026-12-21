@@ -306,15 +306,7 @@ func stageItem(items map[string]account.Entry, entry *account.Entry, force bool)
 
 // Remove deletes an item by its exact key and saves the vault.
 func (v *Vault) Remove(key string) error {
-	return v.update(func(items map[string]account.Entry, _ *[]Slot) error {
-		if _, exists := items[key]; !exists {
-			return fmt.Errorf("%w: %s", ErrItemNotFound, key)
-		}
-
-		delete(items, key)
-
-		return nil
-	})
+	return v.RemoveBatch([]string{key})
 }
 
 // RemoveBatch deletes all specified items in a single vault update.

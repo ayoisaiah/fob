@@ -69,36 +69,6 @@ func DecodeSecret(secret string) ([]byte, error) {
 	return key, nil
 }
 
-// ValidateParams validates the secret, period, and digit length for TOTP.
-func ValidateParams(secret string, period, digits int) error {
-	if _, err := DecodeSecret(secret); err != nil {
-		return err
-	}
-
-	if period <= 0 {
-		return ErrInvalidPeriod
-	}
-
-	if digits < MinDigits || digits > MaxDigits {
-		return ErrInvalidDigits
-	}
-
-	return nil
-}
-
-// ValidateHOTPParams validates the secret and digit length for HOTP.
-func ValidateHOTPParams(secret string, digits int) error {
-	if _, err := DecodeSecret(secret); err != nil {
-		return err
-	}
-
-	if digits < MinDigits || digits > MaxDigits {
-		return ErrInvalidDigits
-	}
-
-	return nil
-}
-
 // RemainingSeconds returns the number of seconds remaining in the current
 // TOTP window for the given period and timestamp.
 func RemainingSeconds(period int, t time.Time) int {
@@ -155,16 +125,6 @@ func GenerateTOTPAt(
 		return "", err
 	}
 
-	return GenerateTOTPWithKey(key, period, digits, hashFunc, t)
-}
-
-// GenerateTOTPWithKey calculates a TOTP code using a pre-decoded secret key.
-func GenerateTOTPWithKey(
-	key []byte,
-	period, digits int,
-	hashFunc func() hash.Hash,
-	t time.Time,
-) (string, error) {
 	if period <= 0 {
 		return "", ErrInvalidPeriod
 	}
@@ -197,16 +157,6 @@ func GenerateHOTP(
 		return "", err
 	}
 
-	return GenerateHOTPWithKey(key, counter, digits, hashFunc)
-}
-
-// GenerateHOTPWithKey calculates a counter-based OTP using a pre-decoded secret key.
-func GenerateHOTPWithKey(
-	key []byte,
-	counter uint64,
-	digits int,
-	hashFunc func() hash.Hash,
-) (string, error) {
 	if digits < MinDigits || digits > MaxDigits {
 		return "", ErrInvalidDigits
 	}
@@ -225,11 +175,6 @@ func GenerateSteamAt(secret string, period, digits int, t time.Time) (string, er
 		return "", err
 	}
 
-	return GenerateSteamWithKey(key, period, digits, t)
-}
-
-// GenerateSteamWithKey calculates a Steam Guard code using a pre-decoded secret key.
-func GenerateSteamWithKey(key []byte, period, digits int, t time.Time) (string, error) {
 	if period <= 0 {
 		return "", ErrInvalidPeriod
 	}
@@ -262,16 +207,6 @@ func GenerateYandexAt(secret, pin string, period, digits int, t time.Time) (stri
 		return "", err
 	}
 
-	return GenerateYandexWithKey(key, pin, period, digits, t)
-}
-
-// GenerateYandexWithKey calculates a Yandex.Key OTP code using a pre-decoded secret key.
-func GenerateYandexWithKey(
-	key []byte,
-	pin string,
-	period, digits int,
-	t time.Time,
-) (string, error) {
 	if strings.TrimSpace(pin) == "" {
 		return "", ErrInvalidPIN
 	}

@@ -254,21 +254,3 @@ func (e Entry) GenerateAt(t time.Time) (string, error) {
 		return otp.GenerateTOTPAt(e.Secret, e.Period, e.Digits, e.Algorithm.HashFunc(), t)
 	}
 }
-
-// GenerateWithKeyAt calculates the entry's OTP code using a pre-decoded secret key.
-//
-//nolint:gocritic // Value receiver matches Label() and IsPinned().
-func (e Entry) GenerateWithKeyAt(key []byte, t time.Time) (string, error) {
-	switch e.EffectiveType() {
-	case TypeHOTP:
-		return otp.GenerateHOTPWithKey(key, e.Counter, e.Digits, e.Algorithm.HashFunc())
-	case TypeSteam:
-		return otp.GenerateSteamWithKey(key, e.Period, e.Digits, t)
-	case TypeYandex:
-		return otp.GenerateYandexWithKey(key, e.PIN, e.Period, e.Digits, t)
-	case TypeTOTP:
-		return otp.GenerateTOTPWithKey(key, e.Period, e.Digits, e.Algorithm.HashFunc(), t)
-	default:
-		return otp.GenerateTOTPWithKey(key, e.Period, e.Digits, e.Algorithm.HashFunc(), t)
-	}
-}

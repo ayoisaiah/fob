@@ -271,29 +271,29 @@ func TestSecretNormalizationAndValidation(t *testing.T) {
 
 	// Invalid secrets must fail and must NOT leak the secret in the error message
 	badSecret := "!!!!!SUPERSECRET"
-	if err := otp.ValidateParams(badSecret, 30, 6); err == nil {
+	if _, err := otp.GenerateTOTPAt(badSecret, 30, 6, nil, time.Unix(0, 0)); err == nil {
 		t.Fatal("expected error for invalid base32 secret")
 	} else if strings.Contains(err.Error(), badSecret) || strings.Contains(err.Error(), "SUPERSECRET") {
 		t.Errorf("error leaked secret: %v", err)
 	}
 
-	if err := otp.ValidateParams("   ", 30, 6); err == nil {
+	if _, err := otp.GenerateTOTPAt("   ", 30, 6, nil, time.Unix(0, 0)); err == nil {
 		t.Fatal("expected error for empty secret")
 	}
 
-	if err := otp.ValidateParams("JBSWY3DPEHPK3PXP", 0, 6); err == nil {
+	if _, err := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 0, 6, nil, time.Unix(0, 0)); err == nil {
 		t.Fatal("expected error for zero period")
 	}
 
-	if err := otp.ValidateParams("JBSWY3DPEHPK3PXP", -5, 6); err == nil {
+	if _, err := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", -5, 6, nil, time.Unix(0, 0)); err == nil {
 		t.Fatal("expected error for negative period")
 	}
 
-	if err := otp.ValidateParams("JBSWY3DPEHPK3PXP", 30, 5); err == nil {
+	if _, err := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 30, 5, nil, time.Unix(0, 0)); err == nil {
 		t.Fatal("expected error for 5 digits")
 	}
 
-	if err := otp.ValidateParams("JBSWY3DPEHPK3PXP", 30, 9); err == nil {
+	if _, err := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 30, 9, nil, time.Unix(0, 0)); err == nil {
 		t.Fatal("expected error for 9 digits")
 	}
 }
@@ -356,7 +356,10 @@ func TestIncompleteBase32(t *testing.T) {
 	t.Parallel()
 
 	for _, secret := range []string{"A", "AAA", "AAAAAA", "JBSWY3DPA", "JBSWY3DPAAA", "JBSWY3DPAAAAAA"} {
-		if err := otp.ValidateParams(secret, 30, 6); !errors.Is(err, otp.ErrInvalidSecret) {
+		if _, err := otp.GenerateTOTPAt(secret, 30, 6, nil, time.Unix(0, 0)); !errors.Is(
+			err,
+			otp.ErrInvalidSecret,
+		) {
 			t.Errorf("length %d: expected invalid secret, got %v", len(secret), err)
 		}
 	}
