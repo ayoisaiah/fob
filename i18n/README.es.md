@@ -15,6 +15,8 @@
 
 **fob** genera códigos 2FA TOTP en tu terminal. Ofrece tanto una CLI apta para tuberías en scripts como una TUI con búsqueda para uso interactivo. ¡Escrito en Go!
 
+![fob TUI](../docs/screenshot.png)
+
 ## ¿Qué ofrece fob?
 
 - **Bóvedas locales cifradas**: Protege tus secretos con AES-256-GCM y derivación de claves Argon2id (`time=3`, `memory=64 MiB`, `threads=4`), bloqueo de archivos y escrituras atómicas.
@@ -58,10 +60,6 @@ Otras opciones de instalación (archivos precompilados, paquetes `.deb`/`.rpm`/`
 - [Variables de entorno](https://fob.freshman.tech/reference/env-variables.html)
 - [Códigos de salida](https://fob.freshman.tech/reference/exit-codes.html)
 - [Changelog](https://fob.freshman.tech/reference/changelog.html)
-
-## 💻 Captura de pantalla
-
-![fob TUI](../docs/screenshot.png)
 
 ## 🤝 Contribuir
 

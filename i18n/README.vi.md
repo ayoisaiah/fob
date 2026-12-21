@@ -15,6 +15,8 @@
 
 **fob** tạo mã 2FA TOTP ngay trong terminal của bạn. Công cụ cung cấp cả CLI thân thiện với script và TUI có tìm kiếm để sử dụng tương tác. Được viết bằng Go!
 
+![fob TUI](../docs/screenshot.png)
+
 ## fob cung cấp những gì?
 
 - **Kho lưu trữ cục bộ mã hóa**: Bảo vệ mã bí mật bằng AES-256-GCM và dẫn xuất khóa Argon2id (`time=3`, `memory=64 MiB`, `threads=4`), khóa tệp và ghi nguyên tử.
@@ -58,10 +60,6 @@ Các tùy chọn cài đặt khác (gói biên dịch sẵn, gói `.deb`/`.rpm`/
 - [Biến môi trường](https://fob.freshman.tech/reference/env-variables.html)
 - [Mã thoát](https://fob.freshman.tech/reference/exit-codes.html)
 - [Nhật ký thay đổi](https://fob.freshman.tech/reference/changelog.html)
-
-## 💻 Ảnh chụp màn hình
-
-![fob TUI](../docs/screenshot.png)
 
 ## 🤝 Đóng góp
 

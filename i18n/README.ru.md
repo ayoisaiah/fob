@@ -15,6 +15,8 @@
 
 **fob** генерирует 2FA-коды TOTP прямо в терминале. Он включает как удобный для скриптов CLI, так и интерактивный TUI с поиском. Написан на Go!
 
+![fob TUI](../docs/screenshot.png)
+
 ## Что предлагает fob?
 
 - **Зашифрованные локальные хранилища**: Защищает секреты с помощью AES-256-GCM и Argon2id (`time=3`, `memory=64 MiB`, `threads=4`), блокировки файлов и атомарной записи.
@@ -58,10 +60,6 @@ go install github.com/ayoisaiah/fob/cmd/fob@latest
 - [Переменные окружения](https://fob.freshman.tech/reference/env-variables.html)
 - [Коды выхода](https://fob.freshman.tech/reference/exit-codes.html)
 - [История изменений](https://fob.freshman.tech/reference/changelog.html)
-
-## 💻 Скриншот
-
-![fob TUI](../docs/screenshot.png)
 
 ## 🤝 Участие в разработке
 

@@ -15,6 +15,8 @@
 
 **fob** 在終端機中產生 TOTP 2FA 驗證碼，同時提供適合腳本管線使用的 CLI 與支援搜尋的互動式 TUI。以 Go 語言撰寫！
 
+![fob TUI](../docs/screenshot.png)
+
 ## fob 提供什麼功能？
 
 - **加密本機保險庫**：使用 AES-256-GCM 與 Argon2id 金鑰衍生（`time=3`、`memory=64 MiB`、`threads=4`）、檔案鎖定與原子寫入保護金鑰。
@@ -58,10 +60,6 @@ go install github.com/ayoisaiah/fob/cmd/fob@latest
 - [環境變數](https://fob.freshman.tech/reference/env-variables.html)
 - [結束代碼](https://fob.freshman.tech/reference/exit-codes.html)
 - [更新日誌](https://fob.freshman.tech/reference/changelog.html)
-
-## 💻 螢幕截圖
-
-![fob TUI](../docs/screenshot.png)
 
 ## 🤝 參與貢獻
 

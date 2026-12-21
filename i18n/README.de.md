@@ -15,6 +15,8 @@
 
 **fob** erzeugt TOTP-2FA-Codes direkt in Ihrem Terminal. Es bietet sowohl eine skriptfreundliche CLI als auch eine durchsuchbare TUI für die interaktive Nutzung. Geschrieben in Go!
 
+![fob TUI](../docs/screenshot.png)
+
 ## Was bietet fob?
 
 - **Verschlüsselte lokale Tresore**: Speichert Geheimnisse mit AES-256-GCM und Argon2id-Schlüsselableitung (`time=3`, `memory=64 MiB`, `threads=4`), Dateisperren und atomaren Schreibvorgängen.
@@ -58,10 +60,6 @@ Weitere Installationsoptionen (vorkompilierte Archive, `.deb`/`.rpm`/`.apk`/`.pk
 - [Umgebungsvariablen](https://fob.freshman.tech/reference/env-variables.html)
 - [Exit-Codes](https://fob.freshman.tech/reference/exit-codes.html)
 - [Changelog](https://fob.freshman.tech/reference/changelog.html)
-
-## 💻 Screenshot
-
-![fob TUI](../docs/screenshot.png)
 
 ## 🤝 Mitwirken
 

@@ -17,6 +17,8 @@
 
 **fob** generates TOTP 2FA codes in your terminal. It provides both a pipe-friendly CLI for scripts and a searchable TUI for interactive use. Written in Go!
 
+![fob TUI](docs/screenshot.png)
+
 ## What does fob offer?
 
 - **Encrypted Local Vaults**: Stores secrets with AES-256-GCM and Argon2id key derivation (`time=3`, `memory=64 MiB`, `threads=4`), file locking, and atomic writes.
@@ -60,10 +62,6 @@ Other installation options (prebuilt archives, `.deb`/`.rpm`/`.apk`/`.pkg.tar.zs
 - [Environment Variables](https://fob.freshman.tech/reference/env-variables.html)
 - [Exit Codes](https://fob.freshman.tech/reference/exit-codes.html)
 - [Changelog](https://fob.freshman.tech/reference/changelog.html)
-
-## 💻 Screenshot
-
-![fob TUI](docs/screenshot.png)
 
 ## 🤝 Contribute
 
