@@ -1,0 +1,17 @@
+{
+  "name": "fob-docs",
+  "version": "1.0.0",
+  "description": "Documentation for fob",
+  "main": "",
+  "dependencies": {
+    "vitepress": "2.0.0-alpha.21"
+  },
+  "scripts": {
+    "docs:dev": "vitepress dev .",
+    "docs:build": "vitepress build .",
+    "docs:preview": "vitepress preview ."
+  },
+  "keywords": [],
+  "author": "Ayooluwa Isaiah",
+  "license": "ISC"
+}

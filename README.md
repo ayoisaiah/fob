@@ -15,11 +15,20 @@
 
 <h1 align="center">fob - TOTP Authenticator for the Terminal</h1>
 
-`fob` generates TOTP 2FA codes in your terminal. It provides both a pipe-friendly CLI for scripts and a searchable TUI for interactive use.
+**fob** generates TOTP 2FA codes in your terminal. It provides both a pipe-friendly CLI for scripts and a searchable TUI for interactive use. Written in Go!
 
-![fob TUI](docs/screenshot.png)
+## What does fob offer?
 
-## Installation
+- **Encrypted Local Vaults**: Stores secrets with AES-256-GCM and Argon2id key derivation (`time=3`, `memory=64 MiB`, `threads=4`), file locking, and atomic writes.
+- **Pipe-Friendly CLI**: Generate raw codes, copy to the clipboard, or output structured JSON with distinct exit codes.
+- **Interactive TUI**: Fuzzy search, pinned accounts, privacy mode, in-place add/edit/delete, and terminal QR code display.
+- **Easy Enrollment**: Add accounts from clipboard QR images, image files, `otpauth://` URIs, stdin, or masked prompts.
+- **Named Vaults & Keychain**: Isolate accounts across multiple vaults and optionally unlock via your OS keychain.
+- **Multi-Format Backups**: Import and export `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `otpauth`, and Google Authenticator migration backups.
+
+`fob` supports TOTP only (HOTP, Steam Guard, and cloud sync are not supported).
+
+## ⚡ Installation
 
 Install on Linux or macOS with:
 
@@ -27,138 +36,39 @@ Install on Linux or macOS with:
 curl -fsSL https://raw.githubusercontent.com/ayoisaiah/fob/master/install.sh | sh
 ```
 
-Or download a prebuilt archive for Linux, macOS, or Windows (`amd64` / `arm64`) from [GitHub Releases](https://github.com/ayoisaiah/fob/releases), or install from source (Go 1.27.5+):
+Or install from source (requires Go 1.27.5+):
 
 ```sh
 go install github.com/ayoisaiah/fob/cmd/fob@latest
 ```
 
-Linux releases also include Debian (`.deb`), RPM (`.rpm`), Alpine (`.apk`), and Arch Linux (`.pkg.tar.zst`) packages for both architectures.
+Other installation options (prebuilt archives, `.deb`/`.rpm`/`.apk`/`.pkg.tar.zst` packages, and nightly builds) are documented in [Getting Started](https://fob.freshman.tech/guide/getting-started.html).
 
-For unreleased changes, download the [nightly build](https://github.com/ayoisaiah/fob/releases/tag/nightly). It updates on code pushes to `master` and may contain bugs.
+## 📃 Quick links
 
-## Quickstart
+- [What is fob?](https://fob.freshman.tech/guide/what-is-fob.html)
+- [Getting Started](https://fob.freshman.tech/guide/getting-started.html)
+- [Enrolling Accounts](https://fob.freshman.tech/guide/enrolling-accounts.html)
+- [Generating Codes](https://fob.freshman.tech/guide/generating-codes.html)
+- [Interactive TUI](https://fob.freshman.tech/guide/tui.html)
+- [Managing Vaults](https://fob.freshman.tech/guide/managing-vaults.html)
+- [OS Keychain Unlock](https://fob.freshman.tech/guide/keychain.html)
+- [Import & Export](https://fob.freshman.tech/guide/import-export.html)
+- [Configuration](https://fob.freshman.tech/guide/configuration.html)
+- [Security Model](https://fob.freshman.tech/guide/security.html)
+- [Command-Line Options](https://fob.freshman.tech/reference/cli-options.html)
+- [Environment Variables](https://fob.freshman.tech/reference/env-variables.html)
+- [Exit Codes](https://fob.freshman.tech/reference/exit-codes.html)
+- [Changelog](https://fob.freshman.tech/reference/changelog.html)
 
-### Enroll an account
+## 💻 Screenshot
 
-Copy a QR code image or `otpauth://totp/...` URI to your clipboard and run:
+![fob TUI](docs/screenshot.png)
 
-```sh
-fob new
-fob new qr.png            # Or pass a PNG/JPEG/GIF QR code image directly
-```
+## 🤝 Contribute
 
-If the clipboard is empty or unavailable, `fob` falls back to masked prompts. You can also pipe a secret via stdin:
+Bug reports and feature requests are welcome! Please open an issue before creating a pull request.
 
-```sh
-fob new github:work < secret.txt
-```
+## ⚖ Licence
 
-In `issuer:account`, the issuer can contain up to 32 characters and the optional account up to 64. These limits also apply to imports, renames, and edits.
-
-Flags: `--digits` (`6`–`8`), `--period` (seconds, default `30`), `--algo` (`SHA1`, `SHA256`, `SHA512`), `--force`.
-
-### Generate codes
-
-```sh
-fob github                # Table of matching accounts
-fob github:work --raw     # Raw code for scripting (exact match)
-fob github:work --copy    # Copy code to clipboard (exact match)
-```
-
-### Manage accounts & vaults
-
-```sh
-fob                       # Launch the interactive TUI (supports --search, --privacy)
-fob ls                    # List enrolled accounts (--json for structured output)
-fob qr github:work        # Display a scannable QR code in the terminal
-fob mv github:work gh:w   # Rename an account without re-enrolling
-fob rm github:work        # Remove an account
-fob --vault work          # Use a named vault (created on first enrollment)
-fob vaults                # List existing vaults (--json for structured output)
-fob config init           # Write a default config.yaml
-fob config edit           # Edit config.yaml with post-edit validation
-fob config path           # Print the path to config.yaml
-```
-
-Shell completions are built in via `fob completion bash|zsh|fish|powershell`.
-
-### Unlock with the OS keychain
-
-After creating a vault, you can enable automatic unlock for your current OS account. Other programs running as you may be able to read the stored key while your session is unlocked.
-
-```sh
-fob keychain enable
-fob keychain status
-fob keychain disable
-fob --password ls         # Bypass the keychain for one command
-fob passwd                # Change the vault password
-```
-
-Use `fob --vault work keychain enable` for a named vault. To disable automatic unlock, enter your current vault password when prompted or supply it through `FOB_PASS`. Linux requires `secret-tool` and a running Secret Service.
-
-### Import & export
-
-Import and export support `otpauth`, `stratum`, `aegis`, `2fas`, `google` (`otpauth-migration`), `bitwarden`, and `fob` JSON. Exports are encrypted by default for `fob` and `aegis`; use `--unencrypted` for plaintext output.
-
-```sh
-fob import --dry-run backup.json
-fob import backup.txt
-fob import part1.png part2.jpg   # Import Google migration QR screenshots (PNG/JPEG/GIF)
-fob import --format aegis --skip-duplicates - < aegis-export.json
-
-fob export --format fob --output backup.json
-fob export --format otpauth --unencrypted --yes --output accounts.txt
-```
-
-## TUI Keybindings
-
-| Key | Action |
-| --- | --- |
-| `↑` / `k`, `↓` / `j` | Move selection |
-| `gg` / `home`, `G` / `end` | Jump to top / bottom |
-| `/` | Filter accounts (`esc` clears, then exits search) |
-| `enter` / `c` | Copy current code |
-| `y` | Copy current code and quit |
-| `n` | Copy next code |
-| `p` | Pin or unpin account |
-| `J` / `K` | Reorder pinned accounts (`1`–`9` copy pinned) |
-| `e` | Edit account |
-| `Q` | Show QR code |
-| `v` | Switch vault (when multiple vaults exist) |
-| `h` | Toggle privacy mode |
-| `l` | Lock vault immediately |
-| `?` | Toggle full help |
-| `q` / `ctrl+c` | Quit |
-
-Copied codes are cleared from the clipboard after `clipboard_clear` (default `30s`) if `fob` is still running and the clipboard still holds that code.
-
-## Configuration & Storage
-
-- **Vaults:** `$XDG_DATA_HOME/fob/` (`vault.enc` for `default`, `vault-<name>.enc` for named vaults)
-- **Config:** `$XDG_CONFIG_HOME/fob/config.yaml` (created explicitly via `fob config init`)
-- **Vault selection:** `--vault` > `FOB_VAULT` > `default_vault` > `default`
-- **Env vars:** `FOB_VAULT`, `FOB_PASS` (takes precedence over the keychain), `FOB_NEW_PASS`, `FOB_BACKUP_PASS`
-
-Example `config.yaml`:
-
-```yaml
-default_vault: default  # Default vault when --vault and FOB_VAULT are unset
-auto_lock: 5m           # Lock TUI after inactivity (0 to disable)
-clipboard_clear: 30s    # Clear copied TOTP codes after delay (0 to disable)
-min_validity: 5s        # Wait for next code if remaining validity is shorter
-icons: true             # Show Nerd Font issuer icons in the TUI
-search_on_start: false  # Focus search when launching the TUI
-privacy_mode: false     # Mask unselected or all codes in the TUI
-```
-
-## Security
-
-- **Encryption:** AES-256-GCM with Argon2id key derivation (`time=3`, `memory=64 MiB`, `threads=4`) and a random 16-byte salt per vault.
-- **Atomic writes:** Vault updates use an exclusive file lock and atomic `CreateTemp` -> `Sync` -> `Rename`.
-- **Backups:** Keep `vault.enc` (and any `vault-<name>.enc` files) backed up; there is no password recovery.
-- **Scope:** TOTP only (HOTP, Steam Guard, and cloud sync are not supported).
-
-## Licence
-
-MIT — see [LICENCE](LICENCE).
+Created by Ayooluwa Isaiah and released under the terms of the [MIT Licence](LICENCE).

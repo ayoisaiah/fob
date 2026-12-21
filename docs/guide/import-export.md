@@ -1,0 +1,90 @@
+# Import & Export
+
+`fob` can migrate accounts to and from other authenticators and produce encrypted or plaintext backups.
+
+## Supported formats
+
+| Format | Aliases | Encrypted Export |
+| --- | --- | --- |
+| `fob` | — | Yes (default) |
+| `aegis` | — | Yes (default) |
+| `otpauth` | `uri` | No |
+| `stratum` | `authenticator-pro` | No |
+| `2fas` | `twofas` | No |
+| `bitwarden` | — | No |
+| `google` | `otpauth-migration` | No |
+
+Import supports automatic format detection (`--format auto`, the default). Export defaults to `fob`.
+
+## Importing
+
+### From a backup file or stdin
+
+```sh
+fob import backup.fob
+fob import --format aegis --skip-duplicates - < aegis-export.json
+```
+
+### From QR code images
+
+Import one or more PNG, JPEG, or GIF QR code images, including multi-part Google Authenticator `otpauth-migration://` batches:
+
+```sh
+fob import migration.png
+fob import part1.png part2.jpg
+```
+
+Multiple file arguments are only supported for QR code images.
+
+### Previewing and comparing
+
+Validate a backup without modifying or opening your vault:
+
+```sh
+fob import --dry-run backup.json
+fob import --dry-run --json backup.json
+```
+
+Compare a backup against your existing vault to see what would be added, duplicated, or skipped:
+
+```sh
+fob import --compare backup.json
+fob import --compare --json backup.json
+```
+
+### Interactive selection
+
+Choose exactly which accounts to import:
+
+```sh
+fob import --interactive backup.json
+fob import -i backup.json
+```
+
+## Exporting
+
+Exports are **encrypted by default** for `fob` and `aegis`. Pass `--unencrypted` to export plaintext secrets (which requires confirmation or `--yes`).
+
+```sh
+fob export --output backup.fob
+fob export --format aegis --output aegis-backup.json
+fob export --format otpauth --unencrypted --yes --output accounts.txt
+```
+
+Export only a subset of accounts by passing one or more queries:
+
+```sh
+fob export --output work.fob github okta:alice
+```
+
+Use `--force` to allow overwriting an existing output file. `fob` refuses to write an export directly onto a vault file, and refuses to dump binary encrypted `fob` exports directly to an interactive terminal (use `--output` or redirect stdout).
+
+## Backup passwords
+
+When importing or exporting an encrypted backup, `fob` prompts for a backup password or reads it from `FOB_BACKUP_PASS`.
+
+## Limits & safety
+
+- Maximum import input size: **32 MiB** per file/stream.
+- Non-TOTP entries (such as HOTP or Steam Guard) are skipped and counted in the summary output.
+- `--password-stdin` cannot be used when reading import data from stdin (`-`).

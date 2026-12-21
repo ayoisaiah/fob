@@ -1,0 +1,137 @@
+# Command-Line Options
+
+Run `fob` with no command to launch the interactive TUI. Run `fob --help` or `fob <command> --help` for built-in usage output.
+
+## Global flags
+
+| Flag | Description |
+| --- | --- |
+| `--vault <name>` | Select the vault to use (default: `default`). |
+| `--password` | Prompt for the vault password instead of using the keychain. |
+| `--password-file <path>` | Read the vault password from a file (must have mode `0600` on Unix). |
+| `--password-stdin` | Read the vault password from stdin. |
+| `--version`, `-v` | Print the version and exit. |
+| `--help`, `-h` | Show help. |
+
+## TUI startup flags
+
+Only apply when launching `fob` with no subcommand:
+
+| Flag | Short | Description |
+| --- | --- | --- |
+| `--search` | `-s` | Open the TUI with search focused. |
+| `--privacy` | | Hide codes in the TUI until copied or revealed. |
+
+## Accounts
+
+### `fob code <query>`
+
+Generate the current TOTP code for an authenticator.
+
+| Flag | Short | Description |
+| --- | --- | --- |
+| `--copy` | `-c` | Copy the code to the clipboard (requires a single match). |
+| `--raw` | `-r` | Print only the unformatted code (requires a single match). |
+| `--json` | | Output matches as JSON (cannot be combined with `--raw`). |
+| `--next` | `-n` | Generate the next code instead of the current one. |
+| `--min-validity <duration>` | | Wait for the next code if remaining validity is shorter. |
+
+### `fob new [<issuer>[:<account>] | <qr-image>]`
+
+Alias: `add`. Add a new TOTP authenticator.
+
+| Flag | Short | Description |
+| --- | --- | --- |
+| `--algo <name>` | `-a` | Hashing algorithm (`SHA1`, `SHA256`, or `SHA512`). |
+| `--digits <n>` | `-d` | Number of digits (`6`, `7`, or `8`). |
+| `--period <seconds>` | `-p` | Time period in seconds between rotations. |
+| `--force` | | Overwrite an existing authenticator. |
+| `--yes` | `-y` | Skip interactive confirmation. |
+
+### `fob ls`
+
+Alias: `list`. List stored authenticators.
+
+| Flag | Description |
+| --- | --- |
+| `--json` | Output as JSON (secrets omitted). |
+
+### `fob mv [<issuer>[:<account>]] [<new-issuer>[:<new-account>]]`
+
+Alias: `rename`. Rename an authenticator, or move one (or more interactively) to another vault with `--to-vault`.
+
+| Flag | Description |
+| --- | --- |
+| `--to-vault <name>` | Move the authenticator to another vault instead of renaming it. |
+
+### `fob rm <issuer>[:<account>]`
+
+Alias: `remove`. Remove an authenticator from the vault.
+
+| Flag | Short | Description |
+| --- | --- | --- |
+| `--yes` | `-y` | Skip interactive confirmation. |
+
+### `fob qr <issuer>[:<account>]`
+
+Display a scannable QR code for an authenticator in the alternate screen.
+
+| Flag | Description |
+| --- | --- |
+| `--force` | Allow writing QR code output to a non-terminal. |
+
+## Backups
+
+### `fob import FILE... | -`
+
+Import authenticators from a backup file, stdin (`-`), or one or more QR code images.
+
+| Flag | Short | Description |
+| --- | --- | --- |
+| `--format <name>` | `-F` | Backup format (`auto`, `otpauth`, `stratum`, `aegis`, `2fas`, `google`, `bitwarden`, `fob`). |
+| `--skip-duplicates` | | Skip accounts whose label or secret already exists. |
+| `--dry-run` | | Validate the backup without modifying your vault. |
+| `--compare` | | Compare entries against the vault without modifying it (implies `--dry-run`). |
+| `--interactive` | `-i` | Interactively select accounts to import. |
+| `--json` | | Output as JSON (only supported with `--dry-run` or `--compare`). |
+
+### `fob export [<issuer>[:<account>] ...]`
+
+Export all or matching authenticators in a backup format.
+
+| Flag | Short | Description |
+| --- | --- | --- |
+| `--format <name>` | `-F` | Export format (`otpauth`, `stratum`, `aegis`, `2fas`, `google`, `bitwarden`, `fob`). Default: `fob`. |
+| `--output <path>` | `-o` | Write export to a file instead of stdout. |
+| `--unencrypted` | | Export unencrypted plaintext secrets (opts out of encryption for `fob` and `aegis`). |
+| `--force` | | Allow overwriting an existing output file. |
+| `--yes` | `-y` | Skip interactive confirmation. |
+
+## Management
+
+### `fob vault`
+
+Manage vaults, master passwords, and OS keychain unlock.
+
+| Subcommand | Description |
+| --- | --- |
+| `fob vault ls [--json]` | List available vaults (alias: `list`). |
+| `fob vault passwd` | Change the master password for a vault. |
+| `fob vault keychain enable` | Enable automatic unlock with the OS keychain. |
+| `fob vault keychain disable` | Disable automatic unlock (requires current vault password). |
+| `fob vault keychain status [--json]` | Check whether the OS keychain can unlock the vault. |
+
+### `fob config`
+
+Manage `fob` configuration.
+
+| Subcommand | Description |
+| --- | --- |
+| `fob config init` | Write a default `config.yaml` if it does not exist. |
+| `fob config edit` | Open `config.yaml` in `$VISUAL` or `$EDITOR` and validate after editing. |
+| `fob config path` | Print the path to `config.yaml`. |
+| `fob config check` | Validate `config.yaml` and report any errors. |
+
+### `fob completion <shell>`
+
+Generate shell completion scripts for `bash`, `zsh`, `fish`, or `powershell`.
