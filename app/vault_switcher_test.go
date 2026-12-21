@@ -371,10 +371,7 @@ func TestVaultSwitchPreservesHooksAndRejectsStaleCopyTick(t *testing.T) {
 
 	const sharedLabel = "SharedLabel:vault-a@example.com"
 
-	// Seed cached code and QR state before switching.
-	m.codeCache = map[string]cachedCode{
-		sharedLabel: {code: "123456", counter: 1},
-	}
+	// Seed QR state before switching.
 	m.qr = &qrState{label: sharedLabel}
 
 	// Start a smart-copy tick in vault A.
@@ -408,12 +405,8 @@ func TestVaultSwitchPreservesHooksAndRejectsStaleCopyTick(t *testing.T) {
 		)
 	}
 
-	if len(m.codeCache) != 0 || m.qr != nil {
-		t.Fatalf(
-			"expected codeCache and qr cleared after switch, cache=%d qr=%v",
-			len(m.codeCache),
-			m.qr,
-		)
+	if m.qr != nil {
+		t.Fatalf("expected qr cleared after switch, qr=%v", m.qr)
 	}
 
 	// Delivering the stale pendingCopyMsg from vault A must be dropped even though the label exists in vault B.

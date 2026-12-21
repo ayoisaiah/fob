@@ -385,7 +385,7 @@ func (m *tuiModel) searchBox() string {
 }
 
 func (m *tuiModel) formatted(it *account.Entry, now time.Time, next bool) string {
-	code, err := m.cachedCode(it, now, next)
+	code, err := generateCode(it, now, next)
 	if err != nil {
 		return "─── ───"
 	}

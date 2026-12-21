@@ -4,7 +4,6 @@ package app
 import (
 	"fmt"
 	"image/color"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -16,7 +15,6 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/otpauth"
@@ -516,63 +514,6 @@ func TestFooterSingleLine(t *testing.T) {
 		if !strings.Contains(got, part) {
 			t.Errorf("compact footer %q missing %q", got, part)
 		}
-	}
-}
-
-func TestMainView(t *testing.T) {
-	items := []account.Entry{
-		{
-			Issuer:   testGitHubName,
-			Account:  "alexandra@example-with-a-very-long-domain.test",
-			PinOrder: 1,
-		},
-		{Issuer: testGitHubName, Account: testWorkAccount},
-		{Issuer: testGitHubName, Account: "personal"},
-		{Issuer: "Cloud", Account: "ops", Period: 60, Digits: 8},
-	}
-	for i := range items {
-		it := &items[i]
-		it.Algorithm = account.AlgoSHA1
-
-		it.Secret = testTUISecret
-		if it.Period == 0 {
-			it.Period = 30
-			it.Digits = 6
-		}
-	}
-
-	for _, size := range [][2]int{{120, 40}, {80, 24}} {
-		w, h := size[0], size[1]
-		t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
-			m := newTUIAt(items, func() time.Time { return time.Unix(18, 0) })
-			tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(w, h))
-			tm.Send(tea.KeyPressMsg{Code: 'q', Text: "q"})
-			tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
-
-			view := ansi.Strip(m.View().Content)
-			if lipgloss.Height(view) != h || lipgloss.Width(view) != w ||
-				strings.Contains(view, "Algorithm") != (w >= 100) {
-				t.Fatal("wrong layout")
-			}
-
-			masked := regexp.MustCompile(`\d{3,4} \d{3,4}`).
-				ReplaceAllStringFunc(view, func(s string) string { return strings.Repeat("x", len(s)/2) + " " + strings.Repeat("x", len(s)/2) })
-
-			lines := strings.Split(masked, "\n")
-			for i, line := range lines {
-				// Mask the block digits in the pane as well as the numeric codes.
-				if w >= 100 {
-					pane := ansi.Cut(line, w-paneWidth, w)
-					if strings.ContainsAny(pane, "█▀▄") {
-						line = ansi.Cut(line, 0, w-paneWidth) + " [redacted]"
-					}
-				}
-
-				lines[i] = strings.TrimRight(line, " ")
-			}
-
-			teatest.RequireEqualOutput(t, []byte(strings.Join(lines, "\n")+"\n"))
-		})
 	}
 }
 

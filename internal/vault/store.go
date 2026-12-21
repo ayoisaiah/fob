@@ -389,7 +389,7 @@ func openBytesWithPassword(path string, raw []byte, password string) (*Vault, er
 		return nil, err
 	}
 
-	v.passwordSlotID = &slot.ID
+	v.unlockedWithPassword = true
 
 	return v, nil
 }

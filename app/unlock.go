@@ -18,8 +18,6 @@ import (
 
 const maxPasswordFileBytes = 4096
 
-// newKeychain returns the keychain backend used by CLI commands.
-
 func wrapUnlockError(err error) error {
 	if err == nil {
 		return nil

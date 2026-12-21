@@ -33,7 +33,7 @@ func (m *tuiModel) lockStatus() string {
 	}
 
 	return localize.Tf("tui.lock.status_sec", map[string]any{
-		templateSeconds: int(max(1, (left+time.Second-1)/time.Second)),
+		templateSeconds: ceilSeconds(left),
 	})
 }
 
@@ -43,7 +43,6 @@ func (m *tuiModel) lock() {
 	}
 
 	clear(m.accounts)
-	m.clearCodeCache()
 
 	next := tuiModel{
 		screen:            screenLocked,

@@ -574,7 +574,6 @@ func (m *tuiModel) finishAccountChange(keepLabel, toastPrefix string) {
 	m.copyGen++
 	m.clearPendingCopy()
 	m.accounts = m.unlocked.List()
-	m.clearCodeCache()
 	m.recomputePeriods()
 	m.screen = screenList
 	m.edit = nil
@@ -818,7 +817,6 @@ func (m *tuiModel) deleteKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.copyGen++
 		m.clearPendingCopy()
 		m.accounts = m.unlocked.List()
-		m.clearCodeCache()
 		m.recomputePeriods()
 		m.screen = screenList
 		m.confirmDelete = nil

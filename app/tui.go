@@ -85,11 +85,6 @@ type copiedToast struct {
 	label     string
 }
 
-type cachedCode struct {
-	code    string
-	counter uint64
-}
-
 type tuiModel struct {
 	pendingClearCode  string
 	pendingClearAt    time.Time
@@ -97,8 +92,6 @@ type tuiModel struct {
 	pendingCopyAt     time.Time
 	now               time.Time
 	lastActivity      time.Time
-	decodedKeys       map[string][]byte
-	codeCache         map[string]cachedCode
 	readClip          func() string
 	readEnrollClip    func() (*account.Entry, error)
 	nowFunc           func() time.Time
@@ -391,7 +384,7 @@ func (m *tuiModel) updateCopiedToast() {
 		left = m.copied.validAt.Sub(m.now)
 	}
 
-	secs := int(max(1, (left+time.Second-1)/time.Second))
+	secs := ceilSeconds(left)
 	m.toastNeutral = false
 	m.toast = localize.Tf(msgID, map[string]any{
 		templateLabel:   m.copied.label,
@@ -399,84 +392,8 @@ func (m *tuiModel) updateCopiedToast() {
 	})
 }
 
-func (m *tuiModel) cachedCode(it *account.Entry, now time.Time, next bool) (string, error) {
-	var counter uint64
-
-	if it.EffectiveType() == account.TypeHOTP {
-		counter = it.Counter
-		if next {
-			counter++
-		}
-	} else {
-		if it.Period <= 0 {
-			return "", otp.ErrInvalidPeriod
-		}
-
-		if next {
-			now = now.Add(time.Duration(it.Period) * time.Second)
-		}
-
-		unixTime := now.Unix()
-		if unixTime < 0 {
-			return "", otp.ErrInvalidTime
-		}
-
-		counter = uint64(unixTime) / uint64(it.Period)
-	}
-
-	label := it.Label()
-
-	cacheKey := label
-	if next {
-		cacheKey = label + "\x00next"
-	}
-
-	if m.codeCache == nil {
-		m.codeCache = make(map[string]cachedCode)
-	}
-
-	if c, ok := m.codeCache[cacheKey]; ok && c.counter == counter {
-		return c.code, nil
-	}
-
-	entry := *it
-	if entry.EffectiveType() == account.TypeHOTP {
-		entry.Counter = counter
-	}
-
-	if m.decodedKeys == nil {
-		m.decodedKeys = make(map[string][]byte)
-	}
-
-	secretKey, ok := m.decodedKeys[label]
-	if !ok {
-		var err error
-
-		secretKey, err = otp.DecodeSecret(entry.Secret)
-		if err != nil {
-			return "", err
-		}
-
-		m.decodedKeys[label] = secretKey
-	}
-
-	code, err := entry.GenerateWithKeyAt(secretKey, now)
-	if err != nil {
-		return "", err
-	}
-
-	m.codeCache[cacheKey] = cachedCode{counter: counter, code: code}
-
-	return code, nil
-}
-
-func (m *tuiModel) clearCodeCache() {
-	for k, v := range m.decodedKeys {
-		clear(v)
-		delete(m.decodedKeys, k)
-	}
-
-	clear(m.codeCache)
+func ceilSeconds(d time.Duration) int {
+	return int(max(1, (d+time.Second-1)/time.Second))
 }
 
 func generateCode(it *account.Entry, now time.Time, next bool) (string, error) {
@@ -497,7 +414,7 @@ func generateCode(it *account.Entry, now time.Time, next bool) (string, error) {
 }
 
 func (m *tuiModel) updateWaitingToast(left time.Duration) {
-	secs := int(max(1, (left+time.Second-1)/time.Second))
+	secs := ceilSeconds(left)
 	m.copied = nil
 	m.toastNeutral = true
 	m.toast = "◉ " + localize.Tf("tui.toast.waiting_next", map[string]any{templateSeconds: secs})

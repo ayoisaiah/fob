@@ -143,15 +143,6 @@ func FormatCode(code string) string {
 	}
 }
 
-// GenerateTOTP calculates a Time-based One-Time Password for the current time.
-func GenerateTOTP(
-	secret string,
-	period, digits int,
-	hashFunc func() hash.Hash,
-) (string, error) {
-	return GenerateTOTPAt(secret, period, digits, hashFunc, time.Now())
-}
-
 // GenerateTOTPAt calculates a Time-based One-Time Password at the given timestamp.
 func GenerateTOTPAt(
 	secret string,

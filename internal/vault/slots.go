@@ -107,7 +107,7 @@ func (v *Vault) addKeychainSlot(kc Keychain) error {
 // DisableKeychain removes all local credentials in one save. A true result with
 // an error means the vault was updated but OS credential cleanup failed.
 func (v *Vault) DisableKeychain(kc Keychain) (bool, error) {
-	if v.passwordSlotID == nil {
+	if !v.unlockedWithPassword {
 		return false, errors.New(
 			"unlock with the current password before disabling keychain unlock",
 		)

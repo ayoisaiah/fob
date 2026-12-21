@@ -341,7 +341,7 @@ func waitForMinValidity(
 	}
 
 	if errW != nil {
-		secs := int(max(1, (wait+time.Second-1)/time.Second))
+		secs := ceilSeconds(wait)
 		fmt.Fprintln(errW, localize.Tf("tui.toast.waiting_next", map[string]any{
 			templateSeconds: secs,
 		}))

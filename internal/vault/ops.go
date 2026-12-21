@@ -398,8 +398,7 @@ func (v *Vault) ChangePassword(newPassword string) error {
 
 	return v.update(func(_ map[string]account.Entry, slots *[]Slot) error {
 		idx := slices.IndexFunc(*slots, func(s Slot) bool {
-			return s.Type == SlotTypePassword && v.passwordSlotID != nil &&
-				s.ID == *v.passwordSlotID
+			return s.Type == SlotTypePassword && v.unlockedWithPassword
 		})
 		if idx < 0 {
 			return errors.New("unlock with the current password before changing it")
