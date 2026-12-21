@@ -1,6 +1,6 @@
 # Enrolling Accounts
 
-Use `fob new` (alias `add`) to add a TOTP authenticator to your vault. If the vault does not exist yet, `fob new` creates it and prompts you for a master password.
+Use `fob new` (alias `add`) to add an authenticator (TOTP, HOTP, Steam Guard, or Yandex.Key) to your vault. If the vault does not exist yet, `fob new` creates it and prompts you for a master password.
 
 ## From clipboard
 
@@ -56,9 +56,12 @@ These limits apply to enrollment, imports, renames, and edits.
 
 | Flag | Short | Description |
 | --- | --- | --- |
+| `--type` | `-t` | OTP type: `totp`, `hotp`, `steam`, or `yandex` (default: `totp`) |
 | `--algo` | `-a` | Hashing algorithm: `SHA1`, `SHA256`, or `SHA512` (default from config: `SHA1`) |
-| `--digits` | `-d` | Number of digits: `6`, `7`, or `8` (default from config: `6`) |
+| `--digits` | `-d` | Number of digits: `6`, `7`, or `8`; `5` for `steam` (default from config: `6`) |
 | `--period` | `-p` | Rotation period in seconds (default from config: `30`) |
+| `--counter` | | Initial counter value for HOTP authenticators |
+| `--pin` | | PIN for Yandex authenticators |
 | `--force` | | Overwrite an existing authenticator with the same label |
 | `--yes` | `-y` | Skip interactive confirmation when importing from clipboard or image |
 
@@ -69,6 +72,12 @@ fob new --digits 8 --period 60 --algo SHA256 acme:alice < secret.txt
 ```
 
 ## Updating or removing accounts
+
+Change an account's OTP settings:
+
+```sh
+fob edit github:work --digits 8 --yes
+```
 
 Rename an account without re-enrolling it:
 

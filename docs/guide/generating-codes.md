@@ -1,6 +1,6 @@
 # Generating Codes
 
-Use `fob code <query>` to look up and generate TOTP codes from the command line.
+Use `fob code <query>` to look up and generate OTP codes (TOTP, HOTP, Steam Guard, and Yandex.Key) from the command line.
 
 ## Basic usage
 
@@ -12,7 +12,7 @@ fob code github:work --copy    # Copy code to clipboard
 fob code github:work --next    # Generate the next rotation window's code
 ```
 
-When `--raw` or `--copy` is used, the query must match a **single** account. If multiple accounts match, `fob` exits with code `3` and lists the ambiguous labels.
+When `--raw` or `--copy` is used, the query must match a **single** account. If multiple accounts match, `fob` exits with code `3` and lists the ambiguous labels. For HOTP accounts, the counter advances only when using `--copy` or single-match `--raw`, not on plain display.
 
 ## JSON output
 

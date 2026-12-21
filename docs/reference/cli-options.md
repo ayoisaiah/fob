@@ -26,7 +26,7 @@ Only apply when launching `fob` with no subcommand:
 
 ### `fob code <query>`
 
-Generate the current TOTP code for an authenticator.
+Generate the current OTP code (TOTP, HOTP, Steam Guard, or Yandex.Key) for an authenticator.
 
 | Flag | Short | Description |
 | --- | --- | --- |
@@ -38,14 +38,31 @@ Generate the current TOTP code for an authenticator.
 
 ### `fob new [<issuer>[:<account>] | <qr-image>]`
 
-Alias: `add`. Add a new TOTP authenticator.
+Alias: `add`. Add a new authenticator (TOTP, HOTP, Steam Guard, or Yandex.Key).
 
 | Flag | Short | Description |
 | --- | --- | --- |
+| `--type <name>` | `-t` | OTP type (`totp`, `hotp`, `steam`, or `yandex`). |
 | `--algo <name>` | `-a` | Hashing algorithm (`SHA1`, `SHA256`, or `SHA512`). |
-| `--digits <n>` | `-d` | Number of digits (`6`, `7`, or `8`). |
+| `--digits <n>` | `-d` | Number of digits (`6`, `7`, or `8`; `5` for `steam`). |
 | `--period <seconds>` | `-p` | Time period in seconds between rotations. |
+| `--counter <n>` | | Initial counter value for HOTP authenticators. |
+| `--pin <pin>` | | PIN for Yandex authenticators. |
 | `--force` | | Overwrite an existing authenticator. |
+| `--yes` | `-y` | Skip interactive confirmation. |
+
+### `fob edit <query>`
+
+Change an authenticator's OTP settings. Requires one authenticator and at least one OTP setting flag.
+
+| Flag | Short | Description |
+| --- | --- | --- |
+| `--type <name>` | `-t` | OTP type (`totp`, `hotp`, `steam`, or `yandex`). |
+| `--algo <name>` | `-a` | Hashing algorithm (`SHA1`, `SHA256`, or `SHA512`). |
+| `--digits <n>` | `-d` | Number of digits (`6`, `7`, or `8`; `5` for `steam`). |
+| `--period <seconds>` | `-p` | Time period in seconds between rotations. |
+| `--counter <n>` | | Counter value for HOTP authenticators. |
+| `--pin <pin>` | | PIN for Yandex authenticators. |
 | `--yes` | `-y` | Skip interactive confirmation. |
 
 ### `fob ls`
@@ -88,7 +105,7 @@ Import authenticators from a backup file, stdin (`-`), or one or more QR code im
 
 | Flag | Short | Description |
 | --- | --- | --- |
-| `--format <name>` | `-F` | Backup format (`auto`, `otpauth`, `stratum`, `aegis`, `2fas`, `google`, `bitwarden`, `fob`). |
+| `--format <name>` | `-F` | Backup format (`auto`, `otpauth`, `stratum`, `aegis`, `2fas`, `google`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `fob`). |
 | `--skip-duplicates` | | Skip accounts whose label or secret already exists. |
 | `--dry-run` | | Validate the backup without modifying your vault. |
 | `--compare` | | Compare entries against the vault without modifying it (implies `--dry-run`). |
@@ -101,9 +118,9 @@ Export all or matching authenticators in a backup format.
 
 | Flag | Short | Description |
 | --- | --- | --- |
-| `--format <name>` | `-F` | Export format (`otpauth`, `stratum`, `aegis`, `2fas`, `google`, `bitwarden`, `fob`). Default: `fob`. |
+| `--format <name>` | `-F` | Export format (`otpauth`, `stratum`, `aegis`, `2fas`, `google`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `fob`). Default: `fob`. |
 | `--output <path>` | `-o` | Write export to a file instead of stdout. |
-| `--unencrypted` | | Export unencrypted plaintext secrets (opts out of encryption for `fob` and `aegis`). |
+| `--unencrypted` | | Export unencrypted plaintext secrets (when supported by the format: `fob`, `aegis`, `andotp`, `ente`). |
 | `--force` | | Allow overwriting an existing output file. |
 | `--yes` | `-y` | Skip interactive confirmation. |
 

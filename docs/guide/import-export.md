@@ -67,7 +67,7 @@ fob import -i backup.json
 
 ## Exporting
 
-Exports are **encrypted by default** for `fob` and `aegis`. Pass `--unencrypted` to export plaintext secrets (which requires confirmation or `--yes`).
+Exports are **encrypted by default** for `fob`, `aegis`, `andotp`, and `ente`. Pass `--unencrypted` to export plaintext secrets (which requires confirmation or `--yes`).
 
 ```sh
 fob export --output backup.fob
@@ -81,7 +81,7 @@ Export only a subset of accounts by passing one or more queries:
 fob export --output work.fob github okta:alice
 ```
 
-Use `--force` to allow overwriting an existing output file. `fob` refuses to write an export directly onto a vault file, and refuses to dump binary encrypted `fob` exports directly to an interactive terminal (use `--output` or redirect stdout).
+Use `--force` to allow overwriting an existing output file. `fob` refuses to write an export directly onto a vault file, and refuses to write binary encrypted `fob` exports or plaintext exports directly to an interactive terminal (use `--output`, redirect stdout, or pass `--force` for plaintext).
 
 ## Backup passwords
 

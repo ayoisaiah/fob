@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.4.0 (Unreleased)
+## 0.4.0 (2026-12-21)
 
-This release expands `fob` beyond TOTP to support HOTP, Steam Guard, and Yandex.Key, adds four more backup formats, reorganizes vault commands under `fob vault`, and fixes several CLI and security issues.
+This release expands `fob` beyond TOTP to support HOTP, Steam Guard, and Yandex.Key, adds four more backup formats, reorganizes vault commands under `fob vault`, and fixes several CLI, TUI, and security issues.
 
 ### Breaking changes
 
@@ -12,22 +12,25 @@ This release expands `fob` beyond TOTP to support HOTP, Steam Guard, and Yandex.
 
 ### Features
 
-- Added support for HOTP, Steam Guard, and Yandex.Key OTP schemes alongside TOTP, driven by a shared scheme table (`internal/account`).
-- Added import/export support for `ente`, `freeotp`, `andotp`, and `keepassxc` backups, with data-driven per-format OTP capability checks.
-- Added detached clipboard auto-clearing (`__clear-clipboard`) for `fob code --copy` and when quitting the TUI (`y`, `q`, `ctrl+c`).
-- Added fuzz targets for `otpauth.ParseURI`, `backup.Parse`, Google migration payload decoding, KeePassXC CSV/XML, and andOTP headers.
+- Added support for HOTP, Steam Guard, and Yandex.Key OTP schemes alongside TOTP.
+- Added `fob edit <query>` and added `--type`, `--counter`, and `--pin` flags to `fob new` for configuring OTP schemes.
+- Added import/export support for `ente`, `freeotp`, `andotp`, and `keepassxc` backups.
+- Added clipboard auto-clearing for `fob code --copy` and when quitting the TUI (`y`, `q`, `ctrl+c`).
+- Added Vietnamese (`vi`) and Arabic (`ar`) translations and filled missing keys across all locales.
 
 ### Security and fixes
 
 - Fixed `fob mv --to-vault` re-reading consumed `--password-stdin` or silently reusing `--password-file` for the destination vault.
 - Fixed `fob code <query>` incrementing HOTP counters on plain display; counters now advance only on `--copy` or single-match `--raw`.
+- Checked `--min-validity` across mixed code periods instead of assuming a single rotation period.
+- Kept clipboard cleanup active across vault transitions, ignored stale clear timers when copying the same code twice, and left copied codes untouched (with a warning) when scheduling cleanup fails.
+- Preserved pin order when restoring backups and placed imported pins after existing vault pins.
+- Fixed wrapped TUI dialogs trimming content too aggressively.
 - Refused plaintext `fob export` to a terminal unless `--force` is passed.
-- Enforced `winacl.Check` on Windows `--password-file`.
+- Enforced Windows file ACL checks on `--password-file`.
 - Enforced a tighter Argon2 budget (`time <= 4`, `memory <= 256 MiB`) when parsing encrypted `fob` backups before prompting.
-- Fixed `applyTheme` missing the PIN input in the TUI edit form.
+- Fixed the PIN input not updating when applying a theme in the TUI edit form.
 - Fixed `fob new` confirmation displaying `Period: 0s` instead of `Counter` for HOTP entries.
-- Renumbered imported `PinOrder` values after existing vault pins.
-- Moved interactive password prompts out of `internal/vault` into `app`, removed the TUI code cache, and shared AES-GCM helpers via `internal/cryptox`.
 
 ## 0.3.0 (2026-12-20)
 
