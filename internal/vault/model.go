@@ -5,27 +5,21 @@ import (
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
 // SlotType identifies how a key slot wraps the vault data key.
-type SlotType uint8
+type SlotType = vaultfile.SlotType
 
 const (
 	// SlotTypePassword wraps the DEK with an Argon2id key derived from the master password.
-	SlotTypePassword SlotType = 1
+	SlotTypePassword = vaultfile.SlotTypePassword
 	// SlotTypeKeychain wraps the DEK with a random 32-byte key stored in the OS keychain.
-	SlotTypeKeychain SlotType = 2
+	SlotTypeKeychain = vaultfile.SlotTypeKeychain
 )
 
 // Slot holds the parsed binary header representation of a single key slot.
-type Slot struct {
-	Salt       []byte
-	Nonce      []byte
-	WrappedDEK []byte
-	KDFParams  argon2Params
-	ID         [idLen]byte
-	Type       SlotType
-}
+type Slot = vaultfile.Slot
 
 // Vault represents the in-memory state of the application.
 type Vault struct {

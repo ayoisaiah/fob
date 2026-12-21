@@ -12,6 +12,7 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/otp"
+	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
 // PasswordFunc is called on demand when parsing an encrypted backup.
@@ -121,7 +122,7 @@ func Parse(
 	formatName string,
 	password PasswordFunc,
 ) ([]account.Entry, int, error) {
-	if !isEncryptedAndOTP(data) {
+	if !isEncryptedAndOTP(data) && !vaultfile.IsEncrypted(data) {
 		data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
 	}
 
@@ -337,6 +338,10 @@ func validateEntries(entries []account.Entry, skipped int) ([]account.Entry, int
 }
 
 func detectFormat(data []byte) (string, error) {
+	if vaultfile.IsEncrypted(data) {
+		return FormatFob, nil
+	}
+
 	if isEncryptedAndOTP(data) || bytes.HasPrefix(data, []byte("[")) {
 		return FormatAndOTP, nil
 	}

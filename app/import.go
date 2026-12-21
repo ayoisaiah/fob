@@ -10,7 +10,6 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/backup"
 	"github.com/ayoisaiah/fob/internal/config"
@@ -189,20 +188,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 
 	password := func() (string, error) { return getBackupPassword(false) }
 
-	var (
-		entries []account.Entry
-		skipped int
-	)
-
-	err = vault.ErrNotFobVault
-	if format.Name == backup.FormatAuto || format.Name == backup.FormatFob {
-		entries, skipped, err = vault.UnmarshalEncryptedBackup(data, password)
-	}
-
-	if errors.Is(err, vault.ErrNotFobVault) {
-		entries, skipped, err = backup.Parse(data, format.Name, password)
-	}
-
+	entries, skipped, err := backup.Parse(data, format.Name, password)
 	if err != nil {
 		return err
 	}

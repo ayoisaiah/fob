@@ -63,8 +63,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	encrypt := (format.SupportsEncryption() || format.Name == backup.FormatFob) &&
-		!cmd.Bool("unencrypted")
+	encrypt := format.SupportsEncryption() && !cmd.Bool("unencrypted")
 
 	outPath := cmd.String("output")
 	toFile := outPath != "" && outPath != "-"
@@ -254,10 +253,6 @@ func serializeExport(
 	backupPass, err := getBackupPassword(true)
 	if err != nil {
 		return nil, err
-	}
-
-	if format.Name == backup.FormatFob {
-		return vault.MarshalEncryptedBackup(entries, backupPass)
 	}
 
 	return backup.Encrypt(entries, format.Name, backupPass)

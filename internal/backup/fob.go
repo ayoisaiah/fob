@@ -5,15 +5,22 @@ import (
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
 var fobFormat = Format{
 	Name:  FormatFob,
 	Types: allOTPTypes,
-	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
+	Parse: func(data []byte, password PasswordFunc) ([]account.Entry, int, error) {
+		if vaultfile.IsEncrypted(data) {
+			entries, err := vaultfile.UnmarshalEncryptedBackup(data, password)
+			return entries, 0, err
+		}
+
 		return parseFobBackup(data)
 	},
-	Write: formatFobBackup,
+	Write:   formatFobBackup,
+	Encrypt: vaultfile.MarshalEncryptedBackup,
 }
 
 func parseFobBackup(data []byte) ([]account.Entry, int, error) {
