@@ -10,7 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/adrg/xdg"
+
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
@@ -220,4 +223,61 @@ func TestExecuteMoveBatchAndPreflight(t *testing.T) {
 			}
 		},
 	)
+}
+
+func TestMoveToVaultDoesNotReusePasswordFlagsForDestination(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_DATA_HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("FOB_PASS", "")
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+
+	srcCfg, err := config.Load("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	src, err := vault.NewVault(srcCfg.Paths.Vault, "src-pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := src.Add(account.Entry{Issuer: iconGitHub, Account: workVaultName, Secret: testCopySecret}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	src.Lock()
+
+	// --password-stdin unlocks source once; destination must NOT re-read empty stdin
+	// or silently create a new vault with the source password.
+	var out, errBuf bytes.Buffer
+
+	app := CreateCLIApp(strings.NewReader("src-pass\n"), &out, &errBuf)
+
+	err = app.Run(
+		t.Context(),
+		[]string{appName, "--password-stdin", "mv", "github:work", "--to-vault", workVaultName},
+	)
+	if err == nil {
+		t.Fatal("expected mv --to-vault with --password-stdin to require destination password")
+	}
+
+	if strings.Contains(err.Error(), "password from stdin is empty") {
+		t.Fatalf("destination re-read consumed stdin: %v", err)
+	}
+
+	if !errors.Is(err, vault.ErrNoTTY) {
+		t.Fatalf("expected ErrNoTTY for destination prompt, got %v", err)
+	}
+
+	dstCfg, err := config.Load("work")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if vault.Exists(dstCfg.Paths.Vault) {
+		t.Fatal("destination vault should not have been created with source password")
+	}
 }

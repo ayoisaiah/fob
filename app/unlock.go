@@ -291,3 +291,24 @@ func openOrCreateVault(cmd *cli.Command, path string) (*vault.Vault, error) {
 
 	return vault.NewVault(path, pass)
 }
+
+// openOrCreateVaultNoFlags opens an existing vault or creates a new one without
+// reading --password-file or --password-stdin, so callers like `mv --to-vault`
+// do not re-read a consumed stdin or silently reuse the source password file.
+func openOrCreateVaultNoFlags(path string, usePassword bool) (*vault.Vault, error) {
+	if vault.Exists(path) {
+		v, err := tryNonInteractiveUnlock(path, usePassword, nil)
+		if !errors.Is(err, errNeedPassword) {
+			return v, wrapUnlockError(err)
+		}
+
+		return openVaultWithPassword(path)
+	}
+
+	pass, err := vault.GetMasterPassword(true)
+	if err != nil {
+		return nil, err
+	}
+
+	return vault.NewVault(path, pass)
+}

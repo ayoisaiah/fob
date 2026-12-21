@@ -120,14 +120,19 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if confirmPrompt != "" && !cmd.Bool(flagYesName) {
+		detail := fmt.Sprintf("Period: %ds", entry.Period)
+		if !entry.IsTimeBased() {
+			detail = fmt.Sprintf("Counter: %d", entry.Counter)
+		}
+
 		ok, confirmErr := confirm(
 			cmd.ErrWriter,
 			confirmPrompt,
 			fmt.Sprintf(
-				"Account: %s\nDigits: %d | Period: %ds | Algorithm: %s",
+				"Account: %s\nDigits: %d | %s | Algorithm: %s",
 				entry.Label(),
 				entry.Digits,
-				entry.Period,
+				detail,
 				entry.Algorithm,
 			),
 			"Save",

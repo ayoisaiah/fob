@@ -43,11 +43,7 @@ func newExportCmd() *cli.Command {
 				Aliases: []string{"o"},
 				Usage:   "Write export to a file instead of stdout",
 			},
-			&cli.BoolFlag{
-				Name:    flagYesName,
-				Aliases: []string{"y"},
-				Usage:   "Skip interactive confirmation",
-			},
+			newYesFlag(),
 			&cli.BoolFlag{
 				Name:  "unencrypted",
 				Usage: "Export unencrypted plaintext secrets (when supported by the format)",
@@ -73,13 +69,9 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 	outPath := cmd.String("output")
 	toFile := outPath != "" && outPath != "-"
 
-	if !toFile && encrypt &&
-		(format.Name == backup.FormatFob || format.Name == backup.FormatAndOTP) {
-		if f, ok := cmd.Writer.(*os.File); ok && isTerminal(f) {
-			return fmt.Errorf(
-				"refusing to write binary encrypted %s export to a terminal; pass --output <file> or redirect stdout",
-				format.Name,
-			)
+	if !toFile {
+		if err := validateExportTerminal(cmd, format, encrypt); err != nil {
+			return err
 		}
 	}
 
@@ -223,6 +215,31 @@ func writeExport(path string, data []byte, overwrite bool) error {
 
 	// A file created after the prompt must not be overwritten.
 	return os.Link(tmp.Name(), path)
+}
+
+func validateExportTerminal(cmd *cli.Command, format backup.Format, encrypt bool) error {
+	f, ok := cmd.Writer.(*os.File)
+	if !ok || !isTerminal(f) {
+		return nil
+	}
+
+	if encrypt && (format.Name == backup.FormatFob || format.Name == backup.FormatAndOTP) {
+		return fmt.Errorf(
+			"refusing to write binary encrypted %s export to a terminal; pass --output <file> or redirect stdout",
+			format.Name,
+		)
+	}
+
+	if !encrypt && !cmd.Bool(flagForceName) {
+		return apperr.WithExitCode(
+			exitUsage,
+			errors.New(
+				"refusing to write plaintext secrets to a terminal; pass --output <file>, redirect stdout, or use --force",
+			),
+		)
+	}
+
+	return nil
 }
 
 func serializeExport(

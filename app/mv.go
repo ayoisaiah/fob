@@ -182,7 +182,7 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 			targets = []account.Entry{target}
 		}
 
-		dst, err := openOrCreateVault(cmd, dstCfg.Paths.Vault)
+		dst, err := openOrCreateVaultNoFlags(dstCfg.Paths.Vault, cmd.Bool("password"))
 		if err != nil {
 			return err
 		}
