@@ -2,7 +2,6 @@ package backup
 
 import (
 	"bytes"
-	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -102,8 +101,7 @@ func parseBackupURI(uri string) (*account.Entry, error) {
 		return nil, err
 	}
 
-	entry.Digits = cmp.Or(entry.Digits, account.DefaultDigits)
-	entry.Period = cmp.Or(entry.Period, account.DefaultPeriod)
+	entry.ApplyDefaults()
 
 	return entry, nil
 }

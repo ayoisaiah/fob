@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,7 +17,6 @@ import (
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
-	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 )
 
@@ -47,32 +47,56 @@ func newNewCmd() *cli.Command {
 			"  fob new\n" +
 			"  echo <secret> | fob new github:work\n" +
 			"  fob new --yes qr.png",
-		Flags: []cli.Flag{
-			&cli.StringFlag{
-				Name:    "algo",
-				Aliases: []string{"a"},
-				Usage:   "Hashing algorithm (SHA1, SHA256, or SHA512)",
-				Config: cli.StringConfig{
-					TrimSpace: true,
-				},
-			},
-			&cli.IntFlag{
-				Name:    "digits",
-				Aliases: []string{"d"},
-				Usage:   "Number of digits in the code (6, 7, 8)",
-			},
+		Flags: append(otpFlags(),
 			&cli.BoolFlag{
 				Name:  flagForceName,
 				Usage: "Overwrite an existing authenticator",
 			},
-			&cli.IntFlag{
-				Name:    "period",
-				Aliases: []string{"p"},
-				Usage:   "Time period in seconds between rotations",
-			},
 			newYesFlag(),
-		},
+		),
 		Action: newAction,
+	}
+}
+
+func otpFlags() []cli.Flag {
+	return []cli.Flag{
+		&cli.StringFlag{
+			Name:    "algo",
+			Aliases: []string{"a"},
+			Usage:   "Hashing algorithm (SHA1, SHA256, or SHA512)",
+			Config: cli.StringConfig{
+				TrimSpace: true,
+			},
+		},
+		&cli.StringFlag{
+			Name:    "type",
+			Aliases: []string{"t"},
+			Usage:   "OTP type (totp, hotp, steam, yandex, or motp)",
+			Config: cli.StringConfig{
+				TrimSpace: true,
+			},
+		},
+		&cli.Uint64Flag{
+			Name:  "counter",
+			Usage: "Counter value for HOTP authenticators",
+		},
+		&cli.StringFlag{
+			Name:  "pin",
+			Usage: "PIN for Yandex or mOTP authenticators",
+			Config: cli.StringConfig{
+				TrimSpace: true,
+			},
+		},
+		&cli.IntFlag{
+			Name:    "digits",
+			Aliases: []string{"d"},
+			Usage:   "Number of digits in the code (6, 7, 8; 5 for steam)",
+		},
+		&cli.IntFlag{
+			Name:    "period",
+			Aliases: []string{"p"},
+			Usage:   "Time period in seconds between rotations",
+		},
 	}
 }
 
@@ -138,12 +162,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("item '%s' missing immediately after save", entry.Label())
 	}
 
-	code, err := otp.GenerateTOTP(
-		item.Secret,
-		item.Period,
-		item.Digits,
-		item.Algorithm.HashFunc(),
-	)
+	code, err := item.GenerateAt(nowFunc())
 	if err != nil {
 		return err
 	}
@@ -153,30 +172,14 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-func applyParsedEntry(dst, src *account.Entry) {
-	if src.Issuer != "" {
-		dst.Issuer = src.Issuer
+func applyEnrollmentDefaults(entry, defaults *account.Entry) {
+	if variableAlgorithm(entry.EffectiveType()) {
+		entry.Digits = cmp.Or(entry.Digits, defaults.Digits)
+		entry.Period = cmp.Or(entry.Period, defaults.Period)
+		entry.Algorithm = cmp.Or(entry.Algorithm, defaults.Algorithm)
 	}
 
-	if src.Account != "" {
-		dst.Account = src.Account
-	}
-
-	if src.Secret != "" {
-		dst.Secret = src.Secret
-	}
-
-	if src.Digits != 0 {
-		dst.Digits = src.Digits
-	}
-
-	if src.Period != 0 {
-		dst.Period = src.Period
-	}
-
-	if src.Algorithm != "" {
-		dst.Algorithm = src.Algorithm
-	}
+	entry.ApplyDefaults()
 }
 
 func readNewEntry(
@@ -184,7 +187,6 @@ func readNewEntry(
 	cmd *cli.Command,
 	defaults *account.Entry,
 ) (entry account.Entry, force bool, confirmPrompt string, err error) {
-	entry = *defaults
 	force = cmd.Bool("force")
 
 	importedFromFile := false
@@ -204,7 +206,7 @@ func readNewEntry(
 					return account.Entry{}, false, "", imgErr
 				}
 
-				applyParsedEntry(&entry, imgEntry)
+				entry = *imgEntry
 
 				importedFromFile = true
 				confirmPrompt = "Import authenticator from image?"
@@ -223,7 +225,7 @@ func readNewEntry(
 		}
 
 		if clipEntry != nil {
-			applyParsedEntry(&entry, clipEntry)
+			entry = *clipEntry
 
 			confirmPrompt = "Import authenticator from clipboard?"
 		}
@@ -262,22 +264,11 @@ func readNewEntry(
 		}
 	}
 
-	if cmd.IsSet("digits") {
-		entry.Digits = cmd.Int("digits")
+	if err := applyOTPFlags(cmd, &entry); err != nil {
+		return account.Entry{}, false, "", err
 	}
 
-	if cmd.IsSet("period") {
-		entry.Period = cmd.Int("period")
-	}
-
-	if cmd.IsSet("algo") {
-		algo, err := account.ParseAlgorithm(cmd.String("algo"))
-		if err != nil {
-			return account.Entry{}, false, "", err
-		}
-
-		entry.Algorithm = algo
-	}
+	applyEnrollmentDefaults(&entry, defaults)
 
 	if entry.Issuer == "" || entry.Secret == "" {
 		if !isTerminal(os.Stdin) {
@@ -290,6 +281,70 @@ func readNewEntry(
 	}
 
 	return entry, force, confirmPrompt, nil
+}
+
+func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
+	if cmd.IsSet("type") {
+		entryType, err := account.ParseType(cmd.String("type"))
+		if err != nil {
+			return err
+		}
+
+		if entryType != entry.EffectiveType() && (entry.Type != "" || entry.Digits != 0) {
+			*entry = entryForType(entry, entryType)
+		}
+
+		entry.Type = entryType
+	}
+
+	if cmd.IsSet("counter") {
+		if entry.EffectiveType() != account.TypeHOTP {
+			return errors.New("--counter requires HOTP")
+		}
+
+		entry.Counter = cmd.Uint64("counter")
+	}
+
+	if cmd.IsSet("pin") {
+		if !usesPIN(entry.Type) {
+			return errors.New("--pin requires Yandex or mOTP")
+		}
+
+		entry.PIN = cmd.String("pin")
+	}
+
+	if cmd.IsSet("digits") {
+		entry.Digits = cmd.Int("digits")
+		if entry.Digits <= 0 {
+			return errors.New("digits must be positive")
+		}
+	}
+
+	if cmd.IsSet("period") {
+		if !entry.IsTimeBased() {
+			return errors.New("HOTP has no period")
+		}
+
+		entry.Period = cmd.Int("period")
+		if entry.Period <= 0 {
+			return errors.New("period must be positive")
+		}
+	}
+
+	if cmd.IsSet("algo") {
+		algo, err := account.ParseAlgorithm(cmd.String("algo"))
+		if err != nil {
+			return err
+		}
+
+		if !variableAlgorithm(entry.EffectiveType()) {
+			return errors.New("--algo requires HOTP or TOTP")
+		}
+
+		entry.Algorithm = algo
+	}
+
+	return nil
 }
 
 func promptNewEntry(entry *account.Entry) error {

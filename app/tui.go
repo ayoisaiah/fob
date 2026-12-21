@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"time"
@@ -392,20 +393,30 @@ func (m *tuiModel) updateCopiedToast() {
 }
 
 func (m *tuiModel) cachedCode(it *account.Entry, now time.Time, next bool) (string, error) {
-	if it.Period <= 0 {
-		return "", otp.ErrInvalidPeriod
+	var counter uint64
+
+	if it.EffectiveType() == account.TypeHOTP {
+		counter = it.Counter
+		if next {
+			counter++
+		}
+	} else {
+		if it.Period <= 0 {
+			return "", otp.ErrInvalidPeriod
+		}
+
+		if next {
+			now = now.Add(time.Duration(it.Period) * time.Second)
+		}
+
+		unixTime := now.Unix()
+		if unixTime < 0 {
+			return "", otp.ErrInvalidTime
+		}
+
+		counter = uint64(unixTime) / uint64(it.Period)
 	}
 
-	if next {
-		now = now.Add(time.Duration(it.Period) * time.Second)
-	}
-
-	unixTime := now.Unix()
-	if unixTime < 0 {
-		return "", otp.ErrInvalidTime
-	}
-
-	counter := uint64(unixTime) / uint64(it.Period)
 	label := it.Label()
 
 	cacheKey := label
@@ -421,29 +432,34 @@ func (m *tuiModel) cachedCode(it *account.Entry, now time.Time, next bool) (stri
 		return c.code, nil
 	}
 
-	if m.decodedKeys == nil {
-		m.decodedKeys = make(map[string][]byte)
+	entry := *it
+	if entry.EffectiveType() == account.TypeHOTP {
+		entry.Counter = counter
 	}
 
-	secretKey, ok := m.decodedKeys[label]
-	if !ok {
-		var err error
+	var secretKey []byte
 
-		secretKey, err = otp.DecodeSecret(it.Secret)
-		if err != nil {
-			return "", err
+	if entry.EffectiveType() != account.TypeMOTP {
+		if m.decodedKeys == nil {
+			m.decodedKeys = make(map[string][]byte)
 		}
 
-		m.decodedKeys[label] = secretKey
+		var ok bool
+
+		secretKey, ok = m.decodedKeys[label]
+		if !ok {
+			var err error
+
+			secretKey, err = otp.DecodeSecret(entry.Secret)
+			if err != nil {
+				return "", err
+			}
+
+			m.decodedKeys[label] = secretKey
+		}
 	}
 
-	code, err := otp.GenerateTOTPWithKey(
-		secretKey,
-		it.Period,
-		it.Digits,
-		it.Algorithm.HashFunc(),
-		now,
-	)
+	code, err := entry.GenerateWithKeyAt(secretKey, now)
 	if err != nil {
 		return "", err
 	}
@@ -463,11 +479,20 @@ func (m *tuiModel) clearCodeCache() {
 }
 
 func generateCode(it *account.Entry, now time.Time, next bool) (string, error) {
+	if it.EffectiveType() == account.TypeHOTP {
+		entry := *it
+		if next {
+			entry.Counter++
+		}
+
+		return entry.GenerateAt(now)
+	}
+
 	if next {
 		now = now.Add(time.Duration(it.Period) * time.Second)
 	}
 
-	return otp.GenerateTOTPAt(it.Secret, it.Period, it.Digits, it.Algorithm.HashFunc(), now)
+	return it.GenerateAt(now)
 }
 
 func (m *tuiModel) updateWaitingToast(left time.Duration) {
@@ -514,7 +539,7 @@ func (m *tuiModel) rowCopyGlyph(label string) string {
 }
 
 func (m *tuiModel) copyItem(it *account.Entry, next, quit bool) tea.Cmd {
-	if !next && m.settings.smartCopy > 0 &&
+	if !next && it.IsTimeBased() && m.settings.smartCopy > 0 &&
 		m.settings.smartCopy <= time.Duration(it.Period)*time.Second {
 		rem := otp.RemainingDuration(it.Period, m.now)
 		if rem < m.settings.smartCopy {
@@ -544,8 +569,19 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 		return nil
 	}
 
-	if writeClipboard(code) != nil {
-		m.notify(localize.T("tui.toast.clipboard_unavailable"))
+	err = copyCode(m.unlocked, it, code, next)
+	if !it.IsTimeBased() && !next && m.unlocked != nil {
+		m.accounts = m.unlocked.List()
+		m.rebuild(it.Label())
+	}
+
+	if err != nil {
+		if errors.Is(err, errClipboardWrite) {
+			m.notify(localize.T("tui.toast.clipboard_unavailable"))
+		} else {
+			m.notify(err.Error())
+		}
+
 		return nil
 	}
 
@@ -553,20 +589,24 @@ func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
 		return tea.Quit
 	}
 
-	rem := otp.RemainingDuration(it.Period, m.now)
-	ct := &copiedToast{
-		label:     it.Label(),
-		expiresAt: m.now.Add(rem),
-	}
+	if it.IsTimeBased() {
+		rem := otp.RemainingDuration(it.Period, m.now)
+		ct := &copiedToast{
+			label:     it.Label(),
+			expiresAt: m.now.Add(rem),
+		}
 
-	if next {
-		ct.validAt = m.now.Add(rem)
-		ct.expiresAt = ct.validAt.Add(time.Duration(it.Period) * time.Second)
-	}
+		if next {
+			ct.validAt = m.now.Add(rem)
+			ct.expiresAt = ct.validAt.Add(time.Duration(it.Period) * time.Second)
+		}
 
-	m.copied = ct
-	m.toastUntil = ct.expiresAt
-	m.updateCopiedToast()
+		m.copied = ct
+		m.toastUntil = ct.expiresAt
+		m.updateCopiedToast()
+	} else {
+		m.notify(localize.Tf("tui.toast.copied", map[string]any{templateLabel: it.Label()}))
+	}
 
 	if m.settings.clipboardClear <= 0 {
 		return nil

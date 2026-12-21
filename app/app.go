@@ -78,6 +78,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 		Commands: []*cli.Command{
 			newCodeCmd(),
 			newNewCmd(),
+			newEditCmd(),
 			newImportCmd(),
 			newExportCmd(),
 			newListCmd(),

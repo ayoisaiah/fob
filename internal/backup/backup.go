@@ -2,14 +2,17 @@ package backup
 
 import (
 	"bytes"
+	"encoding/base32"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/otp"
 )
 
 // PasswordFunc is called on demand when parsing an encrypted backup.
@@ -151,11 +154,145 @@ func Parse(
 	return validateEntries(entries, skipped)
 }
 
+func supportsType(format string, typ account.Type) bool {
+	if typ == account.TypeTOTP {
+		return true
+	}
+
+	switch format {
+	case FormatFob, FormatOTPAuth, FormatBitwarden, FormatAegis, FormatStratum:
+		return typ == account.TypeHOTP || typ == account.TypeSteam || typ == account.TypeYandex ||
+			typ == account.TypeMOTP
+	case FormatAndOTP, Format2FAS, FormatEnte:
+		return typ == account.TypeHOTP || typ == account.TypeSteam
+	case FormatFreeOTP:
+		return typ == account.TypeHOTP
+	case FormatKeePassXC:
+		return typ == account.TypeSteam
+	default:
+		return false
+	}
+}
+
+func (f Format) checkTypes(entries []account.Entry) error {
+	for i := range entries {
+		if err := f.checkEntry(&entries[i]); err != nil {
+			return fmt.Errorf("%s export entry %d: %w", f.Name, i+1, err)
+		}
+	}
+
+	return nil
+}
+
+const (
+	yandexKeySize       = 16
+	fullYandexKeySize   = 26
+	motpMinSecretHexLen = 16
+	motpPinLength       = 4
+	minYandexPinLength  = 4
+	maxYandexPinLength  = 16
+)
+
+func (f Format) checkEntry(e *account.Entry) error {
+	typ := e.EffectiveType()
+	if !supportsType(f.Name, typ) {
+		return errors.New("unsupported OTP type")
+	}
+
+	if f.Name == FormatFob || f.Name == FormatOTPAuth || f.Name == FormatBitwarden {
+		return nil
+	}
+
+	if typ == account.TypeHOTP &&
+		(e.Counter > math.MaxInt64 || f.Name == Format2FAS && e.Counter > math.MaxInt32) {
+		return errors.New("counter out of range")
+	}
+
+	if typ == account.TypeSteam && f.Name == Format2FAS && e.Digits != otp.SteamDigits {
+		return errors.New("2FAS uses five Steam characters")
+	}
+
+	if typ == account.TypeYandex {
+		key, err := otp.DecodeSecret(e.Secret)
+		clear(key)
+
+		if err != nil || len(key) != yandexKeySize {
+			return errors.New("invalid Yandex key length")
+		}
+	}
+
+	if f.Name == FormatStratum {
+		if typ == account.TypeMOTP &&
+			(len(e.Secret) < motpMinSecretHexLen || len(e.PIN) != motpPinLength) {
+			return errors.New("invalid mOTP key or PIN length")
+		}
+
+		if typ == account.TypeYandex &&
+			(len(e.PIN) < minYandexPinLength || len(e.PIN) > maxYandexPinLength) {
+			return errors.New("invalid Yandex PIN length")
+		}
+	}
+
+	if typ == account.TypeMOTP || typ == account.TypeYandex ||
+		typ == account.TypeSteam && f.Name == FormatStratum {
+		defaults := account.Entry{Type: typ}
+		defaults.ApplyDefaults()
+
+		if e.Period != defaults.Period || e.Digits != defaults.Digits {
+			return errors.New("cannot preserve custom OTP settings")
+		}
+	}
+
+	return nil
+}
+
+// Imported HOTP entries need an explicit counter. Never reset a missing counter to zero.
+func backupType(format, raw string, counter *uint64) (account.Type, bool) {
+	typ, err := account.ParseType(raw)
+
+	return typ, err == nil && supportsType(format, typ) &&
+		(typ != account.TypeHOTP || counter != nil)
+}
+
+func applyBackupSettings(e *account.Entry, digits, period *int, counter *uint64) {
+	if e.Type == account.TypeYandex {
+		// Aegis and Stratum use the first 16 bytes of a full Yandex enrollment secret.
+		key, err := otp.DecodeSecret(e.Secret)
+		if err == nil && len(key) == fullYandexKeySize {
+			e.Secret = base32.StdEncoding.WithPadding(base32.NoPadding).
+				EncodeToString(key[:yandexKeySize])
+		}
+
+		clear(key)
+	}
+
+	e.ApplyDefaults()
+
+	e.Digits = optionalParam(digits, e.Digits)
+	if e.IsTimeBased() {
+		e.Period = optionalParam(period, e.Period)
+	} else if counter != nil {
+		e.Counter = *counter
+	}
+}
+
+func exportCounter(e *account.Entry) *uint64 {
+	if e.IsTimeBased() {
+		return nil
+	}
+
+	return &e.Counter
+}
+
 // Write serializes entries into the requested plaintext backup format.
 func Write(entries []account.Entry, formatName string) ([]byte, error) {
 	f, err := Lookup(formatName, false)
 	if err != nil {
 		return nil, fmt.Errorf("unsupported export format %q", formatName)
+	}
+
+	if err := f.checkTypes(entries); err != nil {
+		return nil, err
 	}
 
 	return f.Write(entries)
@@ -166,6 +303,10 @@ func Encrypt(entries []account.Entry, formatName, password string) ([]byte, erro
 	f, err := Lookup(formatName, false)
 	if err != nil || f.Encrypt == nil {
 		return nil, fmt.Errorf("encryption is not supported for %s format", formatName)
+	}
+
+	if err := f.checkTypes(entries); err != nil {
+		return nil, err
 	}
 
 	return f.Encrypt(entries, password)
@@ -182,7 +323,8 @@ func validateEntries(entries []account.Entry, skipped int) ([]account.Entry, int
 		}
 
 		// Explicit 0 in a backup file must be rejected rather than defaulted.
-		if entries[i].Digits == 0 || entries[i].Period == 0 {
+		if entries[i].Digits == 0 ||
+			(entries[i].EffectiveType() != account.TypeHOTP && entries[i].Period == 0) {
 			return nil, 0, fmt.Errorf("TOTP entry %d: invalid digits or period", i+1)
 		}
 

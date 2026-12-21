@@ -281,7 +281,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Errorf("unexpected ls output after rm: %q", out)
 	}
 
-	const backup = "otpauth://totp/Example:work?secret=JBSWY3DPEHPK3PXP&algorithm=SHA256&digits=8&period=30\r\notpauth://hotp/Other?secret=ABC\n"
+	const backup = "otpauth://totp/Example:work?secret=JBSWY3DPEHPK3PXP&algorithm=SHA256&digits=8&period=30\r\notpauth://bogus/Other?secret=ABC\n"
 
 	file := filepath.Join(tmpDir, "backup.txt")
 	if err := os.WriteFile(file, []byte(backup), 0o600); err != nil {

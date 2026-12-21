@@ -215,18 +215,33 @@ func lookupCode(
 				return err
 			}
 
-			matches = append(matches, matchOutput{
-				Issuer:    item.Issuer,
-				Account:   item.Account,
-				Label:     item.Label(),
-				Code:      code,
-				Period:    item.Period,
-				Remaining: otp.RemainingSeconds(item.Period, now),
-			})
+			out := matchOutput{
+				Issuer:  item.Issuer,
+				Account: item.Account,
+				Type:    string(item.EffectiveType()),
+				Label:   item.Label(),
+				Code:    code,
+			}
+
+			if item.EffectiveType() == account.TypeHOTP {
+				out.Counter = item.Counter
+				if opts.next {
+					out.Counter++
+				} else if !opts.copyCode {
+					if _, err := v.IncrementCounter(item.Label()); err != nil {
+						return err
+					}
+				}
+			} else {
+				out.Period = item.Period
+				out.Remaining = otp.RemainingSeconds(item.Period, now)
+			}
+
+			matches = append(matches, out)
 		}
 
 		if opts.copyCode {
-			if err := writeClipboard(matches[0].Code); err != nil {
+			if err := copyCode(v, &items[0], matches[0].Code, opts.next); err != nil {
 				return err
 			}
 
@@ -251,6 +266,35 @@ func lookupCode(
 	})
 }
 
+func copyCode(v *vault.Vault, item *account.Entry, code string, next bool) error {
+	if item.IsTimeBased() || next {
+		return writeClipboard(code)
+	}
+
+	if v == nil {
+		return vault.ErrItemNotFound
+	}
+
+	label := item.Label()
+	if _, err := v.IncrementCounter(label); err != nil {
+		return err
+	}
+
+	if err := writeClipboard(code); err != nil {
+		// Update checks the saved revision so rollback cannot overwrite another writer.
+		if _, restoreErr := v.Update(label, *item); restoreErr != nil {
+			return fmt.Errorf(
+				"clipboard unavailable and HOTP counter could not be restored: %w",
+				restoreErr,
+			)
+		}
+
+		return err
+	}
+
+	return nil
+}
+
 func waitForMinValidity(
 	ctx context.Context,
 	errW io.Writer,
@@ -262,6 +306,9 @@ func waitForMinValidity(
 
 	for i := range items {
 		item := &items[i]
+		if !item.IsTimeBased() {
+			continue
+		}
 
 		period := time.Duration(item.Period) * time.Second
 		if minValidity > period {

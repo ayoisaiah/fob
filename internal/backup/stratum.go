@@ -3,12 +3,21 @@ package backup
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/account"
 )
 
-const stratumTOTP = 2
+// Stratum uses numeric OTP type IDs starting at one.
+var stratumTypes = []account.Type{
+	"",
+	account.TypeHOTP,
+	account.TypeTOTP,
+	account.TypeMOTP,
+	account.TypeSteam,
+	account.TypeYandex,
+}
 
 var stratumFormat = Format{
 	Name:    FormatStratum,
@@ -22,13 +31,15 @@ var stratumFormat = Format{
 func parseStratumBackup(data []byte) ([]account.Entry, int, error) {
 	var backup struct {
 		Authenticators []struct {
+			Counter   *uint64
+			Digits    *int
+			Period    *int
 			Issuer    string
 			Username  string
 			Secret    string
+			Pin       string
 			Type      int
 			Algorithm int
-			Digits    int
-			Period    int
 		}
 	}
 	if unmarshalBackupJSON(data, &backup) != nil || backup.Authenticators == nil {
@@ -42,7 +53,8 @@ func parseStratumBackup(data []byte) ([]account.Entry, int, error) {
 	skipped := 0
 
 	for i, a := range backup.Authenticators {
-		if a.Type != stratumTOTP {
+		if a.Type <= 0 || a.Type >= len(stratumTypes) ||
+			stratumTypes[a.Type] == account.TypeHOTP && a.Counter == nil {
 			skipped++
 			continue
 		}
@@ -51,14 +63,22 @@ func parseStratumBackup(data []byte) ([]account.Entry, int, error) {
 			return nil, 0, fmt.Errorf("entry %d: unsupported algorithm", i+1)
 		}
 
-		entries = append(entries, account.Entry{
+		entry := account.Entry{
+			Type:      stratumTypes[a.Type],
+			PIN:       a.Pin,
 			Issuer:    strings.TrimSpace(a.Issuer),
 			Account:   strings.TrimSpace(a.Username),
 			Secret:    a.Secret,
 			Algorithm: algorithms[a.Algorithm],
-			Digits:    a.Digits,
-			Period:    a.Period,
-		})
+		}
+		if entry.Type == account.TypeSteam || entry.Type == account.TypeMOTP ||
+			entry.Type == account.TypeYandex {
+			// Stratum ignores the saved digits and period for fixed schemes.
+			a.Digits, a.Period = nil, nil
+		}
+
+		applyBackupSettings(&entry, a.Digits, a.Period, a.Counter)
+		entries = append(entries, entry)
 	}
 
 	return entries, skipped, nil
@@ -67,9 +87,11 @@ func parseStratumBackup(data []byte) ([]account.Entry, int, error) {
 func formatStratumBackup(entries []account.Entry) ([]byte, error) {
 	//nolint:tagliatelle // Stratum / Authenticator Pro uses PascalCase keys.
 	type stratumAuth struct {
+		Pin       string `json:"Pin,omitempty"`
 		Issuer    string `json:"Issuer"`
 		Username  string `json:"Username,omitempty"`
 		Secret    string `json:"Secret"`
+		Counter   uint64 `json:"Counter"`
 		Type      int    `json:"Type"`
 		Algorithm int    `json:"Algorithm"`
 		Digits    int    `json:"Digits"`
@@ -98,7 +120,9 @@ func formatStratumBackup(entries []account.Entry) ([]byte, error) {
 		}
 
 		out.Authenticators[i] = stratumAuth{
-			Type:      stratumTOTP,
+			Type:      slices.Index(stratumTypes, e.EffectiveType()),
+			Pin:       e.PIN,
+			Counter:   e.Counter,
 			Issuer:    e.Issuer,
 			Username:  e.Account,
 			Secret:    e.Secret,

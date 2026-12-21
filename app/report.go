@@ -25,10 +25,12 @@ import (
 type matchOutput struct {
 	Issuer    string `json:"issuer"`
 	Account   string `json:"account,omitempty"`
+	Type      string `json:"type,omitempty"`
 	Code      string `json:"code"`
 	Label     string `json:"-"`
-	Period    int    `json:"period"`
-	Remaining int    `json:"remaining"`
+	Period    int    `json:"period,omitzero"`
+	Remaining int    `json:"remaining,omitzero"`
+	Counter   uint64 `json:"counter,omitzero"`
 }
 
 func reportTheme() theme {
@@ -166,13 +168,19 @@ func printMatches(w io.Writer, matches []matchOutput) {
 	const columnPadding = 4
 
 	tw := tabwriter.NewWriter(reportWriter(w), 0, 0, columnPadding, ' ', 0)
+
 	for _, m := range matches {
+		meta := fmt.Sprintf("%ds", m.Remaining)
+		if m.Type == string(account.TypeHOTP) {
+			meta = fmt.Sprintf("#%d", m.Counter)
+		}
+
 		fmt.Fprintf(
 			tw,
 			"%s\t%s\t%s\n",
 			nameStyle.Render(m.Label),
 			codeStyle.Render(otp.FormatCode(m.Code)),
-			timerStyle.Render(fmt.Sprintf("%ds", m.Remaining)),
+			timerStyle.Render(meta),
 		)
 	}
 
@@ -190,9 +198,11 @@ type listEntryJSON struct {
 	Label     string `json:"label"`
 	Issuer    string `json:"issuer"`
 	Account   string `json:"account,omitempty"`
+	Type      string `json:"type,omitempty"`
 	Algorithm string `json:"algorithm"`
 	Digits    int    `json:"digits"`
-	Period    int    `json:"period"`
+	Period    int    `json:"period,omitzero"`
+	Counter   uint64 `json:"counter,omitzero"`
 	Pinned    bool   `json:"pinned,omitzero"`
 }
 
@@ -204,9 +214,11 @@ func printListJSON(w io.Writer, items []account.Entry) error {
 			Label:     item.Label(),
 			Issuer:    item.Issuer,
 			Account:   item.Account,
+			Type:      string(item.EffectiveType()),
 			Algorithm: string(item.Algorithm),
 			Digits:    item.Digits,
 			Period:    item.Period,
+			Counter:   item.Counter,
 			Pinned:    item.IsPinned(),
 		}
 	}

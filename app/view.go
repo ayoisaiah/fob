@@ -105,6 +105,10 @@ func layoutFor(width int) []column {
 }
 
 func (m *tuiModel) countdown(period int, now time.Time) (int, color.Color) {
+	if period == 0 {
+		return 0, m.theme.code
+	}
+
 	left := otp.RemainingSeconds(period, now)
 	if left <= urgentCountdownSecs {
 		return left, m.theme.urgent
@@ -693,17 +697,24 @@ func (m *tuiModel) detail(height int) string {
 
 		code := largeCode(currentCode)
 		digits := title.Foreground(timerColor).Width(inner).Align(lipgloss.Center).Render(code)
-		fillStyle := text.Foreground(timerColor)
-		bar := progress(left, it.Period, inner, &fillStyle, &muted)
-		next := muted.Render(localize.Tf("tui.detail.next", map[string]any{"Code": nextCode}))
-		remaining := text.Foreground(timerColor).Render(
-			localize.Tf("tui.status.seconds_left", map[string]any{templateSeconds: left}),
-		)
+		timing := muted.Render(localize.Tf("tui.detail.next", map[string]any{"Code": nextCode}))
+
+		var interval string
+
+		if it.IsTimeBased() {
+			fillStyle := text.Foreground(timerColor)
+			bar := progress(left, it.Period, inner, &fillStyle, &muted)
+			remaining := text.Foreground(timerColor).
+				Render(localize.Tf("tui.status.seconds_left", map[string]any{templateSeconds: left}))
+			timing = bar + "\n" + spread(timing, remaining, inner, muted)
+			interval = field(localize.T("tui.detail.period"), fmt.Sprintf("%ds", it.Period))
+		} else {
+			interval = field(localize.T("tui.detail.counter"), it.Counter)
+		}
+
 		metadata := strings.Join([]string{
-			field(
-				localize.T("tui.detail.type"),
-				"TOTP",
-			), field(localize.T("tui.detail.period"), fmt.Sprintf("%ds", it.Period)),
+			field(localize.T("tui.detail.type"), strings.ToUpper(string(it.EffectiveType()))),
+			interval,
 			field(localize.T("tui.detail.digits"), it.Digits),
 			field(localize.T("tui.detail.algorithm"), it.Algorithm),
 		}, "\n")
@@ -717,7 +728,7 @@ func (m *tuiModel) detail(height int) string {
 			shortcut("n", localize.T("tui.help.next")) + sep +
 			shortcut("y", localize.T("tui.help.copy_quit"))
 		name = ansi.Wrap(name, inner, "")
-		timing := bar + "\n" + spread(next, remaining, inner, muted)
+
 		// Reserve room for all content before adding up to two blank lines per gap.
 		compact := strings.Join([]string{name, digits, timing, metadata, actions}, "\n")
 		spare := max(0, height-lipgloss.Height(compact))

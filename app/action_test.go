@@ -303,6 +303,62 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 		waited != 0 {
 		t.Fatalf("override copy: err=%v copied=%q want=%q waited=%v", err, copied, wantCur, waited)
 	}
+
+	if _, err := run(testTUISecret+"\n", "new", "--type", "hotp", "token"); err != nil {
+		t.Fatal(err)
+	}
+
+	writeClipboard = func(string) error { return errClipboardWrite }
+
+	if _, err := run("", "code", "--copy", "token"); !errors.Is(err, errClipboardWrite) {
+		t.Fatalf("copy error: %v", err)
+	}
+
+	out, err = run("", "code", "--raw", "token")
+
+	first, genErr := otp.GenerateHOTP(testTUISecret, 0, 6, account.AlgoSHA1.HashFunc())
+	if err != nil || genErr != nil || strings.TrimSpace(out) != first {
+		t.Fatalf("failed copy consumed counter: %v", err)
+	}
+
+	if _, err := run("GEZDGNBVGY3TQOJQ\n", "new", "--type", "steam", "games"); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err = run("", "code", "--raw", "games")
+	if err != nil || len(strings.TrimSpace(out)) != otp.SteamDigits {
+		t.Fatalf("Steam defaults: %v", err)
+	}
+
+	if _, err := run("", "edit", "games", "--type", "hotp", "--counter", "42"); err == nil {
+		t.Fatal("unconfirmed edit succeeded")
+	}
+
+	if _, err := run("", "edit", "games", "--type", "hotp", "--counter", "42", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err = run("", "code", "--raw", "games")
+
+	want, genErr := otp.GenerateHOTP("GEZDGNBVGY3TQOJQ", 42, 6, account.AlgoSHA1.HashFunc())
+	if genErr != nil || err != nil || strings.TrimSpace(out) != want {
+		t.Fatal("HOTP edit did not persist")
+	}
+
+	if _, err := run("", "edit", "games", "--type", "yandex", "--pin", "0123", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := run("", "edit", "games", "--counter", "1", "--yes"); err == nil {
+		t.Fatal("counter accepted for Yandex")
+	}
+
+	out, err = run("", "code", "--raw", "games")
+
+	want, genErr = otp.GenerateYandexAt("GEZDGNBVGY3TQOJQ", "0123", 30, 8, now)
+	if genErr != nil || err != nil || strings.TrimSpace(out) != want {
+		t.Fatal("Yandex PIN or defaults did not persist")
+	}
 }
 
 func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {

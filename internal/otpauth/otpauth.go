@@ -40,7 +40,9 @@ var (
 	)
 	ErrMissingSecret   = errors.New("missing secret in QR code")
 	ErrParseInt        = errors.New("failed to parse integer parameter")
-	ErrUnsupportedType = errors.New("unsupported OTP type (only totp is supported)")
+	ErrUnsupportedType = errors.New(
+		"unsupported OTP type (supported: totp, hotp, steam, yandex, motp)",
+	)
 )
 
 // ReadClipboard attempts to read a QR code image or otpauth:// URI from the clipboard.
@@ -185,7 +187,8 @@ func RenderTerminalQR(matrix *gozxing.BitMatrix) string {
 	return b.String()
 }
 
-// ParseURI parses an otpauth://totp/ URI into an account entry.
+// ParseURI parses an otpauth:// URI into an account entry.
+// Supported hosts: totp, hotp, steam, yaotp/yandex, and motp.
 // Returned errors intentionally omit the URI and secret.
 func ParseURI(uriString string) (*account.Entry, error) {
 	u, err := url.Parse(strings.TrimSpace(uriString))
@@ -206,17 +209,29 @@ func ParseURI(uriString string) (*account.Entry, error) {
 		return nil, ErrInvalidURI
 	}
 
-	for _, key := range []string{"secret", "issuer", "algorithm", "digits", "period"} {
+	for _, key := range []string{
+		"secret",
+		"issuer",
+		"algorithm",
+		"digits",
+		"period",
+		"counter",
+		"pin",
+		"encoder",
+	} {
 		if len(q[key]) > 1 {
 			return nil, ErrInvalidURI
 		}
 	}
 
-	if !strings.EqualFold(u.Host, "totp") {
+	entryType, err := account.ParseType(u.Host)
+	if err != nil {
 		return nil, ErrUnsupportedType
 	}
 
-	ret := &account.Entry{}
+	ret := &account.Entry{
+		Type: entryType,
+	}
 
 	path := strings.TrimPrefix(u.Path, "/")
 	if before, after, found := strings.Cut(path, ":"); found {
@@ -235,52 +250,109 @@ func ParseURI(uriString string) (*account.Entry, error) {
 		ret.Issuer = iss
 	}
 
-	if algo := q.Get("algorithm"); algo != "" {
-		ret.Algorithm, err = account.ParseAlgorithm(algo)
-		if err != nil {
-			return nil, err
-		}
+	if ret.Type == account.TypeTOTP &&
+		strings.EqualFold(q.Get("encoder"), "steam") {
+		ret.Type = account.TypeSteam
 	}
 
-	if d := q.Get("digits"); q.Has("digits") {
-		ret.Digits, err = strconv.Atoi(d)
-		if err != nil {
-			return nil, ErrParseInt
-		}
-
-		if ret.Digits < otp.MinDigits || ret.Digits > otp.MaxDigits {
-			return nil, otp.ErrInvalidDigits
-		}
+	if pin := strings.TrimSpace(q.Get("pin")); pin != "" {
+		ret.PIN = pin
 	}
 
-	if p := q.Get("period"); q.Has("period") {
-		ret.Period, err = strconv.Atoi(p)
-		if err != nil {
-			return nil, ErrParseInt
-		}
-
-		if ret.Period <= 0 {
-			return nil, otp.ErrInvalidPeriod
-		}
+	if err := parseURIParams(ret, q); err != nil {
+		return nil, err
 	}
 
 	return ret, nil
 }
 
-// FormatURI builds a standard otpauth://totp/ URI for a single normalized entry.
+func parseURIParams(ret *account.Entry, q url.Values) error {
+	if algo := q.Get("algorithm"); algo != "" {
+		var err error
+
+		ret.Algorithm, err = account.ParseAlgorithm(algo)
+		if err != nil {
+			return err
+		}
+	}
+
+	if d := q.Get("digits"); q.Has("digits") {
+		digits, err := strconv.Atoi(d)
+		if err != nil {
+			return ErrParseInt
+		}
+
+		minD := otp.MinDigits
+		if ret.Type == account.TypeSteam || ret.Type == account.TypeMOTP ||
+			ret.Type == account.TypeYandex {
+			minD = 1
+		}
+
+		if digits < minD || digits > otp.MaxDigits {
+			return otp.ErrInvalidDigits
+		}
+
+		ret.Digits = digits
+	}
+
+	if p := q.Get("period"); q.Has("period") && ret.Type != account.TypeHOTP {
+		period, err := strconv.Atoi(p)
+		if err != nil {
+			return ErrParseInt
+		}
+
+		if period <= 0 {
+			return otp.ErrInvalidPeriod
+		}
+
+		ret.Period = period
+	}
+
+	if c := q.Get("counter"); q.Has("counter") && ret.Type == account.TypeHOTP {
+		counter, err := strconv.ParseUint(c, 10, 64)
+		if err != nil {
+			return ErrParseInt
+		}
+
+		ret.Counter = counter
+	}
+
+	return nil
+}
+
+// FormatURI builds an otpauth:// URI for a single normalized entry.
 func FormatURI(entry *account.Entry) string {
 	label := entry.Issuer + ":" + entry.Account
+
+	typ := entry.EffectiveType()
+
+	host := string(typ)
+	if typ == account.TypeYandex {
+		host = "yaotp"
+	}
 
 	q := url.Values{}
 	q.Set("secret", entry.Secret)
 	q.Set("issuer", entry.Issuer)
 	q.Set("algorithm", string(entry.Algorithm))
 	q.Set("digits", strconv.Itoa(entry.Digits))
-	q.Set("period", strconv.Itoa(entry.Period))
+
+	switch typ {
+	case account.TypeHOTP:
+		q.Set("counter", strconv.FormatUint(entry.Counter, 10))
+	case account.TypeYandex, account.TypeMOTP:
+		q.Set("period", strconv.Itoa(entry.Period))
+
+		if entry.PIN != "" {
+			q.Set("pin", entry.PIN)
+		}
+	case account.TypeTOTP, account.TypeSteam:
+		q.Set("period", strconv.Itoa(entry.Period))
+	}
 
 	u := url.URL{
 		Scheme:   "otpauth",
-		Host:     "totp",
+		Host:     host,
 		Path:     "/" + label,
 		RawQuery: q.Encode(),
 	}

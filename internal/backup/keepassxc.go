@@ -134,7 +134,15 @@ func parseKeePassXCCSV(data []byte) ([]account.Entry, int, error) {
 
 func parseKeePassXCTOTPValue(totp, title, username string) (account.Entry, bool, error) {
 	if strings.HasPrefix(totp, "steam://") {
-		return account.Entry{}, true, nil
+		entry := account.Entry{
+			Issuer:  title,
+			Account: username,
+			Type:    account.TypeSteam,
+			Secret:  strings.TrimPrefix(totp, "steam://"),
+		}
+		entry.ApplyDefaults()
+
+		return entry, false, nil
 	}
 
 	if strings.HasPrefix(totp, "otpauth://") {
@@ -317,6 +325,12 @@ func formatKeePassXCCSV(entries []account.Entry) ([]byte, error) {
 
 	for i := range entries {
 		e := &entries[i]
+
+		uri := otpauth.FormatURI(e)
+		if e.EffectiveType() == account.TypeSteam {
+			uri = strings.Replace(uri, "otpauth://steam/", "otpauth://totp/", 1) + "&encoder=steam"
+		}
+
 		row := []string{
 			"Root",
 			e.Issuer,
@@ -324,7 +338,7 @@ func formatKeePassXCCSV(entries []account.Entry) ([]byte, error) {
 			"",
 			"",
 			"",
-			otpauth.FormatURI(e),
+			uri,
 			"0",
 			"",
 			"",

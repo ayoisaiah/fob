@@ -361,3 +361,128 @@ func TestIncompleteBase32(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateHOTP_RFC4226Vectors(t *testing.T) {
+	t.Parallel()
+
+	// RFC 4226 test secret for ASCII digits 12345678901234567890.
+	const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+
+	want := []string{
+		"755224",
+		"287082",
+		"359152",
+		"969429",
+		"338314",
+		"254676",
+		"287922",
+		"162583",
+		"399871",
+		"520489",
+	}
+
+	for counter, expected := range want {
+		got, err := otp.GenerateHOTP(secret, uint64(counter), 6, sha1.New)
+		if err != nil {
+			t.Fatalf("counter %d: unexpected error: %v", counter, err)
+		}
+
+		if got != expected {
+			t.Errorf("counter %d: got %s, want %s", counter, got, expected)
+		}
+	}
+}
+
+func TestGenerateSteamAt(t *testing.T) {
+	t.Parallel()
+
+	const alphabet = "23456789BCDFGHJKMNPQRTVWXY"
+
+	got, err := otp.GenerateSteamAt("JBSWY3DPEHPK3PXP", 30, 5, time.Unix(1700000000, 0))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(got) != 5 {
+		t.Fatalf("len(got)=%d, want 5 (%q)", len(got), got)
+	}
+
+	for _, r := range got {
+		if !containsRune(alphabet, r) {
+			t.Fatalf("invalid steam character %q in %q", r, got)
+		}
+	}
+
+	// Deterministic for same time window.
+	got2, err := otp.GenerateSteamAt("JBSWY3DPEHPK3PXP", 30, 5, time.Unix(1700000005, 0))
+	if err != nil || got2 != got {
+		t.Fatalf("expected deterministic output in same window: %q vs %q (%v)", got, got2, err)
+	}
+}
+
+func TestGenerateYandexAt(t *testing.T) {
+	t.Parallel()
+
+	got, err := otp.GenerateYandexAt("JBSWY3DPEHPK3PXP", "1234", 30, 8, time.Unix(1700000000, 0))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(got) != 8 {
+		t.Fatalf("len(got)=%d, want 8 (%q)", len(got), got)
+	}
+
+	for _, r := range got {
+		if r < 'a' || r > 'z' {
+			t.Fatalf("invalid yandex character %q in %q", r, got)
+		}
+	}
+
+	if _, err := otp.GenerateYandexAt("JBSWY3DPEHPK3PXP", "", 30, 8, time.Unix(1700000000, 0)); !errors.Is(
+		err,
+		otp.ErrInvalidPIN,
+	) {
+		t.Fatalf("expected ErrInvalidPIN for empty PIN, got %v", err)
+	}
+}
+
+func TestGenerateMOTPAt(t *testing.T) {
+	t.Parallel()
+
+	// step = 1700000000 / 10 = 170000000
+	got, err := otp.GenerateMOTPAt("0123456789abcdef", "1234", 10, 6, time.Unix(1700000000, 0))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(got) != 6 {
+		t.Fatalf("len(got)=%d, want 6 (%q)", len(got), got)
+	}
+
+	// Same 10s window produces same code.
+	got2, err := otp.GenerateMOTPAt("0123456789abcdef", "1234", 10, 6, time.Unix(1700000009, 0))
+	if err != nil || got2 != got {
+		t.Fatalf("expected same code within 10s window: %q vs %q (%v)", got, got2, err)
+	}
+
+	if _, err := otp.GenerateMOTPAt("not-hex", "1234", 10, 6, time.Unix(1700000000, 0)); err == nil {
+		t.Fatal("expected error for invalid hex secret")
+	}
+
+	if _, err := otp.GenerateMOTPAt("0123456789abcdef", "", 10, 6, time.Unix(1700000000, 0)); !errors.Is(
+		err,
+		otp.ErrInvalidPIN,
+	) {
+		t.Fatalf("expected ErrInvalidPIN for empty PIN, got %v", err)
+	}
+}
+
+func containsRune(s string, target rune) bool {
+	for _, r := range s {
+		if r == target {
+			return true
+		}
+	}
+
+	return false
+}

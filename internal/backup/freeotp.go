@@ -25,14 +25,15 @@ func parseFreeOTPBackup(data []byte) ([]account.Entry, int, error) {
 	//nolint:tagliatelle // FreeOTP+ uses camelCase JSON keys.
 	var backup struct {
 		Tokens []struct {
-			Digits    *int   `json:"digits"`
-			Period    *int   `json:"period"`
-			Type      string `json:"type"`
-			Algo      string `json:"algo"`
-			IssuerExt string `json:"issuerExt"`
-			IssuerInt string `json:"issuerInt"`
-			Label     string `json:"label"`
-			Secret    []int8 `json:"secret"`
+			Counter   *uint64 `json:"counter"`
+			Digits    *int    `json:"digits"`
+			Period    *int    `json:"period"`
+			Type      string  `json:"type"`
+			Algo      string  `json:"algo"`
+			IssuerExt string  `json:"issuerExt"`
+			IssuerInt string  `json:"issuerInt"`
+			Label     string  `json:"label"`
+			Secret    []int8  `json:"secret"`
 		} `json:"tokens"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil {
@@ -47,8 +48,11 @@ func parseFreeOTPBackup(data []byte) ([]account.Entry, int, error) {
 
 	skipped := 0
 
-	for i, tok := range backup.Tokens {
-		if tok.Type != "" && !strings.EqualFold(tok.Type, "TOTP") {
+	for i := range backup.Tokens {
+		tok := &backup.Tokens[i]
+
+		typ, ok := backupType(FormatFreeOTP, tok.Type, tok.Counter)
+		if !ok {
 			skipped++
 			continue
 		}
@@ -73,14 +77,15 @@ func parseFreeOTPBackup(data []byte) ([]account.Entry, int, error) {
 		secret := freeOTPBase32.EncodeToString(rawSecret)
 		clear(rawSecret)
 
-		entries = append(entries, account.Entry{
+		entry := account.Entry{
+			Type:      typ,
 			Issuer:    cmp.Or(strings.TrimSpace(tok.IssuerExt), strings.TrimSpace(tok.IssuerInt)),
 			Account:   strings.TrimSpace(tok.Label),
 			Secret:    secret,
 			Algorithm: algo,
-			Digits:    optionalParam(tok.Digits, account.DefaultDigits),
-			Period:    optionalParam(tok.Period, account.DefaultPeriod),
-		})
+		}
+		applyBackupSettings(&entry, tok.Digits, tok.Period, tok.Counter)
+		entries = append(entries, entry)
 	}
 
 	return entries, skipped, nil
@@ -97,7 +102,7 @@ func formatFreeOTPBackup(entries []account.Entry) ([]byte, error) {
 		Secret    []int8 `json:"secret"`
 		Digits    int    `json:"digits"`
 		Period    int    `json:"period"`
-		Counter   int    `json:"counter"`
+		Counter   uint64 `json:"counter"`
 	}
 
 	tokens := make([]freeOTPToken, len(entries))
@@ -119,14 +124,15 @@ func formatFreeOTPBackup(entries []account.Entry) ([]byte, error) {
 		clear(decoded)
 
 		tokens[i] = freeOTPToken{
-			Type:      totpType,
+			Type:      strings.ToUpper(string(e.EffectiveType())),
+			Counter:   e.Counter,
 			Algo:      string(e.Algorithm),
 			IssuerExt: e.Issuer,
 			IssuerInt: e.Issuer,
 			Label:     e.Account,
 			Secret:    signed,
 			Digits:    e.Digits,
-			Period:    e.Period,
+			Period:    cmp.Or(e.Period, account.DefaultPeriod),
 		}
 		order[i] = e.Label()
 	}

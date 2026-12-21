@@ -226,31 +226,34 @@ func TestAndOTPEncryptedAndFiltering(t *testing.T) {
 		}
 	})
 
-	t.Run("mixed-case fields preserve settings and skip HOTP", func(t *testing.T) {
-		t.Parallel()
+	t.Run(
+		"mixed-case fields preserve settings and skip HOTP without a counter",
+		func(t *testing.T) {
+			t.Parallel()
 
-		plain := `[
+			plain := `[
 			{"secret":"` + testBackupSecret + `","issuer":"GitHub","label":"a","type":"TOTP","Algorithm":"SHA256","Digits":8,"Period":60},
 			{"secret":"` + testSecondSecret + `","issuer":"HOTP","label":"b","Type":"HOTP","algorithm":"SHA1","digits":6,"period":30}
 		]`
 
-		got, skipped, err := backup.Parse([]byte(plain), backup.FormatAuto, nil)
-		if err != nil {
-			t.Fatalf("Parse(andotp plaintext) failed: %v", err)
-		}
+			got, skipped, err := backup.Parse([]byte(plain), backup.FormatAuto, nil)
+			if err != nil {
+				t.Fatalf("Parse(andotp plaintext) failed: %v", err)
+			}
 
-		if skipped != 1 || len(got) != 1 || got[0].Issuer != testGitHubIssuer {
-			t.Fatalf(
-				"got %d entries, skipped %d, want only GitHub and one skipped",
-				len(got),
-				skipped,
-			)
-		}
+			if skipped != 1 || len(got) != 1 || got[0].Issuer != testGitHubIssuer {
+				t.Fatalf(
+					"got %d entries, skipped %d, want only GitHub and one skipped",
+					len(got),
+					skipped,
+				)
+			}
 
-		if got[0].Algorithm != account.AlgoSHA256 || got[0].Digits != 8 || got[0].Period != 60 {
-			t.Fatal("mixed-case OTP settings were lost")
-		}
-	})
+			if got[0].Algorithm != account.AlgoSHA256 || got[0].Digits != 8 || got[0].Period != 60 {
+				t.Fatal("mixed-case OTP settings were lost")
+			}
+		},
+	)
 
 	t.Run("rejects truncated encrypted backup", func(t *testing.T) {
 		t.Parallel()
@@ -279,8 +282,9 @@ Root,Steam,gamer,pw,,,steam://` + testBackupSecret + `
 			t.Fatalf("Parse(keepassxc csv) failed: %v", err)
 		}
 
-		if skipped != 1 || len(entries) != 2 {
-			t.Fatalf("got %d entries (skipped %d), want 2 (skipped 1)", len(entries), skipped)
+		if skipped != 0 || len(entries) != 3 || entries[2].Type != account.TypeSteam ||
+			entries[2].Digits != 5 {
+			t.Fatal("expected a Steam entry from the steam URI")
 		}
 
 		if entries[0].Issuer != testGitHubIssuer || entries[0].Secret != testBackupSecret {

@@ -26,12 +26,13 @@ func parse2FASBackup(data []byte) ([]account.Entry, int, error) {
 			Name   string `json:"name"`
 			Secret string `json:"secret"`
 			OTP    struct {
-				Account   string `json:"account"`
-				Issuer    string `json:"issuer"`
-				Digits    *int   `json:"digits"`
-				Period    *int   `json:"period"`
-				Algorithm string `json:"algorithm"`
-				TokenType string `json:"tokenType"`
+				Account   string  `json:"account"`
+				Issuer    string  `json:"issuer"`
+				Counter   *uint64 `json:"counter"`
+				Digits    *int    `json:"digits"`
+				Period    *int    `json:"period"`
+				Algorithm string  `json:"algorithm"`
+				TokenType string  `json:"tokenType"`
 			} `json:"otp"`
 		} `json:"services"`
 	}
@@ -52,7 +53,8 @@ func parse2FASBackup(data []byte) ([]account.Entry, int, error) {
 	skipped := 0
 
 	for i, s := range backup.Services {
-		if s.OTP.TokenType != "" && !strings.EqualFold(s.OTP.TokenType, "TOTP") {
+		typ, ok := backupType(Format2FAS, s.OTP.TokenType, s.OTP.Counter)
+		if !ok {
 			skipped++
 			continue
 		}
@@ -68,14 +70,15 @@ func parse2FASBackup(data []byte) ([]account.Entry, int, error) {
 			}
 		}
 
-		entries = append(entries, account.Entry{
+		entry := account.Entry{
+			Type:      typ,
 			Issuer:    cmp.Or(strings.TrimSpace(s.OTP.Issuer), strings.TrimSpace(s.Name)),
 			Account:   strings.TrimSpace(s.OTP.Account),
 			Secret:    s.Secret,
 			Algorithm: algo,
-			Digits:    optionalParam(s.OTP.Digits, account.DefaultDigits),
-			Period:    optionalParam(s.OTP.Period, account.DefaultPeriod),
-		})
+		}
+		applyBackupSettings(&entry, s.OTP.Digits, s.OTP.Period, s.OTP.Counter)
+		entries = append(entries, entry)
 	}
 
 	return entries, skipped, nil
@@ -84,19 +87,25 @@ func parse2FASBackup(data []byte) ([]account.Entry, int, error) {
 func format2FASBackup(entries []account.Entry) ([]byte, error) {
 	//nolint:tagliatelle // 2FAS uses camelCase keys.
 	type twoFASOTP struct {
-		Label     string `json:"label"`
-		Account   string `json:"account,omitempty"`
-		Issuer    string `json:"issuer"`
-		Algorithm string `json:"algorithm"`
-		TokenType string `json:"tokenType"`
-		Digits    int    `json:"digits"`
-		Period    int    `json:"period"`
+		Counter   *uint64 `json:"counter,omitempty"`
+		Label     string  `json:"label"`
+		Account   string  `json:"account,omitempty"`
+		Issuer    string  `json:"issuer"`
+		Algorithm string  `json:"algorithm"`
+		TokenType string  `json:"tokenType"`
+		Digits    int     `json:"digits"`
+		Period    int     `json:"period,omitzero"`
 	}
 
+	//nolint:tagliatelle // 2FAS uses camelCase keys.
 	type twoFASService struct {
-		Name   string    `json:"name"`
-		Secret string    `json:"secret"`
-		OTP    twoFASOTP `json:"otp"`
+		Name      string    `json:"name"`
+		Secret    string    `json:"secret"`
+		OTP       twoFASOTP `json:"otp"`
+		UpdatedAt int64     `json:"updatedAt"`
+		Order     struct {
+			Position int `json:"position"`
+		} `json:"order"`
 	}
 
 	services := make([]twoFASService, len(entries))
@@ -112,8 +121,14 @@ func format2FASBackup(entries []account.Entry) ([]byte, error) {
 				Digits:    e.Digits,
 				Period:    e.Period,
 				Algorithm: string(e.Algorithm),
-				TokenType: totpType,
+				TokenType: strings.ToUpper(string(e.EffectiveType())),
+				Counter:   exportCounter(e),
 			},
+		}
+
+		services[i].Order.Position = i
+		if !e.CreatedAt.IsZero() {
+			services[i].UpdatedAt = e.CreatedAt.UnixMilli()
 		}
 	}
 

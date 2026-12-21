@@ -39,7 +39,7 @@ func TestParseURI(t *testing.T) {
 		},
 		{
 			name:    "unsupported otp type",
-			uri:     "otpauth://hotp/GitHub:alice?secret=JBSWY3DPEHPK3PXP",
+			uri:     "otpauth://bogus/GitHub:alice?secret=JBSWY3DPEHPK3PXP",
 			wantErr: true,
 		},
 		{
@@ -245,14 +245,106 @@ func TestDecodeQRText_RejectsOversizedAndMalformedImage(t *testing.T) {
 	}
 }
 
+func TestParseURI_MultiType(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		uri         string
+		wantType    account.Type
+		wantPIN     string
+		wantCounter uint64
+		wantDigits  int
+	}{
+		{
+			name:        "hotp with counter",
+			uri:         "otpauth://hotp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&counter=42&digits=6",
+			wantType:    account.TypeHOTP,
+			wantCounter: 42,
+			wantDigits:  6,
+		},
+		{
+			name:     "Steam issuer with numeric TOTP",
+			uri:      "otpauth://totp/Steam:alice?secret=JBSWY3DPEHPK3PXP&issuer=Steam",
+			wantType: account.TypeTOTP,
+		},
+		{
+			name:       "steam scheme",
+			uri:        "otpauth://steam/Steam:gaben?secret=JBSWY3DPEHPK3PXP&digits=5",
+			wantType:   account.TypeSteam,
+			wantDigits: 5,
+		},
+		{
+			name:     "steam via totp encoder",
+			uri:      "otpauth://totp/Steam:gaben?secret=JBSWY3DPEHPK3PXP&encoder=steam",
+			wantType: account.TypeSteam,
+		},
+		{
+			name:     "yandex yaotp",
+			uri:      "otpauth://yaotp/Yandex:user?secret=JBSWY3DPEHPK3PXP&pin=5678",
+			wantType: account.TypeYandex,
+			wantPIN:  "5678",
+		},
+		{
+			name:       "motp",
+			uri:        "otpauth://motp/Legacy:ops?secret=0123456789abcdef&pin=1234&digits=6&period=10",
+			wantType:   account.TypeMOTP,
+			wantPIN:    "1234",
+			wantDigits: 6,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := otpauth.ParseURI(tc.uri)
+			if err != nil {
+				t.Fatalf("ParseURI() unexpected error: %v", err)
+			}
+
+			if got.Type != tc.wantType {
+				t.Errorf("Type = %q, want %q", got.Type, tc.wantType)
+			}
+
+			if got.Counter != tc.wantCounter {
+				t.Errorf("Counter = %d, want %d", got.Counter, tc.wantCounter)
+			}
+
+			if got.PIN != tc.wantPIN {
+				t.Errorf("PIN = %q, want %q", got.PIN, tc.wantPIN)
+			}
+
+			if tc.wantDigits != 0 && got.Digits != tc.wantDigits {
+				t.Errorf("Digits = %d, want %d", got.Digits, tc.wantDigits)
+			}
+
+			if err := got.Normalize(); err != nil {
+				t.Fatalf("Normalize() unexpected error: %v", err)
+			}
+
+			formatted := otpauth.FormatURI(got)
+
+			reparsed, err := otpauth.ParseURI(formatted)
+			if err != nil {
+				t.Fatalf("round-trip ParseURI(%q) failed: %v", formatted, err)
+			}
+
+			if reparsed.Type != tc.wantType {
+				t.Errorf("round-trip Type = %q, want %q", reparsed.Type, tc.wantType)
+			}
+		})
+	}
+}
+
 func TestParseURI_ErrorRedaction(t *testing.T) {
 	t.Parallel()
 
-	const canaryURI = "otpauth://hotp/SecretService:alice?secret=CANARYSECRETBASE32&issuer=SecretService"
+	const canaryURI = "otpauth://bogus/SecretService:alice?secret=CANARYSECRETBASE32&issuer=SecretService"
 
 	_, err := otpauth.ParseURI(canaryURI)
 	if err == nil {
-		t.Fatal("expected error for unsupported hotp URI")
+		t.Fatal("expected error for unsupported bogus URI")
 	}
 
 	if strings.Contains(err.Error(), "CANARYSECRETBASE32") ||

@@ -2075,3 +2075,178 @@ func TestTUILockClearsDeleteAndPreservesEnrollHook(t *testing.T) {
 		t.Fatal("expected preserved readEnrollClip hook to be called")
 	}
 }
+
+func TestSchemeForms(t *testing.T) {
+	for _, entry := range []account.Entry{
+		{Type: account.TypeHOTP, Counter: 42, Secret: testCopySecret},
+		{Type: account.TypeSteam, Secret: testCopySecret},
+		{Type: account.TypeYandex, PIN: "0123", Secret: testCopySecret},
+		{Type: account.TypeMOTP, PIN: "1234", Secret: "0123456789abcdef"},
+	} {
+		t.Run(string(entry.Type), func(t *testing.T) {
+			m := newEditTestModel(t, nil)
+			entry.Issuer = testGitHubIssuer
+			m.readEnrollClip = func() (*account.Entry, error) { return &entry, nil }
+			m.startAdd()
+			m.submitEdit()
+
+			if m.edit != nil {
+				t.Fatal(m.edit.err)
+			}
+
+			m.startEdit()
+			m.edit.issuer.SetValue("Renamed")
+			m.submitEdit()
+
+			if m.edit != nil {
+				t.Fatalf("label edit failed: %s", m.edit.err)
+			}
+
+			entry.Issuer = "Renamed"
+			if err := entry.Normalize(); err != nil {
+				t.Fatal(err)
+			}
+
+			got, ok := m.unlocked.Get(entry.Label())
+
+			entry.CreatedAt = got.CreatedAt
+			if !ok || got != entry {
+				t.Fatal("scheme settings changed")
+			}
+		})
+	}
+}
+
+func TestHOTPCopy(t *testing.T) {
+	old := writeClipboard
+
+	t.Cleanup(func() { writeClipboard = old })
+	path := t.TempDir() + "/vault.enc"
+
+	v, err := vault.NewVault(path, "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := v.Add(account.Entry{Type: account.TypeHOTP, Issuer: testGitHubIssuer, Secret: testCopySecret, Counter: 42}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	stale, err := vault.OpenExisting(path, "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m := newTUIModel(v.List())
+	m.unlocked = v
+
+	detail := ansi.Strip(m.detail(30))
+	if !strings.Contains(detail, "Counter") || !strings.Contains(detail, "42") ||
+		strings.Contains(detail, "seconds left") {
+		t.Fatal("expected HOTP counter in detail")
+	}
+
+	writes := 0
+	writeClipboard = func(string) error { writes++; return nil }
+
+	m.copySelected(false, false)
+
+	if writes != 1 || m.accounts[0].Counter != 43 || !strings.Contains(m.toast, "Copied") ||
+		strings.Contains(m.toast, "valid") {
+		t.Fatal("incorrect HOTP copy or toast")
+	}
+
+	// A concurrent save must survive a failed clipboard write and rollback.
+	writeClipboard = func(string) error {
+		other, err := vault.OpenExisting(path, "password")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := other.SetPins([]string{testGitHubIssuer}); err != nil {
+			t.Fatal(err)
+		}
+
+		return errClipboardWrite
+	}
+
+	if cmd := m.copySelected(false, true); cmd != nil ||
+		!strings.Contains(m.toast, "could not be restored") ||
+		m.accounts[0].Counter != 44 {
+		t.Fatal("failed rollback was not reported")
+	}
+
+	writeClipboard = func(string) error { writes++; return nil }
+	m = newTUIModel(stale.List())
+
+	m.unlocked = stale
+	if cmd := m.copySelected(false, true); cmd != nil || writes != 1 ||
+		!strings.Contains(m.toast, vault.ErrVaultChanged.Error()) {
+		t.Fatal("stale copy did not stop with an error")
+	}
+}
+
+func TestEditSchemeFields(t *testing.T) {
+	m := newEditTestModel(t, []account.Entry{{Issuer: testGitHubIssuer, Secret: testCopySecret}})
+	m.startEdit()
+	ed := m.edit
+	ed.setFocus(editFieldType)
+	ed.cycleSelector(1)
+	ed.moveFocus(-1)
+
+	if ed.kind != account.TypeHOTP || ed.activeInput() != &ed.period {
+		t.Fatal("expected counter field")
+	}
+
+	ed.period.SetValue("-1")
+	m.submitEdit()
+
+	if ed.err == "" || ed.confirmSensitive {
+		t.Fatal("accepted invalid counter")
+	}
+
+	ed.period.SetValue("42")
+	m.submitEdit()
+
+	if !ed.confirmSensitive || m.accounts[0].Type != account.TypeTOTP {
+		t.Fatal("type change did not require confirmation")
+	}
+
+	m.submitEdit()
+
+	if m.accounts[0].Counter != 42 || m.accounts[0].Type != account.TypeHOTP {
+		t.Fatal("HOTP counter lost")
+	}
+
+	m.startEdit()
+	ed = m.edit
+	ed.setFocus(editFieldType)
+	ed.cycleSelector(1)
+	ed.cycleSelector(1)
+	ed.moveFocus(1)
+
+	if ed.activeInput() != &ed.pin {
+		t.Fatal("expected PIN field")
+	}
+
+	ed.pin.SetValue("0192")
+
+	if strings.Contains(ansi.Strip(m.editView()), "0192") {
+		t.Fatal("PIN exposed")
+	}
+
+	m.submitEdit()
+	m.submitEdit()
+
+	if m.accounts[0].PIN != "0192" || m.accounts[0].Counter != 0 || m.accounts[0].Digits != 8 {
+		t.Fatal("wrong Yandex settings")
+	}
+
+	m.startEdit()
+	m.edit.pin.SetValue("0000")
+	m.submitEdit()
+
+	if m.edit == nil || !m.edit.confirmSensitive {
+		t.Fatal("PIN edit was not confirmed")
+	}
+}

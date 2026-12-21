@@ -29,14 +29,9 @@ func parseFobBackup(data []byte) ([]account.Entry, int, error) {
 
 	var backup struct {
 		Items []struct {
-			CreatedAt time.Time `json:"created_at"`
-			Digits    *int      `json:"digits"`
-			Period    *int      `json:"period"`
-			Issuer    string    `json:"issuer"`
-			Account   string    `json:"account"`
-			Secret    string    `json:"secret"`
-			Algorithm string    `json:"algorithm"`
-			PinOrder  int       `json:"pin_order"`
+			Digits *int `json:"digits"`
+			Period *int `json:"period"`
+			account.Entry
 		} `json:"items"`
 		Version int `json:"version"`
 	}
@@ -47,56 +42,24 @@ func parseFobBackup(data []byte) ([]account.Entry, int, error) {
 	entries := make([]account.Entry, len(backup.Items))
 	for i := range backup.Items {
 		item := &backup.Items[i]
-		entries[i] = account.Entry{
-			Issuer:    item.Issuer,
-			Account:   item.Account,
-			Secret:    item.Secret,
-			Algorithm: account.Algorithm(item.Algorithm),
-			Digits:    optionalParam(item.Digits, account.DefaultDigits),
-			Period:    optionalParam(item.Period, account.DefaultPeriod),
-			PinOrder:  item.PinOrder,
-			CreatedAt: item.CreatedAt,
-		}
+		entries[i] = item.Entry
+		entries[i].ApplyDefaults()
+		entries[i].Digits = optionalParam(item.Digits, entries[i].Digits)
+		entries[i].Period = optionalParam(item.Period, entries[i].Period)
 	}
 
 	return entries, 0, nil
 }
 
 func formatFobBackup(entries []account.Entry) ([]byte, error) {
-	type fobItem struct {
-		CreatedAt time.Time         `json:"created_at,omitzero"`
-		Issuer    string            `json:"issuer"`
-		Account   string            `json:"account,omitempty"`
-		Secret    string            `json:"secret"`
-		Algorithm account.Algorithm `json:"algorithm"`
-		Digits    int               `json:"digits"`
-		Period    int               `json:"period"`
-		PinOrder  int               `json:"pin_order,omitzero"`
-	}
-
-	items := make([]fobItem, len(entries))
-	for i := range entries {
-		e := &entries[i]
-		items[i] = fobItem{
-			Issuer:    e.Issuer,
-			Account:   e.Account,
-			Secret:    e.Secret,
-			Algorithm: e.Algorithm,
-			Digits:    e.Digits,
-			Period:    e.Period,
-			PinOrder:  e.PinOrder,
-			CreatedAt: e.CreatedAt,
-		}
-	}
-
 	out := struct {
-		ExportedAt time.Time `json:"exported_at"`
-		Items      []fobItem `json:"items"`
-		Version    int       `json:"version"`
+		ExportedAt time.Time       `json:"exported_at"`
+		Items      []account.Entry `json:"items"`
+		Version    int             `json:"version"`
 	}{
 		Version:    1,
 		ExportedAt: time.Now().UTC(),
-		Items:      items,
+		Items:      entries,
 	}
 
 	return marshalIndentedJSON(out)

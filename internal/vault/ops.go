@@ -71,7 +71,8 @@ func newBatchIndex(items map[string]account.Entry, extra int) *batchIndex {
 		bySecret: make(map[string]string, len(items)+extra),
 	}
 
-	for key, item := range items {
+	for key := range items {
+		item := items[key]
 		idx.byLabel[key] = item
 		idx.recordSecret(item.Secret, item.Label())
 	}
@@ -420,6 +421,34 @@ func (v *Vault) ChangePassword(newPassword string) error {
 
 		return nil
 	})
+}
+
+// IncrementCounter advances an HOTP entry's counter by 1 and persists the vault.
+// It returns the updated entry.
+func (v *Vault) IncrementCounter(key string) (account.Entry, error) {
+	var updated account.Entry
+
+	err := v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+		item, ok := items[key]
+		if !ok {
+			return fmt.Errorf("%w: %s", ErrItemNotFound, key)
+		}
+
+		if item.EffectiveType() != account.TypeHOTP {
+			return fmt.Errorf("authenticator '%s' is not an HOTP entry", key)
+		}
+
+		item.Counter++
+		items[key] = item
+		updated = item
+
+		return nil
+	})
+	if err != nil {
+		return account.Entry{}, err
+	}
+
+	return updated, nil
 }
 
 // Get retrieves a single item by its unique key (Issuer or Issuer:Account).

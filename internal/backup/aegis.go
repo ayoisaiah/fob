@@ -5,18 +5,19 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"strings"
 	"uuid"
 
 	"golang.org/x/crypto/scrypt"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/otp"
 )
 
 const (
@@ -54,10 +55,12 @@ type aegisSlot struct {
 }
 
 type aegisInfo struct {
-	Secret string `json:"secret"`
-	Algo   string `json:"algo"`
-	Digits int    `json:"digits"`
-	Period int    `json:"period"`
+	PIN     string  `json:"pin,omitempty"`
+	Counter *uint64 `json:"counter,omitempty"`
+	Secret  string  `json:"secret"`
+	Algo    string  `json:"algo"`
+	Digits  int     `json:"digits"`
+	Period  int     `json:"period,omitzero"`
 }
 
 type aegisExportEntry struct {
@@ -321,7 +324,12 @@ var aegisFormat = Format{
 	},
 	Write: formatAegisBackup,
 	Encrypt: func(entries []account.Entry, password string) ([]byte, error) {
-		dbJSON, err := json.Marshal(buildAegisDB(entries))
+		db, err := buildAegisDB(entries)
+		if err != nil {
+			return nil, err
+		}
+
+		dbJSON, err := json.Marshal(db)
 		if err != nil {
 			return nil, err
 		}
@@ -331,21 +339,37 @@ var aegisFormat = Format{
 	},
 }
 
-func buildAegisDB(entries []account.Entry) aegisExportDB {
+func buildAegisDB(entries []account.Entry) (aegisExportDB, error) {
 	aegisEntries := make([]aegisExportEntry, len(entries))
 	for i := range entries {
 		e := &entries[i]
+
+		secret, algo := e.Secret, string(e.Algorithm)
+		if e.EffectiveType() == account.TypeMOTP {
+			key, err := otp.DecodeHexSecret(e.Secret)
+			if err != nil {
+				return aegisExportDB{}, fmt.Errorf("entry %d: %w", i+1, err)
+			}
+
+			secret = base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(key)
+			clear(key)
+
+			algo = "MD5"
+		}
+
 		aegisEntries[i] = aegisExportEntry{
-			Type:     "totp",
+			Type:     string(e.EffectiveType()),
 			UUID:     uuid.NewV4().String(),
 			Name:     e.Account,
 			Issuer:   e.Issuer,
 			Favorite: e.IsPinned(),
 			Info: aegisInfo{
-				Secret: e.Secret,
-				Algo:   string(e.Algorithm),
-				Digits: e.Digits,
-				Period: e.Period,
+				Secret:  secret,
+				Algo:    algo,
+				PIN:     e.PIN,
+				Counter: exportCounter(e),
+				Digits:  e.Digits,
+				Period:  e.Period,
 			},
 		}
 	}
@@ -353,10 +377,15 @@ func buildAegisDB(entries []account.Entry) aegisExportDB {
 	return aegisExportDB{
 		Version: 2,
 		Entries: aegisEntries,
-	}
+	}, nil
 }
 
 func formatAegisBackup(entries []account.Entry) ([]byte, error) {
+	db, err := buildAegisDB(entries)
+	if err != nil {
+		return nil, err
+	}
+
 	out := struct {
 		Header struct {
 			Slots  any `json:"slots"`
@@ -366,7 +395,7 @@ func formatAegisBackup(entries []account.Entry) ([]byte, error) {
 		Version int           `json:"version"`
 	}{
 		Version: 1,
-		DB:      buildAegisDB(entries),
+		DB:      db,
 	}
 
 	return marshalIndentedJSON(out)
@@ -387,10 +416,12 @@ func parseAegisBackup(
 	type aegisDB struct {
 		Entries []struct {
 			Info struct {
-				Digits *int   `json:"digits"`
-				Period *int   `json:"period"`
-				Secret string `json:"secret"`
-				Algo   string `json:"algo"`
+				PIN     string  `json:"pin"`
+				Counter *uint64 `json:"counter"`
+				Digits  *int    `json:"digits"`
+				Period  *int    `json:"period"`
+				Secret  string  `json:"secret"`
+				Algo    string  `json:"algo"`
 			} `json:"info"`
 			Type     string `json:"type"`
 			Name     string `json:"name"`
@@ -456,32 +487,36 @@ func parseAegisBackup(
 
 	skipped := 0
 
-	for i, e := range db.Entries {
-		if !strings.EqualFold(e.Type, "totp") {
+	for i := range db.Entries {
+		e := &db.Entries[i]
+
+		typ, ok := backupType(FormatAegis, e.Type, e.Info.Counter)
+		if !ok || e.Type == "" {
 			skipped++
 			continue
 		}
 
-		var algo account.Algorithm
-
-		if e.Info.Algo != "" {
-			var err error
-
-			algo, err = account.ParseAlgorithm(e.Info.Algo)
+		entry := account.Entry{
+			Type:      typ,
+			Issuer:    e.Issuer,
+			Account:   e.Name,
+			Secret:    e.Info.Secret,
+			Algorithm: account.Algorithm(e.Info.Algo),
+			PIN:       e.Info.PIN,
+			PinOrder:  boolToPinOrder(e.Favorite),
+		}
+		if typ == account.TypeMOTP {
+			key, err := otp.DecodeSecret(entry.Secret)
 			if err != nil {
 				return nil, 0, fmt.Errorf("entry %d: %w", i+1, err)
 			}
+
+			entry.Secret = hex.EncodeToString(key)
+			clear(key)
 		}
 
-		entries = append(entries, account.Entry{
-			Issuer:    strings.TrimSpace(e.Issuer),
-			Account:   strings.TrimSpace(e.Name),
-			Secret:    e.Info.Secret,
-			Algorithm: algo,
-			Digits:    optionalParam(e.Info.Digits, account.DefaultDigits),
-			Period:    optionalParam(e.Info.Period, account.DefaultPeriod),
-			PinOrder:  boolToPinOrder(e.Favorite),
-		})
+		applyBackupSettings(&entry, e.Info.Digits, e.Info.Period, e.Info.Counter)
+		entries = append(entries, entry)
 	}
 
 	return entries, skipped, nil

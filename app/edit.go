@@ -1,23 +1,117 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/ayoisaiah/fob/internal/account"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/urfave/cli/v3"
+
+	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/apperr"
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
+
+func newEditCmd() *cli.Command {
+	return &cli.Command{
+		Name:      "edit",
+		Category:  categoryAccounts,
+		Usage:     "Change an authenticator's OTP settings",
+		ArgsUsage: "<query>",
+		Flags:     append(otpFlags(), newYesFlag()),
+		Action:    editAction,
+	}
+}
+
+func editAction(_ context.Context, cmd *cli.Command) error {
+	query := strings.TrimSpace(cmd.Args().First())
+	if cmd.Args().Len() != 1 || query == "" ||
+		!slices.ContainsFunc(
+			[]string{"type", "counter", "pin", "digits", "period", "algo"},
+			cmd.IsSet,
+		) {
+		return apperr.WithExitCode(
+			exitUsage,
+			errors.New("specify one authenticator and at least one OTP setting"),
+		)
+	}
+
+	return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+		item, err := resolveTargetItem(v, query)
+		if err != nil {
+			return err
+		}
+
+		if err := applyOTPFlags(cmd, &item); err != nil {
+			return err
+		}
+
+		if err := item.Normalize(); err != nil {
+			return err
+		}
+
+		if !cmd.Bool(flagYesName) {
+			ok, err := confirm(
+				cmd.ErrWriter,
+				"Change OTP settings for "+item.Label()+"?",
+				localize.T("tui.edit.otp_warning"),
+				"Save",
+				apperr.WithExitCode(exitUsage, errors.New("non-interactive edits require --yes")),
+			)
+			if err != nil {
+				return err
+			}
+
+			if !ok {
+				return apperr.WithExitCode(exitCancelled, errors.New("edit cancelled"))
+			}
+		}
+
+		if _, err := v.Update(item.Label(), item); err != nil {
+			return err
+		}
+
+		fmt.Fprintln(cmd.ErrWriter, "Updated", item.Label())
+
+		return nil
+	})
+}
+
+func usesPIN(t account.Type) bool { return t == account.TypeYandex || t == account.TypeMOTP }
+
+func variableAlgorithm(t account.Type) bool {
+	return t == account.TypeTOTP || t == account.TypeHOTP
+}
+
+func entryForType(original *account.Entry, typ account.Type) account.Entry {
+	item := *original
+	if typ != original.EffectiveType() {
+		if !variableAlgorithm(typ) || !variableAlgorithm(original.EffectiveType()) {
+			item.Algorithm = ""
+			item.Digits = 0
+		}
+
+		item.Type = typ
+		item.Period = 0
+		item.Counter = 0
+		item.PIN = ""
+		item.ApplyDefaults()
+	}
+
+	return item
+}
 
 const (
 	editFieldIssuer = iota
@@ -26,6 +120,8 @@ const (
 	editFieldAlgorithm
 	editFieldDigits
 	editFieldPeriod
+	editFieldType
+	editFieldPIN
 	editFieldCount
 )
 
@@ -42,22 +138,28 @@ const (
 )
 
 var (
+	editTypes = []account.Type{
+		account.TypeTOTP,
+		account.TypeHOTP,
+		account.TypeSteam,
+		account.TypeYandex,
+		account.TypeMOTP,
+	}
 	editAlgorithms = []account.Algorithm{account.AlgoSHA1, account.AlgoSHA256, account.AlgoSHA512}
 	editDigits     = []int{6, 7, 8}
 )
 
 type editState struct {
-	target           string
-	origSecret       string
-	origAlgo         account.Algorithm
 	err              string
-	issuer           textinput.Model
+	target           string
+	kind             account.Type
 	account          textinput.Model
+	issuer           textinput.Model
 	secret           textinput.Model
 	period           textinput.Model
+	pin              textinput.Model
+	original         account.Entry
 	focus            int
-	origDigits       int
-	origPeriod       int
 	algoIdx          int
 	digitsIdx        int
 	showSecret       bool
@@ -76,38 +178,63 @@ func newEditInput(value string, t *theme) textinput.Model {
 }
 
 func newFormState(it *account.Entry, t *theme) *editState {
-	algoIdx := max(0, slices.Index(editAlgorithms, it.Algorithm))
-	digitsIdx := max(0, slices.Index(editDigits, it.Digits))
-
-	period := it.Period
-	if period <= 0 {
-		period = defaultTOTPPeriod
-	}
-
 	secret := newEditInput(it.Secret, t)
 	secret.EchoMode = textinput.EchoPassword
 	secret.EchoCharacter = '•'
 
 	ed := &editState{
-		target:     it.Label(),
-		origSecret: it.Secret,
-		origAlgo:   it.Algorithm,
-		origDigits: it.Digits,
-		origPeriod: period,
-		issuer:     newEditInput(it.Issuer, t),
-		account:    newEditInput(it.Account, t),
-		secret:     secret,
-		period:     newEditInput(strconv.Itoa(period), t),
-		algoIdx:    algoIdx,
-		digitsIdx:  digitsIdx,
+		target:   it.Label(),
+		original: *it,
+		pin:      newEditInput("", t),
+		issuer:   newEditInput(it.Issuer, t),
+		account:  newEditInput(it.Account, t),
+		secret:   secret,
+		period:   newEditInput("", t),
 	}
-	ed.period.CharLimit = editPeriodMaxLen
+	ed.pin.EchoMode = textinput.EchoPassword
+	ed.pin.EchoCharacter = '•'
+	ed.setType(it.EffectiveType())
 	ed.issuer.Placeholder = localize.T("tui.edit.issuer_placeholder")
 	ed.account.Placeholder = localize.T("tui.edit.account_placeholder")
 	ed.secret.Placeholder = localize.T("tui.edit.secret_placeholder")
-	ed.period.Placeholder = "30"
 
 	return ed
+}
+
+func (e *editState) setType(typ account.Type) {
+	e.kind = typ
+	item := entryForType(&e.original, typ)
+	e.algoIdx = max(0, slices.Index(editAlgorithms, item.Algorithm))
+	e.digitsIdx = max(0, slices.Index(editDigits, item.Digits))
+	e.pin.SetValue(item.PIN)
+
+	e.period.CharLimit = 0
+	if typ == account.TypeHOTP {
+		e.period.Placeholder = "0"
+		e.period.SetValue(strconv.FormatUint(item.Counter, 10))
+	} else {
+		e.period.Placeholder = "30"
+		e.period.SetValue(strconv.Itoa(item.Period))
+		e.period.CharLimit = editPeriodMaxLen
+	}
+}
+
+func (e *editState) moveFocus(step int) {
+	idx := e.focus
+	for {
+		idx = (idx + step + editFieldCount) % editFieldCount
+		if idx == editFieldPIN && !usesPIN(e.kind) {
+			continue
+		}
+
+		if idx >= editFieldAlgorithm && idx <= editFieldPeriod && !variableAlgorithm(e.kind) {
+			continue
+		}
+
+		e.setFocus(idx)
+
+		return
+	}
 }
 
 func (m *tuiModel) startEdit() tea.Cmd {
@@ -124,20 +251,8 @@ func (m *tuiModel) startEdit() tea.Cmd {
 }
 
 func (m *tuiModel) startAdd() tea.Cmd {
-	entry := m.settings.defaults
-	if entry.Algorithm == "" {
-		entry.Algorithm = account.AlgoSHA1
-	}
-
-	if entry.Digits == 0 {
-		entry.Digits = account.DefaultDigits
-	}
-
-	if entry.Period == 0 {
-		entry.Period = account.DefaultPeriod
-	}
-
 	var (
+		entry    account.Entry
 		fromClip bool
 		clipErr  error
 	)
@@ -147,12 +262,13 @@ func (m *tuiModel) startAdd() tea.Cmd {
 
 		clipEntry, clipErr = m.readEnrollClip()
 		if clipEntry != nil {
-			applyParsedEntry(&entry, clipEntry)
+			entry = *clipEntry
 
 			fromClip = true
 		}
 	}
 
+	applyEnrollmentDefaults(&entry, &m.settings.defaults)
 	ed := newFormState(&entry, &m.theme)
 	ed.creating = true
 	ed.fromClipboard = fromClip
@@ -185,7 +301,7 @@ func (e *editState) resize(termWidth int) {
 	cardWidth := min(editCardWidth, max(1, termWidth-editCardBorderPad))
 	w := editInputWidthFor(cardWidth)
 
-	for _, in := range []*textinput.Model{&e.issuer, &e.account, &e.secret, &e.period} {
+	for _, in := range []*textinput.Model{&e.issuer, &e.account, &e.secret, &e.period, &e.pin} {
 		in.SetWidth(w)
 		in.SetCursor(in.Position())
 	}
@@ -197,8 +313,11 @@ func (e *editState) setFocus(idx int) {
 	e.account.Blur()
 	e.secret.Blur()
 	e.period.Blur()
+	e.pin.Blur()
 
 	switch idx {
+	case editFieldPIN:
+		e.pin.Focus()
 	case editFieldIssuer:
 		e.issuer.Focus()
 	case editFieldAccount:
@@ -212,6 +331,8 @@ func (e *editState) setFocus(idx int) {
 
 func (e *editState) activeInput() *textinput.Model {
 	switch e.focus {
+	case editFieldPIN:
+		return &e.pin
 	case editFieldIssuer:
 		return &e.issuer
 	case editFieldAccount:
@@ -227,6 +348,8 @@ func (e *editState) activeInput() *textinput.Model {
 
 func (e *editState) cycleSelector(step int) {
 	switch e.focus {
+	case editFieldType:
+		e.setType(editTypes[(slices.Index(editTypes, e.kind)+step+len(editTypes))%len(editTypes)])
 	case editFieldAlgorithm:
 		e.algoIdx = (e.algoIdx + step + len(editAlgorithms)) % len(editAlgorithms)
 	case editFieldDigits:
@@ -234,16 +357,55 @@ func (e *editState) cycleSelector(step int) {
 	}
 }
 
-func (e *editState) sensitiveChanged() bool {
-	period, err := strconv.Atoi(strings.TrimSpace(e.period.Value()))
-	if err != nil {
-		return true
+func (e *editState) candidate() (account.Entry, error) {
+	item := entryForType(&e.original, e.kind)
+	item.Issuer = strings.TrimSpace(e.issuer.Value())
+	item.Account = strings.TrimSpace(e.account.Value())
+
+	item.Secret = e.secret.Value()
+	if variableAlgorithm(e.kind) {
+		item.Algorithm = editAlgorithms[e.algoIdx]
+		item.Digits = editDigits[e.digitsIdx]
 	}
 
-	return otp.NormalizeSecret(e.secret.Value()) != e.origSecret ||
-		editAlgorithms[e.algoIdx] != e.origAlgo ||
-		editDigits[e.digitsIdx] != e.origDigits ||
-		period != e.origPeriod
+	if usesPIN(e.kind) {
+		item.PIN = e.pin.Value()
+	}
+
+	switch e.kind {
+	case account.TypeHOTP:
+		counter, err := strconv.ParseUint(strings.TrimSpace(e.period.Value()), 10, 64)
+		if err != nil {
+			return item, errors.New("invalid HOTP counter")
+		}
+
+		item.Counter = counter
+	case account.TypeSteam, account.TypeYandex, account.TypeMOTP:
+	// These schemes keep their original or default settings.
+	case account.TypeTOTP:
+		period, err := strconv.Atoi(strings.TrimSpace(e.period.Value()))
+		if err != nil || period <= 0 {
+			return item, otp.ErrInvalidPeriod
+		}
+
+		item.Period = period
+	}
+
+	err := item.Normalize()
+
+	return item, err
+}
+
+func (e *editState) sensitiveChanged() bool {
+	item, err := e.candidate()
+
+	return err != nil || item.EffectiveType() != e.original.EffectiveType() ||
+		item.Secret != e.original.Secret ||
+		item.Algorithm != e.original.Algorithm ||
+		item.Digits != e.original.Digits ||
+		item.Period != e.original.Period ||
+		item.Counter != e.original.Counter ||
+		item.PIN != e.original.PIN
 }
 
 func (e *editState) sensitiveFocused() bool {
@@ -252,11 +414,14 @@ func (e *editState) sensitiveFocused() bool {
 
 func (e *editState) toggleSecret() {
 	e.showSecret = !e.showSecret
+
+	mode := textinput.EchoPassword
 	if e.showSecret {
-		e.secret.EchoMode = textinput.EchoNormal
-	} else {
-		e.secret.EchoMode = textinput.EchoPassword
+		mode = textinput.EchoNormal
 	}
+
+	e.secret.EchoMode = mode
+	e.pin.EchoMode = mode
 }
 
 func (m *tuiModel) editKey(msg tea.KeyPressMsg) tea.Cmd {
@@ -278,20 +443,20 @@ func (m *tuiModel) editKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "tab", keyDown, "ctrl+n":
 		ed.err = ""
 		ed.confirmSensitive = false
-		ed.setFocus((ed.focus + 1) % editFieldCount)
+		ed.moveFocus(1)
 
 		return nil
 	case "shift+tab", keyUp, "ctrl+p":
 		ed.err = ""
 		ed.confirmSensitive = false
-		ed.setFocus((ed.focus - 1 + editFieldCount) % editFieldCount)
+		ed.moveFocus(-1)
 
 		return nil
 	case "ctrl+r":
 		ed.toggleSecret()
 		return nil
 	case editSelectorLeftKey, "h":
-		if ed.focus == editFieldAlgorithm || ed.focus == editFieldDigits {
+		if ed.activeInput() == nil {
 			ed.err = ""
 			ed.confirmSensitive = false
 			ed.cycleSelector(-1)
@@ -299,7 +464,7 @@ func (m *tuiModel) editKey(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 	case "right", "l", " ":
-		if ed.focus == editFieldAlgorithm || ed.focus == editFieldDigits {
+		if ed.activeInput() == nil {
 			ed.err = ""
 			ed.confirmSensitive = false
 			ed.cycleSelector(1)
@@ -356,35 +521,21 @@ func (m *tuiModel) submitEdit() {
 		return
 	}
 
-	issuer := strings.TrimSpace(ed.issuer.Value())
-	acct := strings.TrimSpace(ed.account.Value())
-	secret := ed.secret.Value()
-
-	if issuer == "" {
+	if strings.TrimSpace(ed.issuer.Value()) == "" {
 		ed.err = localize.T("tui.edit.issuer_empty")
 		ed.setFocus(editFieldIssuer)
 
 		return
 	}
 
-	if err := account.ValidateLabelLength(issuer, acct); err != nil {
-		ed.err = err.Error()
-		return
-	}
-
-	period, err := strconv.Atoi(strings.TrimSpace(ed.period.Value()))
+	candidate, err := ed.candidate()
 	if err != nil {
-		ed.err = localize.T("tui.edit.period_invalid")
-		ed.setFocus(editFieldPeriod)
-
-		return
-	}
-
-	digits := editDigits[ed.digitsIdx]
-	algo := editAlgorithms[ed.algoIdx]
-
-	if err := otp.ValidateParams(secret, period, digits); err != nil {
 		ed.err = err.Error()
+		if errors.Is(err, otp.ErrInvalidPeriod) {
+			ed.err = localize.T("tui.edit.period_invalid")
+			ed.setFocus(editFieldPeriod)
+		}
+
 		return
 	}
 
@@ -399,14 +550,6 @@ func (m *tuiModel) submitEdit() {
 	}
 
 	if ed.creating {
-		candidate := account.Entry{
-			Issuer:    issuer,
-			Account:   acct,
-			Secret:    otp.NormalizeSecret(secret),
-			Algorithm: algo,
-			Digits:    digits,
-			Period:    period,
-		}
 		if err := m.unlocked.Add(candidate, false); err != nil {
 			ed.err = err.Error()
 			return
@@ -416,20 +559,6 @@ func (m *tuiModel) submitEdit() {
 
 		return
 	}
-
-	oldItem, ok := m.unlocked.Get(ed.target)
-	if !ok {
-		ed.err = vault.ErrItemNotFound.Error()
-		return
-	}
-
-	candidate := oldItem
-	candidate.Issuer = issuer
-	candidate.Account = acct
-	candidate.Secret = otp.NormalizeSecret(secret)
-	candidate.Algorithm = algo
-	candidate.Digits = digits
-	candidate.Period = period
 
 	updated, err := m.unlocked.Update(ed.target, candidate)
 	if err != nil {
@@ -519,19 +648,50 @@ func (m *tuiModel) editView() string {
 		rows = append(rows, t.dim.Background(t.panel).Render(subtitle))
 	}
 
-	rows = append(rows,
+	item := entryForType(&ed.original, ed.kind)
+
+	algo, digits := string(item.Algorithm), strconv.Itoa(item.Digits)
+	if variableAlgorithm(ed.kind) {
+		algo = renderSelector(editFieldAlgorithm, string(editAlgorithms[ed.algoIdx]))
+		digits = renderSelector(editFieldDigits, strconv.Itoa(editDigits[ed.digitsIdx]))
+	}
+
+	label := localize.T("tui.edit.period")
+	if ed.kind == account.TypeHOTP {
+		label = localize.T("tui.detail.counter")
+	}
+
+	periodVal := ed.period.View()
+	if !variableAlgorithm(ed.kind) {
+		periodVal = strconv.Itoa(item.Period) + "s"
+	}
+
+	period := labelStyle(editFieldPeriod).Render(label) + periodVal
+
+	rows = append(
+		rows,
 		"",
 		labelStyle(editFieldIssuer).Render(localize.T("tui.edit.issuer"))+ed.issuer.View(),
 		labelStyle(editFieldAccount).Render(localize.T("tui.edit.account"))+ed.account.View(),
 		"",
 		otpHeader,
 		labelStyle(editFieldSecret).Render(localize.T("tui.edit.secret"))+ed.secret.View(),
-		labelStyle(editFieldAlgorithm).Render(localize.T("tui.edit.algorithm"))+
-			renderSelector(editFieldAlgorithm, string(editAlgorithms[ed.algoIdx])),
-		labelStyle(editFieldDigits).Render(localize.T("tui.edit.digits"))+
-			renderSelector(editFieldDigits, strconv.Itoa(editDigits[ed.digitsIdx])),
-		labelStyle(editFieldPeriod).Render(localize.T("tui.edit.period"))+ed.period.View(),
-		"",
+		labelStyle(editFieldAlgorithm).Render(localize.T("tui.edit.algorithm"))+algo,
+		labelStyle(editFieldDigits).Render(localize.T("tui.edit.digits"))+digits,
+		period,
+		labelStyle(
+			editFieldType,
+		).Render(localize.T("tui.detail.type"))+
+			renderSelector(
+				editFieldType,
+				strings.ToUpper(string(ed.kind)),
+			),
+	)
+	if usesPIN(ed.kind) {
+		rows = append(rows, labelStyle(editFieldPIN).Render("PIN")+ed.pin.View())
+	}
+
+	rows = append(rows, "",
 		shortcut(
 			"tab/↑↓",
 			localize.T("tui.help.move"),

@@ -109,6 +109,7 @@ Run 'fob <command> --help' for more information on a command.
     clear_leave = "clear / leave"
 
   [tui.toast]
+    copied = "✓ Copied {{.Label}}"
     copied_valid_for = "✓ Copied {{.Label}} · valid for {{.Seconds}}s"
     copied_valid_in = "✓ Copied {{.Label}} · valid in {{.Seconds}}s"
     waiting_next = "Waiting {{.Seconds}}s for next code…"
@@ -169,6 +170,7 @@ Run 'fob <command> --help' for more information on a command.
   [tui.detail]
     next = "next {{.Code}}"
     type = "Type"
+    counter = "Counter"
     period = "Period"
     digits = "Digits"
     algorithm = "Algorithm"

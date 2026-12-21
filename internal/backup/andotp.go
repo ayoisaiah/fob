@@ -26,13 +26,14 @@ const (
 )
 
 type andOTPEntry struct {
-	Digits    *int   `json:"digits"`
-	Period    *int   `json:"period"`
-	Secret    string `json:"secret"`
-	Issuer    string `json:"issuer"`
-	Label     string `json:"label"`
-	Type      string `json:"type"`
-	Algorithm string `json:"algorithm"`
+	Counter   *uint64 `json:"counter"`
+	Digits    *int    `json:"digits"`
+	Period    *int    `json:"period"`
+	Secret    string  `json:"secret"`
+	Issuer    string  `json:"issuer"`
+	Label     string  `json:"label"`
+	Type      string  `json:"type"`
+	Algorithm string  `json:"algorithm"`
 }
 
 var andOTPFormat = Format{
@@ -83,7 +84,8 @@ func parseAndOTPBackup(
 	skipped := 0
 
 	for i, item := range raw {
-		if item.Type != "" && !strings.EqualFold(item.Type, "TOTP") {
+		typ, ok := backupType(FormatAndOTP, item.Type, item.Counter)
+		if !ok {
 			skipped++
 			continue
 		}
@@ -99,14 +101,15 @@ func parseAndOTPBackup(
 			}
 		}
 
-		entries = append(entries, account.Entry{
+		entry := account.Entry{
+			Type:      typ,
 			Issuer:    strings.TrimSpace(item.Issuer),
 			Account:   strings.TrimSpace(item.Label),
 			Secret:    item.Secret,
 			Algorithm: algo,
-			Digits:    optionalParam(item.Digits, account.DefaultDigits),
-			Period:    optionalParam(item.Period, account.DefaultPeriod),
-		})
+		}
+		applyBackupSettings(&entry, item.Digits, item.Period, item.Counter)
+		entries = append(entries, entry)
 	}
 
 	return entries, skipped, nil
@@ -114,14 +117,15 @@ func parseAndOTPBackup(
 
 func formatAndOTPBackup(entries []account.Entry) ([]byte, error) {
 	type exportEntry struct {
-		Secret    string `json:"secret"`
-		Issuer    string `json:"issuer"`
-		Label     string `json:"label"`
-		Type      string `json:"type"`
-		Algorithm string `json:"algorithm"`
-		Thumbnail string `json:"thumbnail"`
-		Digits    int    `json:"digits"`
-		Period    int    `json:"period"`
+		Counter   *uint64 `json:"counter,omitempty"`
+		Secret    string  `json:"secret"`
+		Issuer    string  `json:"issuer"`
+		Label     string  `json:"label"`
+		Type      string  `json:"type"`
+		Algorithm string  `json:"algorithm"`
+		Thumbnail string  `json:"thumbnail"`
+		Digits    int     `json:"digits"`
+		Period    int     `json:"period,omitzero"`
 	}
 
 	out := make([]exportEntry, len(entries))
@@ -132,7 +136,8 @@ func formatAndOTPBackup(entries []account.Entry) ([]byte, error) {
 			Issuer:    e.Issuer,
 			Label:     e.Account,
 			Digits:    e.Digits,
-			Type:      totpType,
+			Type:      strings.ToUpper(string(e.EffectiveType())),
+			Counter:   exportCounter(e),
 			Algorithm: string(e.Algorithm),
 			Period:    e.Period,
 			Thumbnail: "Default",
