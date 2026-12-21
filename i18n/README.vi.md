@@ -26,7 +26,7 @@
 - **Nhiều kho lưu trữ & Keychain**: Tách biệt tài khoản theo nhiều kho và tùy chọn mở khóa qua keychain của hệ điều hành.
 - **Sao lưu đa định dạng**: Nhập và xuất `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth` và bản di chuyển Google Authenticator.
 
-`fob` chỉ hỗ trợ TOTP (không hỗ trợ HOTP, Steam Guard hoặc đồng bộ đám mây).
+`fob` hỗ trợ TOTP, HOTP, Steam Guard, Yandex.Key (`yaotp`) và mOTP (không hỗ trợ đồng bộ đám mây).
 
 ## ⚡ Cài đặt
 

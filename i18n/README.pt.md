@@ -26,7 +26,7 @@
 - **Cofres nomeados e chaveiro**: Isole contas em múltiplos cofres e desbloqueie opcionalmente pelo chaveiro do sistema operacional.
 - **Backups multiformato**: Importe e exporte backups `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth` e migração do Google Authenticator.
 
-`fob` suporta apenas TOTP (HOTP, Steam Guard e sincronização na nuvem não são suportados).
+`fob` suporta TOTP, HOTP, Steam Guard, Yandex.Key (`yaotp`) e mOTP (sincronização na nuvem não é suportada).
 
 ## ⚡ Instalação
 

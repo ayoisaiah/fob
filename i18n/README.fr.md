@@ -26,7 +26,7 @@
 - **Coffres nommés & trousseau** : Séparez vos comptes dans plusieurs coffres et déverrouillez-les optionnellement via le trousseau du système.
 - **Sauvegardes multi-formats** : Importez et exportez des sauvegardes `fob`, `aegis`, `2fas`, `stratum`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `otpauth` et de migration Google Authenticator.
 
-`fob` prend uniquement en charge TOTP (HOTP, Steam Guard et la synchronisation cloud ne sont pas pris en charge).
+`fob` prend en charge TOTP, HOTP, Steam Guard, Yandex.Key (`yaotp`) et mOTP (la synchronisation cloud n'est pas prise en charge).
 
 ## ⚡ Installation
 
