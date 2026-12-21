@@ -527,7 +527,7 @@ func TestPinAndNavigation(t *testing.T) {
 	check := func(issuer string) {
 		t.Helper()
 
-		height := m.listHeight(m.bottom())
+		height := m.listHeight(m.footer())
 		if it := m.rows[m.cursor].item; it == nil || it.Issuer != issuer || m.cursor < m.offset ||
 			m.cursor >= m.offset+height-m.effectiveListHeaderHeight(height) {
 			t.Fatal("selection missing or out of view")
@@ -740,7 +740,7 @@ func TestCompactDetail(t *testing.T) {
 		m := newTUIAt([]account.Entry{it}, func() time.Time { return time.Unix(55, 0) })
 		m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 
-		pane := ansi.Strip(m.detail(m.listHeight(m.bottom())))
+		pane := ansi.Strip(m.detail(m.listHeight(m.footer())))
 		if lipgloss.Width(pane) != paneWidth || !strings.Contains(pane, "5s left") ||
 			!strings.Contains(pane, "y copy & quit") {
 			t.Fatal("compact pane clipped")
@@ -2317,5 +2317,31 @@ func TestClipboardCleanupOnExit(t *testing.T) {
 				t.Fatalf("expected cleanup in %s, got %s", want, delay)
 			}
 		})
+	}
+}
+
+func TestEditConfirmationFitsNarrowTerminal(t *testing.T) {
+	t.Parallel()
+
+	m := newTUIModel(
+		[]account.Entry{
+			{
+				Issuer:    testGitHubIssuer,
+				Secret:    testCopySecret,
+				Period:    30,
+				Digits:    6,
+				Algorithm: account.AlgoSHA1,
+			},
+		},
+	)
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
+	m.startEdit()
+	m.edit.period.SetValue("60")
+	m.submitEdit()
+	view := m.View().Content
+	assertFitsTerminal(t, view, 40, 20)
+
+	if !strings.Contains(ansi.Strip(view), "confirm") {
+		t.Fatal("missing sensitive edit confirmation")
 	}
 }

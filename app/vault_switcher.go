@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"path/filepath"
-	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -15,10 +14,8 @@ import (
 )
 
 const (
-	vaultCardWidth     = 48
-	vaultCardBorderPad = 4
-	vaultCardPadX      = 2
-	maxVisibleVaults   = 10
+	vaultCardWidth   = 48
+	maxVisibleVaults = 10
 )
 
 type vaultSwitcherState struct {
@@ -274,18 +271,13 @@ func (m *tuiModel) vaultSwitcherView() string {
 	}
 
 	t := m.theme
-	cardWidth := min(vaultCardWidth, max(1, m.width-vaultCardBorderPad))
+	cardWidth := min(vaultCardWidth, max(1, m.width-cardBorderPad))
 
 	const borderWidth = 2
 
-	innerWidth := max(1, cardWidth-2*vaultCardPadX-borderWidth)
+	innerWidth := max(1, cardWidth-2*cardPadX-borderWidth)
 
-	shortcut := func(k, desc string) string {
-		return t.accent.Background(t.panel).
-			Render(k) +
-			" " + t.body.Background(t.panel).
-			Render(desc)
-	}
+	shortcut := t.shortcut
 	sep := t.dim.Background(t.panel).Render(" · ")
 
 	var rows []string
@@ -352,16 +344,5 @@ func (m *tuiModel) vaultSwitcherView() string {
 		rows = append(rows, "", t.body.Background(t.panel).Foreground(t.urgent).Render(sw.err))
 	}
 
-	card := lipgloss.NewStyle().
-		Background(t.panel).
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(t.accentColor).
-		Padding(1, vaultCardPadX).
-		Width(cardWidth).
-		Render(strings.Join(rows, "\n"))
-
-	return lipgloss.NewStyle().
-		MaxWidth(m.width).
-		MaxHeight(m.height).
-		Render(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card))
+	return m.dialog(rows, cardWidth, t.accentColor)
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -775,7 +776,7 @@ func (m *tuiModel) scroll() {
 		return
 	}
 
-	height := m.listHeight(m.bottom())
+	height := m.listHeight(m.footer())
 	height -= m.effectiveListHeaderHeight(height)
 	earliest := max(0, m.cursor-height+1)
 
@@ -794,8 +795,38 @@ func (m *tuiModel) tooSmallView() string {
 		Render(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, msg))
 }
 
-func (m *tuiModel) bottom() string {
-	return m.footer()
+const (
+	cardBorderPad = 4
+	cardPadX      = 2
+)
+
+func (t *theme) shortcut(k, desc string) string {
+	return t.accent.Background(t.panel).Render(k) + " " + t.body.Background(t.panel).Render(desc)
+}
+
+func (m *tuiModel) dialog(rows []string, width int, border color.Color) string {
+	style := lipgloss.NewStyle().
+		Background(m.theme.panel).
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(border).
+		Width(width)
+	render := func(padY int) string { return style.Padding(padY, cardPadX).Render(strings.Join(rows, "\n")) }
+	// Count wrapped lines before dropping padding and optional blank rows.
+	card := render(1)
+	if lipgloss.Height(card) > m.height {
+		card = render(0)
+	}
+
+	if lipgloss.Height(card) > m.height {
+		rows = slices.DeleteFunc(rows, func(row string) bool { return row == "" })
+		card = render(0)
+	}
+
+	if lipgloss.Height(card) > m.height {
+		return m.tooSmallView()
+	}
+
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, card)
 }
 
 func (m *tuiModel) View() tea.View {
@@ -817,7 +848,7 @@ func (m *tuiModel) View() tea.View {
 	case m.screen == screenQR:
 		content = m.qrView()
 	default:
-		footer := m.bottom()
+		footer := m.footer()
 		height := m.listHeight(footer)
 
 		var main string
