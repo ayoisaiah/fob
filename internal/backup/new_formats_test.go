@@ -48,12 +48,12 @@ func TestEnteEncryptedBackupRoundTrip(t *testing.T) {
 			t.Fatalf("Parse(ente %s) failed: %v", format, err)
 		}
 
-		if skipped != 0 || len(parsed) != len(entries) {
+		if len(skipped) != 0 || len(parsed) != len(entries) {
 			t.Fatalf(
 				"Parse(ente %s) got %d (skipped %d), want %d",
 				format,
 				len(parsed),
-				skipped,
+				len(skipped),
 				len(entries),
 			)
 		}
@@ -138,8 +138,8 @@ func TestFreeOTPParsing(t *testing.T) {
 		t.Fatalf("Parse(freeotp) failed: %v", err)
 	}
 
-	if skipped != 1 || len(entries) != 1 {
-		t.Fatalf("got %d entries (skipped %d), want 1 (skipped 1)", len(entries), skipped)
+	if len(skipped) != 1 || len(entries) != 1 {
+		t.Fatalf("got %d entries (skipped %d), want 1 (skipped 1)", len(entries), len(skipped))
 	}
 
 	if entries[0].Issuer != testGitHubIssuer || entries[0].Account != "work@example.com" ||
@@ -205,8 +205,8 @@ func TestAndOTPEncryptedAndFiltering(t *testing.T) {
 		t.Fatalf("Parse(andotp encrypted) failed: %v", err)
 	}
 
-	if skipped != 0 || len(parsed) != len(entries) {
-		t.Fatalf("got %d entries (skipped %d), want %d", len(parsed), skipped, len(entries))
+	if len(skipped) != 0 || len(parsed) != len(entries) {
+		t.Fatalf("got %d entries (skipped %d), want %d", len(parsed), len(skipped), len(entries))
 	}
 
 	for i, want := range entries {
@@ -241,11 +241,11 @@ func TestAndOTPEncryptedAndFiltering(t *testing.T) {
 				t.Fatalf("Parse(andotp plaintext) failed: %v", err)
 			}
 
-			if skipped != 1 || len(got) != 1 || got[0].Issuer != testGitHubIssuer {
+			if len(skipped) != 1 || len(got) != 1 || got[0].Issuer != testGitHubIssuer {
 				t.Fatalf(
 					"got %d entries, skipped %d, want only GitHub and one skipped",
 					len(got),
-					skipped,
+					len(skipped),
 				)
 			}
 
@@ -282,7 +282,7 @@ Root,Steam,gamer,pw,,,steam://` + testBackupSecret + `
 			t.Fatalf("Parse(keepassxc csv) failed: %v", err)
 		}
 
-		if skipped != 0 || len(entries) != 3 || entries[2].Type != account.TypeSteam ||
+		if len(skipped) != 0 || len(entries) != 3 || entries[2].Type != account.TypeSteam ||
 			entries[2].Digits != 5 {
 			t.Fatal("expected a Steam entry from the steam URI")
 		}
@@ -334,8 +334,8 @@ Root,Steam,gamer,pw,,,steam://` + testBackupSecret + `
 			t.Fatalf("Parse(keepassxc xml) failed: %v", err)
 		}
 
-		if skipped != 0 || len(entries) != 2 {
-			t.Fatalf("got %d entries (skipped %d), want 2 (skipped 0)", len(entries), skipped)
+		if len(skipped) != 0 || len(entries) != 2 {
+			t.Fatalf("got %d entries (skipped %d), want 2 (skipped 0)", len(entries), len(skipped))
 		}
 
 		if entries[0].Issuer != testGitHubIssuer || entries[0].Secret != testBackupSecret {
@@ -358,10 +358,11 @@ Root,Steam,gamer,pw,,,steam://` + testBackupSecret + `
 			prefix := field + "</Key><Value>"
 			bad := strings.Replace(xmlData, prefix+value, prefix+testBackupSecret, 1)
 
-			_, _, err := backup.Parse([]byte(bad), backup.FormatAuto, nil)
-			if err == nil || !strings.Contains(err.Error(), field) ||
-				strings.Contains(err.Error(), testBackupSecret) {
-				t.Errorf("expected sanitized error for %s", field)
+			got, skipped, err := backup.Parse([]byte(bad), backup.FormatAuto, nil)
+			if err != nil || len(got) != 1 || len(skipped) != 1 ||
+				!strings.Contains(skipped[0].Reason, field) ||
+				strings.Contains(skipped[0].Reason, testBackupSecret) {
+				t.Errorf("expected sanitized skip for %s: got=%d skipped=%+v err=%v", field, len(got), skipped, err)
 			}
 		}
 	})

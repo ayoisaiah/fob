@@ -18,13 +18,13 @@ var freeOTPFormat = Format{
 	Aliases:    []string{"freeotp+", "freeotp-plus"},
 	Types:      totpHOTPTypes,
 	MaxCounter: math.MaxInt64,
-	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
+	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, []SkippedEntry, error) {
 		return parseFreeOTPBackup(data)
 	},
 	Write: formatFreeOTPBackup,
 }
 
-func parseFreeOTPBackup(data []byte) ([]account.Entry, int, error) {
+func parseFreeOTPBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 	//nolint:tagliatelle // FreeOTP+ uses camelCase JSON keys.
 	var backup struct {
 		Tokens []struct {
@@ -40,23 +40,27 @@ func parseFreeOTPBackup(data []byte) ([]account.Entry, int, error) {
 		} `json:"tokens"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil {
-		return nil, 0, errors.New("invalid FreeOTP+ JSON backup")
+		return nil, nil, errors.New("invalid FreeOTP+ JSON backup")
 	}
 
 	if backup.Tokens == nil {
-		return nil, 0, errors.New("invalid FreeOTP+ JSON backup")
+		return nil, nil, errors.New("invalid FreeOTP+ JSON backup")
 	}
 
-	var entries []account.Entry
-
-	skipped := 0
+	var (
+		entries []account.Entry
+		skipped []SkippedEntry
+	)
 
 	for i := range backup.Tokens {
 		tok := &backup.Tokens[i]
+		issuer := cmp.Or(strings.TrimSpace(tok.IssuerExt), strings.TrimSpace(tok.IssuerInt))
+		accountName := strings.TrimSpace(tok.Label)
+		name := entryName(issuer, accountName, i+1)
 
-		typ, ok := backupType(totpHOTPTypes, tok.Type, tok.Counter)
-		if !ok {
-			skipped++
+		typ, reason := parseBackupType(totpHOTPTypes, tok.Type, tok.Counter)
+		if reason != "" {
+			skipped = append(skipped, SkippedEntry{Name: name, Reason: reason})
 			continue
 		}
 
@@ -67,7 +71,8 @@ func parseFreeOTPBackup(data []byte) ([]account.Entry, int, error) {
 
 			algo, err = account.ParseAlgorithm(tok.Algo)
 			if err != nil {
-				return nil, 0, fmt.Errorf("token %d: %w", i+1, err)
+				skipped = append(skipped, SkippedEntry{Name: name, Reason: err.Error()})
+				continue
 			}
 		}
 
@@ -82,8 +87,8 @@ func parseFreeOTPBackup(data []byte) ([]account.Entry, int, error) {
 
 		entry := account.Entry{
 			Type:      typ,
-			Issuer:    cmp.Or(strings.TrimSpace(tok.IssuerExt), strings.TrimSpace(tok.IssuerInt)),
-			Account:   strings.TrimSpace(tok.Label),
+			Issuer:    issuer,
+			Account:   accountName,
 			Secret:    secret,
 			Algorithm: algo,
 		}

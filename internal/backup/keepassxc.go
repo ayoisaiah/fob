@@ -18,13 +18,13 @@ var keePassXCFormat = Format{
 	Name:    FormatKeePassXC,
 	Aliases: []string{"keepass"},
 	Types:   []account.Type{account.TypeTOTP, account.TypeSteam},
-	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
+	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, []SkippedEntry, error) {
 		return parseKeePassXCBackup(data)
 	},
 	Write: formatKeePassXCCSV,
 }
 
-func parseKeePassXCBackup(data []byte) ([]account.Entry, int, error) {
+func parseKeePassXCBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 	if isKeePassXCXML(data) {
 		return parseKeePassXCXML(data)
 	}
@@ -60,12 +60,12 @@ func isKeePassXCCSV(data []byte) bool {
 	return false
 }
 
-func parseKeePassXCCSV(data []byte) ([]account.Entry, int, error) {
+func parseKeePassXCCSV(data []byte) ([]account.Entry, []SkippedEntry, error) {
 	r := csv.NewReader(bytes.NewReader(data))
 
 	header, err := r.Read()
 	if err != nil {
-		return nil, 0, errors.New("invalid KeePassXC CSV backup")
+		return nil, nil, errors.New("invalid KeePassXC CSV backup")
 	}
 
 	colIndex := make(map[string]int, len(header))
@@ -75,15 +75,17 @@ func parseKeePassXCCSV(data []byte) ([]account.Entry, int, error) {
 
 	totpIdx, ok := colIndex["totp"]
 	if !ok {
-		return nil, 0, errors.New("KeePassXC CSV backup is missing TOTP column")
+		return nil, nil, errors.New("KeePassXC CSV backup is missing TOTP column")
 	}
 
 	titleIdx, hasTitle := colIndex["title"]
 	userIdx, hasUser := colIndex["username"]
 
-	var entries []account.Entry
+	var (
+		entries []account.Entry
+		skipped []SkippedEntry
+	)
 
-	skipped := 0
 	rowNum := 1
 
 	for {
@@ -93,7 +95,7 @@ func parseKeePassXCCSV(data []byte) ([]account.Entry, int, error) {
 		}
 
 		if err != nil {
-			return nil, 0, fmt.Errorf("row %d: invalid KeePassXC CSV backup", rowNum+1)
+			return nil, nil, fmt.Errorf("row %d: invalid KeePassXC CSV backup", rowNum+1)
 		}
 
 		rowNum++
@@ -118,11 +120,18 @@ func parseKeePassXCCSV(data []byte) ([]account.Entry, int, error) {
 
 		entry, skip, err := parseTOTPValue(totp, title, username)
 		if err != nil {
-			return nil, 0, fmt.Errorf("row %d: %w", rowNum, err)
+			skipped = append(skipped, SkippedEntry{
+				Name:   entryName(title, username, rowNum),
+				Reason: err.Error(),
+			})
+			continue
 		}
 
 		if skip {
-			skipped++
+			skipped = append(skipped, SkippedEntry{
+				Name:   entryName(title, username, rowNum),
+				Reason: "unsupported OTP type",
+			})
 			continue
 		}
 
@@ -150,19 +159,18 @@ type keePassXMLEntry struct {
 	} `xml:"String"`
 }
 
-func parseKeePassXCXML(data []byte) ([]account.Entry, int, error) {
+func parseKeePassXCXML(data []byte) ([]account.Entry, []SkippedEntry, error) {
 	var file keePassXMLFile
 	if xml.Unmarshal(data, &file) != nil {
-		return nil, 0, errors.New("invalid KeePassXC XML backup")
+		return nil, nil, errors.New("invalid KeePassXC XML backup")
 	}
 
-	var entries []account.Entry
+	var (
+		entries []account.Entry
+		skipped []SkippedEntry
+	)
 
-	skipped := 0
-
-	if err := collectKeePassXMLGroup(&file.Root.Group, &entries, &skipped); err != nil {
-		return nil, 0, err
-	}
+	collectKeePassXMLGroup(&file.Root.Group, &entries, &skipped)
 
 	return entries, skipped, nil
 }
@@ -170,16 +178,23 @@ func parseKeePassXCXML(data []byte) ([]account.Entry, int, error) {
 func collectKeePassXMLGroup(
 	group *keePassXMLGroup,
 	entries *[]account.Entry,
-	skipped *int,
-) error {
+	skipped *[]SkippedEntry,
+) {
 	for i := range group.Entries {
-		entry, ok, skip, err := parseKeePassXMLEntry(&group.Entries[i])
+		entry, ok, skipEntry, err := parseKeePassXMLEntry(&group.Entries[i], i+1)
 		if err != nil {
-			return fmt.Errorf("entry %d: %w", i+1, err)
+			*skipped = append(*skipped, SkippedEntry{
+				Name:   skipEntry,
+				Reason: err.Error(),
+			})
+			continue
 		}
 
-		if skip {
-			*skipped++
+		if skipEntry != "" {
+			*skipped = append(*skipped, SkippedEntry{
+				Name:   skipEntry,
+				Reason: "unsupported OTP type",
+			})
 			continue
 		}
 
@@ -189,15 +204,14 @@ func collectKeePassXMLGroup(
 	}
 
 	for i := range group.Groups {
-		if err := collectKeePassXMLGroup(&group.Groups[i], entries, skipped); err != nil {
-			return err
-		}
+		collectKeePassXMLGroup(&group.Groups[i], entries, skipped)
 	}
-
-	return nil
 }
 
-func parseKeePassXMLEntry(e *keePassXMLEntry) (entry account.Entry, ok, skip bool, err error) {
+func parseKeePassXMLEntry(
+	e *keePassXMLEntry,
+	index int,
+) (entry account.Entry, ok bool, skipName string, err error) {
 	fields := make(map[string]string, len(e.Strings))
 	for _, s := range e.Strings {
 		fields[s.Key] = strings.TrimSpace(s.Value)
@@ -205,19 +219,24 @@ func parseKeePassXMLEntry(e *keePassXMLEntry) (entry account.Entry, ok, skip boo
 
 	title := fields["Title"]
 	username := fields["UserName"]
+	name := entryName(title, username, index)
 
 	if otp := fields["otp"]; otp != "" {
 		entry, skip, err := parseTOTPValue(otp, title, username)
 		if err != nil {
-			return account.Entry{}, false, false, err
+			return account.Entry{}, false, name, err
 		}
 
-		return entry, !skip, skip, nil
+		if skip {
+			return account.Entry{}, false, name, nil
+		}
+
+		return entry, true, "", nil
 	}
 
 	secret := fields["TimeOtp-Secret-Base32"]
 	if secret == "" {
-		return account.Entry{}, false, false, nil
+		return account.Entry{}, false, "", nil
 	}
 
 	digits := account.DefaultDigits
@@ -225,7 +244,7 @@ func parseKeePassXMLEntry(e *keePassXMLEntry) (entry account.Entry, ok, skip boo
 	if raw := fields["TimeOtp-Length"]; raw != "" {
 		v, err := strconv.Atoi(raw)
 		if err != nil {
-			return account.Entry{}, false, false, errors.New("invalid TimeOtp-Length")
+			return account.Entry{}, false, name, errors.New("invalid TimeOtp-Length")
 		}
 
 		digits = v
@@ -236,7 +255,7 @@ func parseKeePassXMLEntry(e *keePassXMLEntry) (entry account.Entry, ok, skip boo
 	if raw := fields["TimeOtp-Period"]; raw != "" {
 		v, err := strconv.Atoi(raw)
 		if err != nil {
-			return account.Entry{}, false, false, errors.New("invalid TimeOtp-Period")
+			return account.Entry{}, false, name, errors.New("invalid TimeOtp-Period")
 		}
 
 		period = v
@@ -249,7 +268,7 @@ func parseKeePassXMLEntry(e *keePassXMLEntry) (entry account.Entry, ok, skip boo
 
 		algo, err = account.ParseAlgorithm(strings.TrimPrefix(raw, "HMAC-"))
 		if err != nil {
-			return account.Entry{}, false, false, err
+			return account.Entry{}, false, name, err
 		}
 	}
 
@@ -260,7 +279,7 @@ func parseKeePassXMLEntry(e *keePassXMLEntry) (entry account.Entry, ok, skip boo
 		Digits:    digits,
 		Period:    period,
 		Algorithm: algo,
-	}, true, false, nil
+	}, true, "", nil
 }
 
 func formatKeePassXCCSV(entries []account.Entry) ([]byte, error) {

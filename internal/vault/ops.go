@@ -6,13 +6,17 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
 )
 
-var ErrItemNotFound = errors.New("authenticator not found in vault")
+var (
+	ErrItemNotFound = errors.New("authenticator not found in vault")
+	ErrImportStrict = errors.New("strict import aborted because entries would be left out or renamed")
+)
 
 func errDuplicateSecret(label string) error {
 	return fmt.Errorf("an authenticator with this secret key already exists: %s", label)
@@ -22,8 +26,24 @@ func errDuplicateAuth(label string) error {
 	return fmt.Errorf("authenticator '%s' already exists; use --force to overwrite", label)
 }
 
+// RenamedEntry records an entry imported under a new label because its
+// original label was already used by a different secret.
+type RenamedEntry struct {
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Reason string `json:"reason"`
+}
+
+// SkippedEntry records an entry left out during import.
+type SkippedEntry struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
 // ImportResult summarizes the outcome of importing a batch of accounts.
 type ImportResult struct {
+	Renamed    []RenamedEntry
+	Skipped    []SkippedEntry
 	Imported   int
 	Duplicates int
 }
@@ -34,30 +54,32 @@ type ImportStatus int
 const (
 	ImportStatusNew ImportStatus = iota
 	ImportStatusDuplicate
-	ImportStatusConflict
+	ImportStatusRenamed
 )
 
 // ImportDiffEntry holds the comparison outcome for one normalized import entry.
 type ImportDiffEntry struct {
-	Label  string
-	Reason string
-	Status ImportStatus
+	Label    string
+	NewLabel string
+	Reason   string
+	Status   ImportStatus
 }
 
 // ImportDiff summarizes a vault-aware import preview without modifying the vault.
 type ImportDiff struct {
 	Entries    []ImportDiffEntry
+	Renamed    []RenamedEntry
+	Skipped    []SkippedEntry
 	New        int
 	Duplicates int
-	Conflicts  int
 }
 
 type matchKind int
 
 const (
 	matchNew       matchKind = iota
-	matchDuplicate           // same label and same secret
-	matchConflict            // same label with new secret, or same secret under another label
+	matchDuplicate           // secret already exists under any label
+	matchRename              // same label with a different secret
 )
 
 type batchIndex struct {
@@ -91,25 +113,46 @@ func (idx *batchIndex) recordSecret(secret, label string) {
 	}
 }
 
-func (idx *batchIndex) classify(entry *account.Entry) (matchKind, string, bool) {
-	label := entry.Label()
-	existing, labelExists := idx.byLabel[label]
-	secretLabel, secretExists := idx.bySecret[entry.Secret]
+func (idx *batchIndex) classify(entry *account.Entry) (matchKind, string) {
+	if secretLabel, secretExists := idx.bySecret[entry.Secret]; secretExists {
+		return matchDuplicate, secretLabel
+	}
 
-	switch {
-	case labelExists && existing.Secret == entry.Secret:
-		return matchDuplicate, "", true
-	case labelExists:
-		return matchConflict, "", true
-	case secretExists:
-		return matchConflict, secretLabel, false
-	default:
-		return matchNew, "", false
+	if _, labelExists := idx.byLabel[entry.Label()]; labelExists {
+		return matchRename, ""
+	}
+
+	return matchNew, ""
+}
+
+func nextFreeEntry(idx *batchIndex, entry *account.Entry) account.Entry {
+	base := *entry
+
+	for n := 2; ; n++ {
+		candidate := base
+		if base.Account == "" {
+			candidate.Account = strconv.Itoa(n)
+		} else {
+			candidate.Account = fmt.Sprintf("%s (%d)", base.Account, n)
+		}
+
+		if _, exists := idx.byLabel[candidate.Label()]; !exists {
+			return candidate
+		}
 	}
 }
 
+func safeEntryName(entry *account.Entry, index int) string {
+	label := entry.Label()
+	if label != "" {
+		return label
+	}
+
+	return fmt.Sprintf("entry %d", index)
+}
+
 // CompareImport validates entries and classifies each one against the vault's
-// current contents as new, duplicate, or conflict without modifying the vault.
+// current contents as new, duplicate, renamed, or skipped without modifying the vault.
 func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
 	idx := newBatchIndex(v.Items, len(entries))
 	diff := ImportDiff{
@@ -119,32 +162,47 @@ func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
 	for i := range entries {
 		entry := entries[i]
 		if err := entry.Normalize(); err != nil {
-			return ImportDiff{}, fmt.Errorf("OTP entry %d: %w", i+1, err)
+			diff.Skipped = append(diff.Skipped, SkippedEntry{
+				Name:   safeEntryName(&entry, i+1),
+				Reason: err.Error(),
+			})
+			continue
 		}
 
 		label := entry.Label()
-		kind, secretLabel, labelExists := idx.classify(&entry)
+		kind, secretLabel := idx.classify(&entry)
 
 		switch kind {
 		case matchDuplicate:
 			diff.Duplicates++
-			diff.Entries = append(diff.Entries, ImportDiffEntry{
-				Label:  label,
-				Reason: "Already exists",
-				Status: ImportStatusDuplicate,
-			})
-		case matchConflict:
-			diff.Conflicts++
 
-			reason := "Same secret as " + secretLabel
-			if labelExists {
-				reason = "Same label, different secret"
+			reason := "Already exists"
+			if secretLabel != "" && secretLabel != label {
+				reason = "Same secret as " + secretLabel
 			}
 
 			diff.Entries = append(diff.Entries, ImportDiffEntry{
 				Label:  label,
 				Reason: reason,
-				Status: ImportStatusConflict,
+				Status: ImportStatusDuplicate,
+			})
+		case matchRename:
+			candidate := nextFreeEntry(idx, &entry)
+			newLabel := candidate.Label()
+
+			diff.New++
+			diff.Renamed = append(diff.Renamed, RenamedEntry{
+				From:   label,
+				To:     newLabel,
+				Reason: "same name, different secret",
+			})
+
+			idx.add(newLabel, &candidate)
+			diff.Entries = append(diff.Entries, ImportDiffEntry{
+				Label:    label,
+				NewLabel: newLabel,
+				Reason:   "same name, different secret",
+				Status:   ImportStatusRenamed,
 			})
 		case matchNew:
 			diff.New++
@@ -170,25 +228,48 @@ func (v *Vault) Add(entry account.Entry, force bool) error {
 	})
 }
 
+// AddBatch validates, normalizes, and stores every entry in one atomic vault update,
+// failing without modifying the vault if any label or secret already exists.
+func (v *Vault) AddBatch(entries []account.Entry) error {
+	return v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+		for i := range entries {
+			if err := stageItem(items, &entries[i], false); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
 // PreviewImport validates a batch of imported accounts without saving or modifying the vault.
-func PreviewImport(entries []account.Entry, skipDuplicates bool) (ImportResult, error) {
-	return stageImport(make(map[string]account.Entry), entries, skipDuplicates)
+func PreviewImport(entries []account.Entry) (ImportResult, error) {
+	return stageImport(make(map[string]account.Entry), entries)
 }
 
 // Import checks and saves a batch of imported accounts in one vault update.
-// When skipDuplicates is true, entries with an existing label or secret are skipped instead of failing.
-func (v *Vault) Import(entries []account.Entry, skipDuplicates bool) (ImportResult, error) {
+// Entries whose secret already exists are skipped as duplicates; entries whose label
+// collides with a different secret are renamed. When strict is true, nothing is saved
+// if any entry would be left out or renamed.
+func (v *Vault) Import(entries []account.Entry, strict bool) (ImportResult, error) {
 	var res ImportResult
 
 	err := v.update(func(items map[string]account.Entry, _ *[]Slot) error {
 		var err error
 
-		res, err = stageImport(items, entries, skipDuplicates)
+		res, err = stageImport(items, entries)
+		if err != nil {
+			return err
+		}
 
-		return err
+		if strict && (len(res.Renamed) > 0 || len(res.Skipped) > 0) {
+			return ErrImportStrict
+		}
+
+		return nil
 	})
 	if err != nil {
-		return ImportResult{}, err
+		return res, err
 	}
 
 	return res, nil
@@ -197,7 +278,6 @@ func (v *Vault) Import(entries []account.Entry, skipDuplicates bool) (ImportResu
 func stageImport(
 	items map[string]account.Entry,
 	entries []account.Entry,
-	skipDuplicates bool,
 ) (ImportResult, error) {
 	idx := newBatchIndex(items, len(entries))
 
@@ -217,25 +297,29 @@ func stageImport(
 		entry := entries[i]
 
 		if err := entry.Normalize(); err != nil {
-			return ImportResult{}, fmt.Errorf("OTP entry %d: %w", i+1, err)
+			res.Skipped = append(res.Skipped, SkippedEntry{
+				Name:   safeEntryName(&entry, i+1),
+				Reason: err.Error(),
+			})
+			continue
 		}
 
-		kind, secretLabel, labelExists := idx.classify(&entry)
-		if kind != matchNew {
-			if skipDuplicates {
-				res.Duplicates++
-				continue
-			}
+		origLabel := entry.Label()
+		kind, _ := idx.classify(&entry)
 
-			if labelExists {
-				return ImportResult{}, fmt.Errorf("OTP entry %d: duplicate account label", i+1)
-			}
-
-			return ImportResult{}, fmt.Errorf(
-				"OTP entry %d: %w",
-				i+1,
-				errDuplicateSecret(secretLabel),
-			)
+		switch kind {
+		case matchDuplicate:
+			res.Duplicates++
+			continue
+		case matchRename:
+			candidate := nextFreeEntry(idx, &entry)
+			res.Renamed = append(res.Renamed, RenamedEntry{
+				From:   origLabel,
+				To:     candidate.Label(),
+				Reason: "same name, different secret",
+			})
+			entry = candidate
+		case matchNew:
 		}
 
 		if entry.CreatedAt.IsZero() {

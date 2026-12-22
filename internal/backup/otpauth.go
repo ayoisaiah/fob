@@ -2,7 +2,6 @@ package backup
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -14,7 +13,7 @@ var otpauthFormat = Format{
 	Name:    FormatOTPAuth,
 	Aliases: []string{"uri"},
 	Types:   allOTPTypes,
-	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
+	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, []SkippedEntry, error) {
 		return parseLineBackup(data, FormatOTPAuth)
 	},
 	Write: func(entries []account.Entry) ([]byte, error) {
@@ -35,11 +34,13 @@ func formatOTPAuthBackup(entries []account.Entry) []byte {
 	return []byte(strings.Join(lines, "\n") + "\n")
 }
 
-func parseLineBackup(data []byte, format string) ([]account.Entry, int, error) {
-	var entries []account.Entry
+func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntry, error) {
+	var (
+		entries []account.Entry
+		skipped []SkippedEntry
+	)
 
 	batches := make(map[uint64]migrationBatch)
-	skipped := 0
 	lineNum := 0
 
 	for line := range bytes.SplitSeq(data, []byte("\n")) {
@@ -52,32 +53,35 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, int, error) {
 
 		if bytes.HasPrefix(line, []byte("otpauth-migration://")) {
 			if format == FormatOTPAuth {
-				return nil, 0, fmt.Errorf("line %d: %w", lineNum, otpauth.ErrInvalidScheme)
+				skipped = append(skipped, SkippedEntry{
+					Name:   fmt.Sprintf("line %d", lineNum),
+					Reason: otpauth.ErrInvalidScheme.Error(),
+				})
+				continue
 			}
 
 			batch, batchSkipped, err := parseGoogleMigrationURI(string(line), batches)
 			if err != nil {
-				return nil, 0, fmt.Errorf("line %d: %w", lineNum, err)
+				return nil, nil, fmt.Errorf("line %d: %w", lineNum, err)
 			}
 
 			entries = append(entries, batch...)
-			skipped += batchSkipped
+			skipped = append(skipped, batchSkipped...)
 
 			continue
 		}
 
 		if format == FormatGoogle {
-			return nil, 0, fmt.Errorf("line %d: %w", lineNum, errInvalidMigrationURI)
+			return nil, nil, fmt.Errorf("line %d: %w", lineNum, errInvalidMigrationURI)
 		}
 
 		o, err := parseBackupURI(string(line))
-		if errors.Is(err, otpauth.ErrUnsupportedType) {
-			skipped++
-			continue
-		}
-
 		if err != nil {
-			return nil, 0, fmt.Errorf("line %d: %w", lineNum, err)
+			skipped = append(skipped, SkippedEntry{
+				Name:   fmt.Sprintf("line %d", lineNum),
+				Reason: err.Error(),
+			})
+			continue
 		}
 
 		entries = append(entries, *o)
@@ -85,7 +89,7 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, int, error) {
 
 	for _, batch := range batches {
 		if uint64(len(batch.seen)) != batch.size {
-			return nil, 0, fmt.Errorf(
+			return nil, nil, fmt.Errorf(
 				"incomplete Google migration batch: received %d of %d parts",
 				len(batch.seen),
 				batch.size,

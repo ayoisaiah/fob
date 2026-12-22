@@ -60,36 +60,39 @@ func isEncryptedAndOTP(data []byte) bool {
 func parseAndOTPBackup(
 	data []byte,
 	passwordFn PasswordFunc,
-) ([]account.Entry, int, error) {
+) ([]account.Entry, []SkippedEntry, error) {
 	jsonData := data
 
 	if !bytes.HasPrefix(data, []byte("[")) {
 		if passwordFn == nil {
-			return nil, 0, errors.New("encrypted andOTP backups are not supported")
+			return nil, nil, errors.New("encrypted andOTP backups are not supported")
 		}
 
 		var err error
 
 		jsonData, err = decryptAndOTPBackup(data, passwordFn)
 		if err != nil {
-			return nil, 0, err
+			return nil, nil, err
 		}
 		defer clear(jsonData)
 	}
 
 	var raw []andOTPEntry
 	if unmarshalBackupJSON(jsonData, &raw) != nil {
-		return nil, 0, errors.New("invalid andOTP JSON backup")
+		return nil, nil, errors.New("invalid andOTP JSON backup")
 	}
 
-	var entries []account.Entry
-
-	skipped := 0
+	var (
+		entries []account.Entry
+		skipped []SkippedEntry
+	)
 
 	for i, item := range raw {
-		typ, ok := backupType(totpHOTPSteamTypes, item.Type, item.Counter)
-		if !ok {
-			skipped++
+		name := entryName(item.Issuer, item.Label, i+1)
+
+		typ, reason := parseBackupType(totpHOTPSteamTypes, item.Type, item.Counter)
+		if reason != "" {
+			skipped = append(skipped, SkippedEntry{Name: name, Reason: reason})
 			continue
 		}
 
@@ -100,7 +103,8 @@ func parseAndOTPBackup(
 
 			algo, err = account.ParseAlgorithm(item.Algorithm)
 			if err != nil {
-				return nil, 0, fmt.Errorf("entry %d: %w", i+1, err)
+				skipped = append(skipped, SkippedEntry{Name: name, Reason: err.Error()})
+				continue
 			}
 		}
 

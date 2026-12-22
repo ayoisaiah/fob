@@ -101,7 +101,87 @@ func printMoved(w io.Writer, label, srcVault, dstVault string) {
 	fmt.Fprintf(reportWriter(w), "%s %s (%s → %s)\n", check, label, srcVault, dstVault)
 }
 
-func printImportDiff(w io.Writer, diff *vault.ImportDiff, skipped int) {
+const maxDisplayLabelLen = 48
+
+func truncateLabel(s string) string {
+	r := []rune(s)
+	if len(r) <= maxDisplayLabelLen {
+		return s
+	}
+
+	return string(r[:maxDisplayLabelLen-1]) + "…"
+}
+
+func pluralAccount(n int) string {
+	if n == 1 {
+		return "account"
+	}
+
+	return "accounts"
+}
+
+func printImportSummary(
+	w io.Writer,
+	verb string,
+	count, duplicates int,
+	renamed []vault.RenamedEntry,
+	leftOut []vault.SkippedEntry,
+) {
+	if duplicates == 1 {
+		fmt.Fprintf(
+			w,
+			"%s %d %s. 1 was already in your vault.\n",
+			verb,
+			count,
+			pluralAccount(count),
+		)
+	} else if duplicates > 1 {
+		fmt.Fprintf(
+			w,
+			"%s %d %s. %d were already in your vault.\n",
+			verb,
+			count,
+			pluralAccount(count),
+			duplicates,
+		)
+	} else {
+		fmt.Fprintf(w, "%s %d %s.\n", verb, count, pluralAccount(count))
+	}
+
+	const columnPadding = 3
+
+	maxName := 0
+	for i := range renamed {
+		pair := truncateLabel(renamed[i].From) + " → " + truncateLabel(renamed[i].To)
+		maxName = max(maxName, lipgloss.Width(pair))
+	}
+
+	for i := range leftOut {
+		maxName = max(maxName, lipgloss.Width(truncateLabel(leftOut[i].Name)))
+	}
+
+	if len(renamed) > 0 {
+		fmt.Fprintf(w, "Renamed %d:\n", len(renamed))
+
+		for i := range renamed {
+			pair := truncateLabel(renamed[i].From) + " → " + truncateLabel(renamed[i].To)
+			pad := strings.Repeat(" ", maxName-lipgloss.Width(pair)+columnPadding)
+			fmt.Fprintf(w, "  %s%s%s\n", pair, pad, renamed[i].Reason)
+		}
+	}
+
+	if len(leftOut) > 0 {
+		fmt.Fprintf(w, "Left out %d:\n", len(leftOut))
+
+		for i := range leftOut {
+			name := truncateLabel(leftOut[i].Name)
+			pad := strings.Repeat(" ", maxName-lipgloss.Width(name)+columnPadding)
+			fmt.Fprintf(w, "  %s%s%s\n", name, pad, leftOut[i].Reason)
+		}
+	}
+}
+
+func printImportDiff(w io.Writer, diff *vault.ImportDiff, leftOut []vault.SkippedEntry) {
 	t := reportTheme()
 	out := reportWriter(w)
 
@@ -109,11 +189,21 @@ func printImportDiff(w io.Writer, diff *vault.ImportDiff, skipped int) {
 
 	maxLabel := 0
 	for i := range diff.Entries {
-		maxLabel = max(maxLabel, lipgloss.Width(diff.Entries[i].Label))
+		display := truncateLabel(diff.Entries[i].Label)
+		if diff.Entries[i].Status == vault.ImportStatusRenamed {
+			display += " → " + truncateLabel(diff.Entries[i].NewLabel)
+		}
+
+		maxLabel = max(maxLabel, lipgloss.Width(display))
+	}
+
+	for i := range leftOut {
+		maxLabel = max(maxLabel, lipgloss.Width(truncateLabel(leftOut[i].Name)))
 	}
 
 	for i := range diff.Entries {
 		e := &diff.Entries[i]
+		display := truncateLabel(e.Label)
 
 		var glyph, reason string
 
@@ -124,23 +214,32 @@ func printImportDiff(w io.Writer, diff *vault.ImportDiff, skipped int) {
 		case vault.ImportStatusDuplicate:
 			glyph = t.dim.Render("=")
 			reason = t.dim.Render(e.Reason)
-		case vault.ImportStatusConflict:
-			glyph = lipgloss.NewStyle().Foreground(t.urgent).Bold(true).Render("!")
+		case vault.ImportStatusRenamed:
+			display += " → " + truncateLabel(e.NewLabel)
+			glyph = lipgloss.NewStyle().Foreground(t.urgent).Bold(true).Render("~")
 			reason = lipgloss.NewStyle().Foreground(t.urgent).Render(e.Reason)
 		}
 
-		pad := strings.Repeat(" ", maxLabel-lipgloss.Width(e.Label)+columnPadding)
-		fmt.Fprintf(out, "  %s %s%s%s\n", glyph, e.Label, pad, reason)
+		pad := strings.Repeat(" ", maxLabel-lipgloss.Width(display)+columnPadding)
+		fmt.Fprintf(out, "  %s %s%s%s\n", glyph, display, pad, reason)
+	}
+
+	for i := range leftOut {
+		name := truncateLabel(leftOut[i].Name)
+		glyph := lipgloss.NewStyle().Foreground(t.urgent).Bold(true).Render("!")
+		reason := lipgloss.NewStyle().Foreground(t.urgent).Render(leftOut[i].Reason)
+		pad := strings.Repeat(" ", maxLabel-lipgloss.Width(name)+columnPadding)
+		fmt.Fprintf(out, "  %s %s%s%s\n", glyph, name, pad, reason)
 	}
 
 	summary := fmt.Sprintf(
-		"%d new · %d duplicate · %d conflict",
+		"%d new · %d duplicate · %d renamed",
 		diff.New,
 		diff.Duplicates,
-		diff.Conflicts,
+		len(diff.Renamed),
 	)
-	if skipped > 0 {
-		summary += fmt.Sprintf(" · %d skipped", skipped)
+	if len(leftOut) > 0 {
+		summary += fmt.Sprintf(" · %d left out", len(leftOut))
 	}
 
 	fmt.Fprintf(out, "\n  %s\n", summary)
@@ -227,23 +326,25 @@ func printListJSON(w io.Writer, items []account.Entry) error {
 }
 
 type importDryRunJSON struct {
-	Validated  int `json:"validated"`
-	Duplicates int `json:"duplicates"`
-	Skipped    int `json:"skipped"`
+	Renamed    []vault.RenamedEntry `json:"renamed,omitempty"`
+	LeftOut    []vault.SkippedEntry `json:"left_out,omitempty"`
+	Validated  int                  `json:"validated"`
+	Duplicates int                  `json:"duplicates"`
 }
 
 type importDiffEntryJSON struct {
-	Label  string `json:"label"`
-	Status string `json:"status"`
-	Reason string `json:"reason"`
+	Label    string `json:"label"`
+	NewLabel string `json:"new_label,omitempty"`
+	Status   string `json:"status"`
+	Reason   string `json:"reason"`
 }
 
 type importCompareJSON struct {
 	Entries    []importDiffEntryJSON `json:"entries"`
+	Renamed    []vault.RenamedEntry  `json:"renamed,omitempty"`
+	LeftOut    []vault.SkippedEntry  `json:"left_out,omitempty"`
 	New        int                   `json:"new"`
 	Duplicates int                   `json:"duplicates"`
-	Conflicts  int                   `json:"conflicts"`
-	Skipped    int                   `json:"skipped"`
 }
 
 type keychainStatusJSON struct {
@@ -251,7 +352,11 @@ type keychainStatusJSON struct {
 	Enabled bool   `json:"enabled"`
 }
 
-func printImportDiffJSON(w io.Writer, diff *vault.ImportDiff, skipped int) error {
+func printImportDiffJSON(
+	w io.Writer,
+	diff *vault.ImportDiff,
+	leftOut []vault.SkippedEntry,
+) error {
 	entries := make([]importDiffEntryJSON, len(diff.Entries))
 	for i := range diff.Entries {
 		e := &diff.Entries[i]
@@ -263,22 +368,23 @@ func printImportDiffJSON(w io.Writer, diff *vault.ImportDiff, skipped int) error
 			status = "new"
 		case vault.ImportStatusDuplicate:
 			status = "duplicate"
-		case vault.ImportStatusConflict:
-			status = "conflict"
+		case vault.ImportStatusRenamed:
+			status = "renamed"
 		}
 
 		entries[i] = importDiffEntryJSON{
-			Label:  e.Label,
-			Status: status,
-			Reason: e.Reason,
+			Label:    e.Label,
+			NewLabel: e.NewLabel,
+			Status:   status,
+			Reason:   e.Reason,
 		}
 	}
 
 	return writeJSON(w, importCompareJSON{
 		New:        diff.New,
 		Duplicates: diff.Duplicates,
-		Conflicts:  diff.Conflicts,
-		Skipped:    skipped,
+		Renamed:    diff.Renamed,
+		LeftOut:    leftOut,
 		Entries:    entries,
 	})
 }

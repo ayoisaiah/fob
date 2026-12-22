@@ -37,8 +37,8 @@ func newImportCmd() *cli.Command {
 				Usage:   fmt.Sprintf("Backup format (%s)", backup.FormatList(true)),
 			},
 			&cli.BoolFlag{
-				Name:  "skip-duplicates",
-				Usage: "Skip accounts whose label or secret already exists",
+				Name:  "strict",
+				Usage: "Fail and import nothing if any entry would be left out or renamed",
 			},
 			&cli.BoolFlag{
 				Name:  "dry-run",
@@ -188,10 +188,17 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 
 	password := func() (string, error) { return getBackupPassword(false) }
 
-	entries, skipped, err := backup.Parse(data, format.Name, password)
+	entries, parseSkipped, err := backup.Parse(data, format.Name, password)
 	if err != nil {
 		return err
 	}
+
+	leftOut := make([]vault.SkippedEntry, len(parseSkipped))
+	for i, s := range parseSkipped {
+		leftOut[i] = vault.SkippedEntry{Name: s.Name, Reason: s.Reason}
+	}
+
+	strict := cmd.Bool("strict")
 
 	if cmd.Bool("interactive") {
 		var cancelled bool
@@ -216,8 +223,6 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		}
 	}
 
-	skipDuplicates := cmd.Bool("skip-duplicates")
-
 	if dryRun {
 		if compare {
 			return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
@@ -226,71 +231,65 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 					return err
 				}
 
+				allLeftOut := append(leftOut, diff.Skipped...)
+
 				if jsonOut {
-					return printImportDiffJSON(cmd.Writer, &diff, skipped)
+					return printImportDiffJSON(cmd.Writer, &diff, allLeftOut)
 				}
 
-				printImportDiff(cmd.ErrWriter, &diff, skipped)
+				printImportDiff(cmd.ErrWriter, &diff, allLeftOut)
+
+				if strict && (len(diff.Renamed) > 0 || len(allLeftOut) > 0) {
+					return vault.ErrImportStrict
+				}
 
 				return nil
 			})
 		}
 
-		res, err := vault.PreviewImport(entries, skipDuplicates)
+		res, err := vault.PreviewImport(entries)
 		if err != nil {
 			return err
 		}
+
+		allLeftOut := append(leftOut, res.Skipped...)
 
 		if jsonOut {
 			return writeJSON(cmd.Writer, importDryRunJSON{
 				Validated:  res.Imported,
 				Duplicates: res.Duplicates,
-				Skipped:    skipped,
+				Renamed:    res.Renamed,
+				LeftOut:    allLeftOut,
 			})
 		}
 
-		if res.Duplicates > 0 {
-			fmt.Fprintf(
-				cmd.ErrWriter,
-				"Validated %d OTP accounts, skipped %d duplicates, %d unsupported entries. Vault not opened.\n",
-				res.Imported,
-				res.Duplicates,
-				skipped,
-			)
-		} else {
-			fmt.Fprintf(
-				cmd.ErrWriter,
-				"Validated %d OTP accounts, skipped %d unsupported entries. Vault not opened.\n",
-				res.Imported,
-				skipped,
-			)
+		printImportSummary(cmd.ErrWriter, "Validated", res.Imported, res.Duplicates, res.Renamed, allLeftOut)
+
+		if strict && (len(res.Renamed) > 0 || len(allLeftOut) > 0) {
+			return vault.ErrImportStrict
 		}
 
 		return nil
 	}
 
+	if strict && len(leftOut) > 0 {
+		printImportSummary(cmd.ErrWriter, "Imported", 0, 0, nil, leftOut)
+		return vault.ErrImportStrict
+	}
+
 	return withVault(cmd, true, func(_ *config.Config, v *vault.Vault) error {
-		res, err := v.Import(entries, skipDuplicates)
+		res, err := v.Import(entries, strict)
+		allLeftOut := append(leftOut, res.Skipped...)
+
 		if err != nil {
+			if errors.Is(err, vault.ErrImportStrict) {
+				printImportSummary(cmd.ErrWriter, "Imported", 0, res.Duplicates, res.Renamed, allLeftOut)
+			}
+
 			return err
 		}
 
-		if res.Duplicates > 0 {
-			fmt.Fprintf(
-				cmd.ErrWriter,
-				"Imported %d OTP accounts, skipped %d duplicates, %d unsupported entries.\n",
-				res.Imported,
-				res.Duplicates,
-				skipped,
-			)
-		} else {
-			fmt.Fprintf(
-				cmd.ErrWriter,
-				"Imported %d OTP accounts, skipped %d unsupported entries.\n",
-				res.Imported,
-				skipped,
-			)
-		}
+		printImportSummary(cmd.ErrWriter, "Imported", res.Imported, res.Duplicates, res.Renamed, allLeftOut)
 
 		return nil
 	})

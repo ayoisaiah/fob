@@ -287,7 +287,8 @@ func TestCLI_EndToEnd(t *testing.T) {
 	}
 
 	out, errOut, err = runFob("", "import", "--dry-run", file)
-	if err != nil || !strings.Contains(errOut, "Validated 1 OTP accounts, skipped 1") {
+	if err != nil || !strings.Contains(errOut, "Validated 1 account.") ||
+		!strings.Contains(errOut, "Left out 1:") {
 		t.Fatalf("preview: %s %s %v", out, errOut, err)
 	}
 
@@ -301,9 +302,9 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatalf("imported account: %s %v", out, err)
 	}
 
-	_, _, err = runFob("otpauth://totp/First?secret=MZXW6YTB\n"+backup, "import", "-")
+	_, _, err = runFob("otpauth://totp/First?secret=MZXW6YTB\n"+backup, "import", "--strict", "-")
 	if err == nil {
-		t.Fatal("expected conflict")
+		t.Fatal("expected strict import to fail when an entry is left out")
 	}
 
 	const wantAccounts = "Example:work\ngithub:personal\n"
@@ -436,7 +437,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 			fmtName,
 			exportFile,
 		)
-		if err != nil || !strings.Contains(errOut, "Imported 2 OTP accounts") {
+		if err != nil || !strings.Contains(errOut, "Imported 2 accounts.") {
 			t.Fatalf(
 				"import %s into %s failed: %v out=%q err=%q",
 				fmtName,
@@ -453,7 +454,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 		}
 	}
 
-	// 12. Export to stdout and re-import with --skip-duplicates
+	// 12. Export to stdout and re-import (duplicate skipping is now default)
 	exported, errOut, err := runFob(
 		"",
 		"export",
@@ -466,9 +467,9 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatalf("export to stdout failed: %v %s", err, errOut)
 	}
 
-	out, errOut, err = runFob(exported, "import", "--skip-duplicates", "-")
-	if err != nil || !strings.Contains(errOut, "Imported 0 OTP accounts, skipped 2 duplicates") {
-		t.Fatalf("import --skip-duplicates failed: %v out=%q err=%q", err, out, errOut)
+	out, errOut, err = runFob(exported, "import", "-")
+	if err != nil || !strings.Contains(errOut, "Imported 0 accounts. 2 were already in your vault.") {
+		t.Fatalf("re-import failed: %v out=%q err=%q", err, out, errOut)
 	}
 
 	// 12b. Default encrypted export and import (fob and aegis)
@@ -507,7 +508,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 		restoreVault := "restore-" + tc.format + "-enc"
 
 		out, errOut, err = runFob("", "--vault", restoreVault, "import", encExportFile)
-		if err != nil || !strings.Contains(errOut, "Imported 2 OTP accounts") {
+		if err != nil || !strings.Contains(errOut, "Imported 2 accounts.") {
 			t.Fatalf("encrypted %s import failed: %v out=%q err=%q", tc.format, err, out, errOut)
 		}
 
@@ -706,7 +707,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 
 	// fob import should decode migration QR image cleanly
 	out, errOut, err = runFob("", "--vault", "qr-restored", "import", migPNG)
-	if err != nil || !strings.Contains(errOut, "Imported 2 OTP accounts") {
+	if err != nil || !strings.Contains(errOut, "Imported 2 accounts.") {
 		t.Fatalf("fob import migration.png failed: err=%v out=%q errOut=%q", err, out, errOut)
 	}
 
@@ -732,7 +733,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 	}
 
 	out, errOut, err = runFob(batchLines.String(), "--vault", "qrbatch", "import", "-")
-	if err != nil || !strings.Contains(errOut, "Imported 11 OTP accounts") {
+	if err != nil || !strings.Contains(errOut, "Imported 11 accounts.") {
 		t.Fatalf("batch seed import failed: err=%v out=%q errOut=%q", err, out, errOut)
 	}
 
@@ -767,7 +768,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 
 	// Both parts together (PNG + JPEG) must succeed
 	out, errOut, err = runFob("", "--vault", "qrbatch-restored", "import", part1, part2)
-	if err != nil || !strings.Contains(errOut, "Imported 11 OTP accounts") {
+	if err != nil || !strings.Contains(errOut, "Imported 11 accounts.") {
 		t.Fatalf("multi-part QR import failed: err=%v out=%q errOut=%q", err, out, errOut)
 	}
 }

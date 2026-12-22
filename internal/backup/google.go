@@ -64,7 +64,7 @@ var googleFormat = Format{
 	Name:    FormatGoogle,
 	Aliases: []string{"otpauth-migration"},
 	Types:   []account.Type{account.TypeTOTP},
-	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
+	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, []SkippedEntry, error) {
 		return parseLineBackup(data, FormatGoogle)
 	},
 	Write: encodeGoogleMigration,
@@ -78,29 +78,29 @@ type migrationBatch struct {
 func parseGoogleMigrationURI(
 	rawURI string,
 	batches map[uint64]migrationBatch,
-) ([]account.Entry, int, error) {
+) ([]account.Entry, []SkippedEntry, error) {
 	u, err := url.Parse(strings.TrimSpace(rawURI))
 	if err != nil {
-		return nil, 0, errInvalidMigrationURI
+		return nil, nil, errInvalidMigrationURI
 	}
 
 	if u.Scheme != "otpauth-migration" || !strings.EqualFold(u.Host, "offline") {
-		return nil, 0, errInvalidMigrationURI
+		return nil, nil, errInvalidMigrationURI
 	}
 
 	q, err := url.ParseQuery(u.RawQuery)
 	if err != nil {
-		return nil, 0, errInvalidMigrationURI
+		return nil, nil, errInvalidMigrationURI
 	}
 
 	dataParam := q.Get("data")
 	if dataParam == "" {
-		return nil, 0, errInvalidMigrationURI
+		return nil, nil, errInvalidMigrationURI
 	}
 
 	payload, err := decodeBase64Flexible(dataParam)
 	if err != nil {
-		return nil, 0, errInvalidMigrationPayload
+		return nil, nil, errInvalidMigrationPayload
 	}
 
 	return decodeMigrationPayload(payload, batches)
@@ -126,21 +126,21 @@ func decodeBase64Flexible(s string) ([]byte, error) {
 func decodeMigrationPayload(
 	data []byte,
 	batches map[uint64]migrationBatch,
-) ([]account.Entry, int, error) {
+) ([]account.Entry, []SkippedEntry, error) {
 	var (
 		entries   []account.Entry
+		skipped   []SkippedEntry
 		index, id uint64
 	)
 
 	size := uint64(1)
-
-	skipped := 0
+	paramIdx := 0
 	pos := 0
 
 	for pos < len(data) {
 		tag, n := binary.Uvarint(data[pos:])
 		if n <= 0 {
-			return nil, 0, errInvalidMigrationPayload
+			return nil, nil, errInvalidMigrationPayload
 		}
 
 		pos += n
@@ -151,18 +151,22 @@ func decodeMigrationPayload(
 		if fieldNum == googleFieldPayloadParams && wireType == googleProtoBytes {
 			msgBytes, nextPos, err := readLengthDelimited(data, pos)
 			if err != nil {
-				return nil, 0, errInvalidMigrationPayload
+				return nil, nil, errInvalidMigrationPayload
 			}
 
 			pos = nextPos
+			paramIdx++
 
-			entry, skip, err := decodeOtpParameters(msgBytes)
+			entry, skipReason, err := decodeOtpParameters(msgBytes)
 			if err != nil {
-				return nil, 0, err
+				return nil, nil, err
 			}
 
-			if skip {
-				skipped++
+			if skipReason != "" {
+				skipped = append(skipped, SkippedEntry{
+					Name:   entryName(entry.Issuer, entry.Account, paramIdx),
+					Reason: skipReason,
+				})
 				continue
 			}
 
@@ -173,12 +177,12 @@ func decodeMigrationPayload(
 
 		if fieldNum >= googleFieldPayloadBatchSize && fieldNum <= googleFieldPayloadBatchID {
 			if wireType != googleProtoVarint {
-				return nil, 0, errInvalidMigrationPayload
+				return nil, nil, errInvalidMigrationPayload
 			}
 
 			value, next, err := readVarint(data, pos)
 			if err != nil {
-				return nil, 0, err
+				return nil, nil, err
 			}
 
 			pos = next
@@ -197,14 +201,14 @@ func decodeMigrationPayload(
 
 		nextPos, err := skipProtoField(data, pos, wireType)
 		if err != nil {
-			return nil, 0, errInvalidMigrationPayload
+			return nil, nil, errInvalidMigrationPayload
 		}
 
 		pos = nextPos
 	}
 
 	if index >= size {
-		return nil, 0, errInvalidMigrationPayload
+		return nil, nil, errInvalidMigrationPayload
 	}
 
 	if size > 1 || id != 0 {
@@ -215,7 +219,7 @@ func decodeMigrationPayload(
 		}
 
 		if batch.size != size || batch.seen[index] {
-			return nil, 0, errors.New("inconsistent or duplicate Google migration batch")
+			return nil, nil, errors.New("inconsistent or duplicate Google migration batch")
 		}
 
 		batch.seen[index] = true
@@ -224,7 +228,7 @@ func decodeMigrationPayload(
 	return entries, skipped, nil
 }
 
-func decodeOtpParameters(data []byte) (account.Entry, bool, error) {
+func decodeOtpParameters(data []byte) (account.Entry, string, error) {
 	var (
 		secretBytes []byte
 		name        string
@@ -238,7 +242,7 @@ func decodeOtpParameters(data []byte) (account.Entry, bool, error) {
 	for pos < len(data) {
 		tag, n := binary.Uvarint(data[pos:])
 		if n <= 0 {
-			return account.Entry{}, false, errInvalidMigrationPayload
+			return account.Entry{}, "", errInvalidMigrationPayload
 		}
 
 		pos += n
@@ -249,72 +253,72 @@ func decodeOtpParameters(data []byte) (account.Entry, bool, error) {
 		switch fieldNum {
 		case googleFieldOTPParamsSecret:
 			if wireType != googleProtoBytes {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			b, nextPos, err := readLengthDelimited(data, pos)
 			if err != nil {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			secretBytes = b
 			pos = nextPos
 		case googleFieldOTPParamsName:
 			if wireType != googleProtoBytes {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			b, nextPos, err := readLengthDelimited(data, pos)
 			if err != nil {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			name = string(b)
 			pos = nextPos
 		case googleFieldOTPParamsIssuer:
 			if wireType != googleProtoBytes {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			b, nextPos, err := readLengthDelimited(data, pos)
 			if err != nil {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			issuer = string(b)
 			pos = nextPos
 		case googleFieldOTPParamsAlgorithm:
 			if wireType != googleProtoVarint {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			v, nextPos, err := readVarint(data, pos)
 			if err != nil {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			algoVal = v
 			pos = nextPos
 		case googleFieldOTPParamsDigits:
 			if wireType != googleProtoVarint {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			v, nextPos, err := readVarint(data, pos)
 			if err != nil {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			digitsVal = v
 			pos = nextPos
 		case googleFieldOTPParamsType:
 			if wireType != googleProtoVarint {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			v, nextPos, err := readVarint(data, pos)
 			if err != nil {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			typeVal = v
@@ -322,15 +326,18 @@ func decodeOtpParameters(data []byte) (account.Entry, bool, error) {
 		default:
 			nextPos, err := skipProtoField(data, pos, wireType)
 			if err != nil {
-				return account.Entry{}, false, errInvalidMigrationPayload
+				return account.Entry{}, "", errInvalidMigrationPayload
 			}
 
 			pos = nextPos
 		}
 	}
 
+	parsedIssuer, parsedAccount := splitMigrationLabel(issuer, name)
+	label := account.Entry{Issuer: parsedIssuer, Account: parsedAccount}
+
 	if typeVal != googleTypeTOTP && typeVal != googleTypeUnspecified {
-		return account.Entry{}, true, nil
+		return label, "unsupported OTP type", nil
 	}
 
 	var algo account.Algorithm
@@ -343,9 +350,7 @@ func decodeOtpParameters(data []byte) (account.Entry, bool, error) {
 	case googleAlgoSHA512:
 		algo = account.AlgoSHA512
 	default:
-		return account.Entry{}, false, errors.New(
-			"unsupported algorithm in Google Authenticator migration",
-		)
+		return label, "unsupported hashing algorithm", nil
 	}
 
 	var digits int
@@ -356,14 +361,12 @@ func decodeOtpParameters(data []byte) (account.Entry, bool, error) {
 	case googleDigitsEight:
 		digits = otp.MaxDigits
 	default:
-		return account.Entry{}, false, otp.ErrInvalidDigits
+		return label, otp.ErrInvalidDigits.Error(), nil
 	}
 
 	if len(secretBytes) == 0 {
-		return account.Entry{}, false, otpauth.ErrMissingSecret
+		return label, otpauth.ErrMissingSecret.Error(), nil
 	}
-
-	parsedIssuer, parsedAccount := splitMigrationLabel(issuer, name)
 
 	return account.Entry{
 		Issuer:    parsedIssuer,
@@ -372,7 +375,7 @@ func decodeOtpParameters(data []byte) (account.Entry, bool, error) {
 		Algorithm: algo,
 		Digits:    digits,
 		Period:    account.DefaultPeriod,
-	}, false, nil
+	}, "", nil
 }
 
 func splitMigrationLabel(issuer, name string) (parsedIssuer, parsedAccount string) {

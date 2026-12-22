@@ -2,7 +2,6 @@ package backup
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"uuid"
 
@@ -13,7 +12,7 @@ import (
 var bitwardenFormat = Format{
 	Name:  FormatBitwarden,
 	Types: []account.Type{account.TypeTOTP, account.TypeSteam},
-	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
+	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, []SkippedEntry, error) {
 		return parseBitwardenBackup(data)
 	},
 	Write:       formatBitwardenBackup,
@@ -28,7 +27,7 @@ func checkBitwardenExport(e *account.Entry) error {
 	return checkDefaultSettings(e)
 }
 
-func parseBitwardenBackup(data []byte) ([]account.Entry, int, error) {
+func parseBitwardenBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 	var backup struct {
 		Items []struct {
 			Login *struct {
@@ -41,22 +40,23 @@ func parseBitwardenBackup(data []byte) ([]account.Entry, int, error) {
 		Encrypted bool `json:"encrypted"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil {
-		return nil, 0, errors.New("invalid Bitwarden JSON backup")
+		return nil, nil, errors.New("invalid Bitwarden JSON backup")
 	}
 
 	if backup.Encrypted {
-		return nil, 0, errors.New("encrypted Bitwarden backups are not supported")
+		return nil, nil, errors.New("encrypted Bitwarden backups are not supported")
 	}
 
 	if backup.Items == nil {
-		return nil, 0, errors.New("invalid Bitwarden JSON backup")
+		return nil, nil, errors.New("invalid Bitwarden JSON backup")
 	}
 
 	const bitwardenLoginType = 1
 
-	var entries []account.Entry
-
-	skipped := 0
+	var (
+		entries []account.Entry
+		skipped []SkippedEntry
+	)
 
 	for i := range backup.Items {
 		item := &backup.Items[i]
@@ -69,17 +69,23 @@ func parseBitwardenBackup(data []byte) ([]account.Entry, int, error) {
 			continue
 		}
 
-		entry, skip, err := parseTOTPValue(
-			totp,
-			strings.TrimSpace(item.Name),
-			strings.TrimSpace(item.Login.Username),
-		)
+		title := strings.TrimSpace(item.Name)
+		username := strings.TrimSpace(item.Login.Username)
+
+		entry, skip, err := parseTOTPValue(totp, title, username)
 		if err != nil {
-			return nil, 0, fmt.Errorf("item %d: %w", i+1, err)
+			skipped = append(skipped, SkippedEntry{
+				Name:   entryName(title, username, i+1),
+				Reason: err.Error(),
+			})
+			continue
 		}
 
 		if skip {
-			skipped++
+			skipped = append(skipped, SkippedEntry{
+				Name:   entryName(title, username, i+1),
+				Reason: "unsupported OTP type",
+			})
 			continue
 		}
 

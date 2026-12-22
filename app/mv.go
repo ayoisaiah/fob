@@ -244,7 +244,7 @@ func executeMove(
 	}
 
 	// Save the entire batch to destination before removing anything from source.
-	if _, err := dst.Import(targets, false); err != nil {
+	if err := dst.AddBatch(targets); err != nil {
 		return err
 	}
 

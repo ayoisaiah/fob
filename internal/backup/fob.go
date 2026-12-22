@@ -11,10 +11,10 @@ import (
 var fobFormat = Format{
 	Name:  FormatFob,
 	Types: allOTPTypes,
-	Parse: func(data []byte, password PasswordFunc) ([]account.Entry, int, error) {
+	Parse: func(data []byte, password PasswordFunc) ([]account.Entry, []SkippedEntry, error) {
 		if vaultfile.IsEncrypted(data) {
 			entries, err := vaultfile.UnmarshalEncryptedBackup(data, password)
-			return entries, 0, err
+			return entries, nil, err
 		}
 
 		return parseFobBackup(data)
@@ -23,16 +23,16 @@ var fobFormat = Format{
 	Encrypt: vaultfile.MarshalEncryptedBackup,
 }
 
-func parseFobBackup(data []byte) ([]account.Entry, int, error) {
+func parseFobBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 	var envelope struct {
 		Encrypted bool `json:"encrypted"`
 	}
 	if unmarshalBackupJSON(data, &envelope) != nil {
-		return nil, 0, errors.New("invalid fob JSON backup")
+		return nil, nil, errors.New("invalid fob JSON backup")
 	}
 
 	if envelope.Encrypted {
-		return nil, 0, errors.New("unsupported encrypted fob JSON backup")
+		return nil, nil, errors.New("unsupported encrypted fob JSON backup")
 	}
 
 	var backup struct {
@@ -44,7 +44,7 @@ func parseFobBackup(data []byte) ([]account.Entry, int, error) {
 		Version int `json:"version"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil || backup.Version != 1 || backup.Items == nil {
-		return nil, 0, errors.New("invalid fob JSON backup")
+		return nil, nil, errors.New("invalid fob JSON backup")
 	}
 
 	entries := make([]account.Entry, len(backup.Items))
@@ -56,7 +56,7 @@ func parseFobBackup(data []byte) ([]account.Entry, int, error) {
 		entries[i].Period = optionalParam(item.Period, entries[i].Period)
 	}
 
-	return entries, 0, nil
+	return entries, nil, nil
 }
 
 func formatFobBackup(entries []account.Entry) ([]byte, error) {

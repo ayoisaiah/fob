@@ -20,8 +20,8 @@ func TestSchemeBackups(t *testing.T) {
 		"otpauth://steam/E:e?secret=MZXW6YTB&digits=6&period=45")
 
 	entries, skipped, err := backup.Parse(data, backup.FormatOTPAuth, nil)
-	if err != nil || skipped != 0 || len(entries) != 4 {
-		t.Fatalf("URI import: %d skipped, %v", skipped, err)
+	if err != nil || len(skipped) != 0 || len(entries) != 4 {
+		t.Fatalf("URI import: %d skipped, %v", len(skipped), err)
 	}
 
 	if entries[0].Counter != 42 || entries[1].Digits != 5 || entries[2].Digits != 8 ||

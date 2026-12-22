@@ -2,7 +2,6 @@ package backup
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -38,13 +37,13 @@ var stratumFormat = Format{
 
 		return checkYandexExport(e)
 	},
-	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
+	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, []SkippedEntry, error) {
 		return parseStratumBackup(data)
 	},
 	Write: formatStratumBackup,
 }
 
-func parseStratumBackup(data []byte) ([]account.Entry, int, error) {
+func parseStratumBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 	var backup struct {
 		Authenticators []struct {
 			Counter   *uint64
@@ -59,24 +58,38 @@ func parseStratumBackup(data []byte) ([]account.Entry, int, error) {
 		}
 	}
 	if unmarshalBackupJSON(data, &backup) != nil || backup.Authenticators == nil {
-		return nil, 0, errors.New("invalid Authenticator Pro JSON backup")
+		return nil, nil, errors.New("invalid Authenticator Pro JSON backup")
 	}
 
 	algorithms := [...]account.Algorithm{account.AlgoSHA1, account.AlgoSHA256, account.AlgoSHA512}
 
-	var entries []account.Entry
-
-	skipped := 0
+	var (
+		entries []account.Entry
+		skipped []SkippedEntry
+	)
 
 	for i, a := range backup.Authenticators {
-		if a.Type <= 0 || a.Type >= len(stratumTypes) || stratumTypes[a.Type] == "" ||
-			stratumTypes[a.Type] == account.TypeHOTP && a.Counter == nil {
-			skipped++
+		name := entryName(a.Issuer, a.Username, i+1)
+
+		if a.Type <= 0 || a.Type >= len(stratumTypes) || stratumTypes[a.Type] == "" {
+			skipped = append(skipped, SkippedEntry{Name: name, Reason: "unsupported OTP type"})
+			continue
+		}
+
+		if stratumTypes[a.Type] == account.TypeHOTP && a.Counter == nil {
+			skipped = append(
+				skipped,
+				SkippedEntry{Name: name, Reason: "missing counter for HOTP account"},
+			)
 			continue
 		}
 
 		if a.Algorithm < 0 || a.Algorithm >= len(algorithms) {
-			return nil, 0, fmt.Errorf("entry %d: unsupported algorithm", i+1)
+			skipped = append(
+				skipped,
+				SkippedEntry{Name: name, Reason: "unsupported hashing algorithm"},
+			)
+			continue
 		}
 
 		entry := account.Entry{

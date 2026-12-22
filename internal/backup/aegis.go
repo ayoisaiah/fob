@@ -321,7 +321,7 @@ var aegisFormat = Format{
 	Types:       allOTPTypes,
 	MaxCounter:  math.MaxInt64,
 	checkExport: checkYandexExport,
-	Parse: func(data []byte, password PasswordFunc) ([]account.Entry, int, error) {
+	Parse: func(data []byte, password PasswordFunc) ([]account.Entry, []SkippedEntry, error) {
 		return parseAegisBackup(data, password)
 	},
 	Write: formatAegisBackup,
@@ -395,7 +395,7 @@ func boolToPinOrder(pinned bool) int {
 func parseAegisBackup(
 	data []byte,
 	passwordFn func() (string, error),
-) ([]account.Entry, int, error) {
+) ([]account.Entry, []SkippedEntry, error) {
 	type aegisDB struct {
 		Entries []struct {
 			Info struct {
@@ -423,7 +423,7 @@ func parseAegisBackup(
 		Version int            `json:"version"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil {
-		return nil, 0, errors.New("invalid Aegis JSON backup")
+		return nil, nil, errors.New("invalid Aegis JSON backup")
 	}
 
 	dbBytes := bytes.TrimSpace(backup.DB)
@@ -440,7 +440,7 @@ func parseAegisBackup(
 		rawSlots := bytes.TrimSpace(backup.Header.Slots)
 		if len(rawSlots) > 0 && !bytes.Equal(rawSlots, []byte("null")) {
 			if unmarshalBackupJSON(rawSlots, &slots) != nil {
-				return nil, 0, errors.New("invalid Aegis JSON backup")
+				return nil, nil, errors.New("invalid Aegis JSON backup")
 			}
 
 			encrypted = len(slots) > 0
@@ -454,7 +454,7 @@ func parseAegisBackup(
 	if encrypted {
 		decrypted, err := decryptAegisBackup(slots, headerParams, dbBytes, passwordFn)
 		if err != nil {
-			return nil, 0, err
+			return nil, nil, err
 		}
 		defer clear(decrypted)
 
@@ -463,19 +463,26 @@ func parseAegisBackup(
 
 	var db aegisDB
 	if len(dbBytes) == 0 || unmarshalBackupJSON(dbBytes, &db) != nil || db.Entries == nil {
-		return nil, 0, errors.New("invalid Aegis JSON backup")
+		return nil, nil, errors.New("invalid Aegis JSON backup")
 	}
 
-	var entries []account.Entry
-
-	skipped := 0
+	var (
+		entries []account.Entry
+		skipped []SkippedEntry
+	)
 
 	for i := range db.Entries {
 		e := &db.Entries[i]
 
-		typ, ok := backupType(allOTPTypes, e.Type, e.Info.Counter)
-		if !ok || e.Type == "" {
-			skipped++
+		name := entryName(e.Issuer, e.Name, i+1)
+		if e.Type == "" {
+			skipped = append(skipped, SkippedEntry{Name: name, Reason: "unsupported OTP type"})
+			continue
+		}
+
+		typ, reason := parseBackupType(allOTPTypes, e.Type, e.Info.Counter)
+		if reason != "" {
+			skipped = append(skipped, SkippedEntry{Name: name, Reason: reason})
 			continue
 		}
 

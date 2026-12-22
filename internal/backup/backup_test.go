@@ -119,12 +119,12 @@ func TestFormatAndParseBackupRoundTrip(t *testing.T) {
 				t.Fatalf("ParseBackup(%s auto) failed: %v", format, err)
 			}
 
-			if skipped != 0 || len(parsedAuto) != len(entries) {
+			if len(skipped) != 0 || len(parsedAuto) != len(entries) {
 				t.Fatalf(
 					"ParseBackup(%s) got %d entries (skipped %d), want %d",
 					format,
 					len(parsedAuto),
-					skipped,
+					len(skipped),
 					len(entries),
 				)
 			}
@@ -212,8 +212,8 @@ func TestGoogleMigrationMultiBatch(t *testing.T) {
 		t.Fatalf("ParseBackup failed: %v", err)
 	}
 
-	if skipped != 0 || len(parsed) != len(entries) {
-		t.Fatalf("got %d entries (skipped %d), want %d", len(parsed), skipped, len(entries))
+	if len(skipped) != 0 || len(parsed) != len(entries) {
+		t.Fatalf("got %d entries (skipped %d), want %d", len(parsed), len(skipped), len(entries))
 	}
 
 	for _, invalid := range []string{lines[0], lines[1], lines[0] + "\n" + lines[0]} {
@@ -286,8 +286,8 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if skipped != 0 || len(entries) != 2 {
-			t.Fatalf("got %d entries, skipped %d; want 2, 0", len(entries), skipped)
+		if len(skipped) != 0 || len(entries) != 2 {
+			t.Fatalf("got %d entries, skipped %d; want 2, 0", len(entries), len(skipped))
 		}
 
 		if entries[0].Issuer != "Steam" || entries[0].Type != account.TypeSteam {
@@ -323,9 +323,9 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if skipped != 1 || len(entries) != 1 || !entries[0].IsPinned() ||
+		if len(skipped) != 1 || len(entries) != 1 || !entries[0].IsPinned() ||
 			entries[0].Algorithm != account.AlgoSHA512 {
-			t.Fatalf("unexpected result: entries=%+v skipped=%d", entries, skipped)
+			t.Fatalf("unexpected result: entries=%+v skipped=%+v", entries, skipped)
 		}
 	})
 
@@ -349,9 +349,9 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if skipped != 1 || len(entries) != 1 || entries[0].Issuer != "Discord" ||
+		if len(skipped) != 1 || len(entries) != 1 || entries[0].Issuer != "Discord" ||
 			entries[0].Account != "me@example.com" {
-			t.Fatalf("unexpected result: entries=%+v skipped=%d", entries, skipped)
+			t.Fatalf("unexpected result: entries=%+v skipped=%+v", entries, skipped)
 		}
 	})
 }
@@ -433,12 +433,12 @@ func TestEncryptedAegisBackup(t *testing.T) {
 			t.Fatalf("ParseBackup(%s) failed: %v", format, err)
 		}
 
-		if skipped != 0 || len(got) != len(entries) {
+		if len(skipped) != 0 || len(got) != len(entries) {
 			t.Fatalf(
 				"ParseBackup(%s) got %d entries (skipped %d), want %d",
 				format,
 				len(got),
-				skipped,
+				len(skipped),
 				len(entries),
 			)
 		}
@@ -554,5 +554,77 @@ func TestFobBackupRejectsMalformedEncryptionFlag(t *testing.T) {
 		if err == nil || err.Error() != tc.wantErr {
 			t.Errorf("format %s: got %v, want %q", tc.format, err, tc.wantErr)
 		}
+	}
+}
+
+func TestPartialImportAndAllInvalid(t *testing.T) {
+	t.Parallel()
+
+	const (
+		secretCanary = "CANARYSECRETBASE32"
+		pinCanary    = "987654"
+	)
+
+	aegis := `{
+		"version": 1,
+		"header": {"slots": null, "params": null},
+		"db": {
+			"version": 2,
+			"entries": [
+				{"type": "totp", "name": "ok", "issuer": "Good", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "SHA1", "digits": 6, "period": 30}},
+				{"type": "totp", "name": "bad", "issuer": "Old VPN", "info": {"secret": "!!!` + secretCanary + `!!!", "algo": "SHA1", "digits": 6, "period": 30}},
+				{"type": "totp", "name": "algo", "issuer": "BadAlgo", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "MD5", "digits": 6, "period": 30}},
+				{"type": "motp", "name": "old", "issuer": "OldType", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "SHA1", "digits": 6, "period": 30}},
+				{"type": "hotp", "name": "nocnt", "issuer": "NoCounter", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "SHA1", "digits": 6}},
+				{"type": "yandex", "name": "nopin", "issuer": "NoPIN", "info": {"secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY", "algo": "SHA256", "digits": 8, "period": 30, "pin": ""}}
+			]
+		}
+	}`
+
+	entries, skipped, err := backup.Parse([]byte(aegis), backup.FormatAegis, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(entries) != 1 || entries[0].Issuer != "Good" {
+		t.Fatalf("expected 1 valid entry (Good), got %+v", entries)
+	}
+
+	if len(skipped) != 5 {
+		t.Fatalf("expected 5 skipped entries, got %d: %+v", len(skipped), skipped)
+	}
+
+	for _, s := range skipped {
+		if strings.Contains(s.Name, secretCanary) || strings.Contains(s.Reason, secretCanary) ||
+			strings.Contains(s.Name, pinCanary) || strings.Contains(s.Reason, pinCanary) {
+			t.Fatalf("skipped entry leaked secret/PIN: %+v", s)
+		}
+	}
+
+	// All-invalid backup must fail and list reasons without leaking secrets.
+	allInvalid := `{
+		"version": 1,
+		"header": {"slots": null, "params": null},
+		"db": {
+			"version": 2,
+			"entries": [
+				{"type": "totp", "name": "bad", "issuer": "Old VPN", "info": {"secret": "!!!` + secretCanary + `!!!", "algo": "SHA1", "digits": 6, "period": 30}},
+				{"type": "hotp", "name": "nocnt", "issuer": "NoCounter", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "SHA1", "digits": 6}}
+			]
+		}
+	}`
+
+	_, _, err = backup.Parse([]byte(allInvalid), backup.FormatAegis, nil)
+	if err == nil {
+		t.Fatal("expected error when no valid entries remain")
+	}
+
+	msg := err.Error()
+	if !strings.Contains(msg, "Old VPN:bad") || !strings.Contains(msg, "NoCounter:nocnt") {
+		t.Fatalf("error did not list skipped entries and reasons: %s", msg)
+	}
+
+	if strings.Contains(msg, secretCanary) {
+		t.Fatalf("all-invalid error leaked secret: %s", msg)
 	}
 }

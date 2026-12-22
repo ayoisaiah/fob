@@ -19,9 +19,15 @@ import (
 // PasswordFunc is called on demand when parsing an encrypted backup.
 type PasswordFunc func() (string, error)
 
+// SkippedEntry describes an entry left out during backup import.
+type SkippedEntry struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
 // Format describes a backup serialization format in the registry.
 type Format struct {
-	Parse       func(data []byte, password PasswordFunc) ([]account.Entry, int, error)
+	Parse       func(data []byte, password PasswordFunc) ([]account.Entry, []SkippedEntry, error)
 	Write       func(entries []account.Entry) ([]byte, error)
 	Encrypt     func(entries []account.Entry, password string) ([]byte, error)
 	checkExport func(*account.Entry) error
@@ -118,25 +124,25 @@ func Parse(
 	data []byte,
 	formatName string,
 	password PasswordFunc,
-) ([]account.Entry, int, error) {
+) ([]account.Entry, []SkippedEntry, error) {
 	if !isEncryptedAndOTP(data) && !vaultfile.IsEncrypted(data) {
 		data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
 	}
 
 	if len(data) == 0 {
-		return nil, 0, errors.New("no OTP accounts found in plaintext backup")
+		return nil, nil, errors.New("no OTP accounts found in plaintext backup")
 	}
 
 	if formatName == "" || formatName == FormatAuto {
 		detected, err := detectFormat(data)
 		if err != nil {
-			return nil, 0, err
+			return nil, nil, err
 		}
 
 		if detected == FormatAuto {
 			entries, skipped, err := parseLineBackup(data, FormatAuto)
 			if err != nil {
-				return nil, 0, err
+				return nil, nil, err
 			}
 
 			return validateEntries(entries, skipped)
@@ -147,12 +153,12 @@ func Parse(
 
 	f, err := Lookup(formatName, false)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 
 	entries, skipped, err := f.Parse(data, password)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 
 	return validateEntries(entries, skipped)
@@ -245,12 +251,38 @@ func checkDefaultSettings(e *account.Entry) error {
 	return nil
 }
 
-// Imported HOTP entries need an explicit counter. Never reset a missing counter to zero.
-func backupType(types []account.Type, raw string, counter *uint64) (account.Type, bool) {
-	typ, err := account.ParseType(raw)
+func entryName(issuer, accountName string, index int) string {
+	issuer = strings.TrimSpace(issuer)
+	accountName = strings.TrimSpace(accountName)
 
-	return typ, err == nil && slices.Contains(types, typ) &&
-		(typ != account.TypeHOTP || counter != nil)
+	switch {
+	case issuer != "" && accountName != "":
+		return issuer + ":" + accountName
+	case issuer != "":
+		return issuer
+	case accountName != "":
+		return accountName
+	default:
+		return fmt.Sprintf("entry %d", index)
+	}
+}
+
+// Imported HOTP entries need an explicit counter. Never reset a missing counter to zero.
+func parseBackupType(
+	types []account.Type,
+	raw string,
+	counter *uint64,
+) (account.Type, string) {
+	typ, err := account.ParseType(raw)
+	if err != nil || !slices.Contains(types, typ) {
+		return "", "unsupported OTP type"
+	}
+
+	if typ == account.TypeHOTP && counter == nil {
+		return "", otpauth.ErrMissingCounter.Error()
+	}
+
+	return typ, ""
 }
 
 func applyBackupSettings(e *account.Entry, digits, period *int, counter *uint64) {
@@ -300,28 +332,57 @@ func Encrypt(entries []account.Entry, formatName, password string) ([]byte, erro
 	return f.Encrypt(entries, password)
 }
 
-func validateEntries(entries []account.Entry, skipped int) ([]account.Entry, int, error) {
-	if len(entries) == 0 {
-		return nil, skipped, errors.New("no OTP accounts found in backup")
-	}
+func validateEntries(
+	entries []account.Entry,
+	skipped []SkippedEntry,
+) ([]account.Entry, []SkippedEntry, error) {
+	valid := make([]account.Entry, 0, len(entries))
 
 	for i := range entries {
-		if entries[i].Issuer == "" {
-			entries[i].Issuer, entries[i].Account = entries[i].Account, ""
+		e := entries[i]
+		if e.Issuer == "" {
+			e.Issuer, e.Account = e.Account, ""
 		}
+
+		name := entryName(e.Issuer, e.Account, i+1)
 
 		// Explicit 0 in a backup file must be rejected rather than defaulted.
-		if entries[i].Digits == 0 ||
-			(entries[i].EffectiveType() != account.TypeHOTP && entries[i].Period == 0) {
-			return nil, 0, fmt.Errorf("OTP entry %d: invalid digits or period", i+1)
+		if e.Digits == 0 ||
+			(e.EffectiveType() != account.TypeHOTP && e.Period == 0) {
+			skipped = append(skipped, SkippedEntry{
+				Name:   name,
+				Reason: "invalid digits or period",
+			})
+			continue
 		}
 
-		if err := entries[i].Normalize(); err != nil {
-			return nil, 0, fmt.Errorf("OTP entry %d: %w", i+1, err)
+		if err := e.Normalize(); err != nil {
+			skipped = append(skipped, SkippedEntry{
+				Name:   name,
+				Reason: err.Error(),
+			})
+			continue
 		}
+
+		valid = append(valid, e)
 	}
 
-	return entries, skipped, nil
+	if len(valid) == 0 {
+		if len(skipped) == 0 {
+			return nil, nil, errors.New("no OTP accounts found in backup")
+		}
+
+		var b strings.Builder
+		b.WriteString("no valid OTP accounts found in backup:")
+
+		for _, s := range skipped {
+			fmt.Fprintf(&b, "\n  %s: %s", s.Name, s.Reason)
+		}
+
+		return nil, skipped, errors.New(b.String())
+	}
+
+	return valid, skipped, nil
 }
 
 func detectFormat(data []byte) (string, error) {

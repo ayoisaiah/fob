@@ -93,7 +93,9 @@ func TestPrintImportDiff(t *testing.T) {
 	diff := vault.ImportDiff{
 		New:        2,
 		Duplicates: 1,
-		Conflicts:  1,
+		Renamed: []vault.RenamedEntry{
+			{From: "AWS:production", To: "AWS:production (2)", Reason: "same name, different secret"},
+		},
 		Entries: []vault.ImportDiffEntry{
 			{Label: "GitHub:personal", Reason: "New", Status: vault.ImportStatusNew},
 			{Label: "GitLab:work", Reason: "New", Status: vault.ImportStatusNew},
@@ -103,22 +105,52 @@ func TestPrintImportDiff(t *testing.T) {
 				Status: vault.ImportStatusDuplicate,
 			},
 			{
-				Label:  "AWS:production",
-				Reason: "Same label, different secret",
-				Status: vault.ImportStatusConflict,
+				Label:    "AWS:production",
+				NewLabel: "AWS:production (2)",
+				Reason:   "same name, different secret",
+				Status:   vault.ImportStatusRenamed,
 			},
 		},
 	}
 
-	printImportDiff(&out, &diff, 0)
+	printImportDiff(&out, &diff, nil)
 
-	const want = "  ✓ GitHub:personal    New\n" +
-		"  ✓ GitLab:work        New\n" +
-		"  = Google:personal    Already exists\n" +
-		"  ! AWS:production     Same label, different secret\n" +
-		"\n  2 new · 1 duplicate · 1 conflict\n"
+	const want = "  ✓ GitHub:personal                        New\n" +
+		"  ✓ GitLab:work                            New\n" +
+		"  = Google:personal                        Already exists\n" +
+		"  ~ AWS:production → AWS:production (2)    same name, different secret\n" +
+		"\n  2 new · 1 duplicate · 1 renamed\n"
 
 	if out.String() != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", out.String(), want)
+	}
+}
+
+func TestPrintImportSummary(t *testing.T) {
+	t.Parallel()
+
+	var out strings.Builder
+
+	printImportSummary(
+		&out,
+		"Imported",
+		18,
+		1,
+		[]vault.RenamedEntry{
+			{From: "GitHub:ayo", To: "GitHub:ayo (2)", Reason: "same name, different secret"},
+		},
+		[]vault.SkippedEntry{
+			{Name: "Old VPN", Reason: "invalid secret"},
+		},
+	)
+
+	const want = "Imported 18 accounts. 1 was already in your vault.\n" +
+		"Renamed 1:\n" +
+		"  GitHub:ayo → GitHub:ayo (2)   same name, different secret\n" +
+		"Left out 1:\n" +
+		"  Old VPN                       invalid secret\n"
+
+	if out.String() != want {
+		t.Fatalf("got:\n%q\nwant:\n%q", out.String(), want)
 	}
 }

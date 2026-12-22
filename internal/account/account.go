@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	MaxIssuerLength  = 32
-	MaxAccountLength = 64
+	MaxIssuerLength  = 256
+	MaxAccountLength = 256
 	DefaultDigits    = 6
 	DefaultPeriod    = 30
 )

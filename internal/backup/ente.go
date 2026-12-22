@@ -58,27 +58,27 @@ var enteFormat = Format{
 func parseEnteBackup(
 	data []byte,
 	passwordFn PasswordFunc,
-) ([]account.Entry, int, error) {
+) ([]account.Entry, []SkippedEntry, error) {
 	if !bytes.HasPrefix(data, []byte("{")) {
 		return parseLineBackup(data, FormatOTPAuth)
 	}
 
 	var export enteEncryptedExport
 	if unmarshalBackupJSON(data, &export) != nil {
-		return nil, 0, errors.New("invalid Ente Auth JSON backup")
+		return nil, nil, errors.New("invalid Ente Auth JSON backup")
 	}
 
 	if export.KDFParams == nil || export.EncryptedData == "" || export.EncryptionNonce == "" {
-		return nil, 0, errors.New("invalid encrypted Ente Auth JSON backup")
+		return nil, nil, errors.New("invalid encrypted Ente Auth JSON backup")
 	}
 
 	if passwordFn == nil {
-		return nil, 0, errors.New("encrypted Ente Auth backups are not supported")
+		return nil, nil, errors.New("encrypted Ente Auth backups are not supported")
 	}
 
 	plaintext, err := decryptEnteExport(&export, passwordFn)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	defer clear(plaintext)
 

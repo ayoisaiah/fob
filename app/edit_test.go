@@ -36,13 +36,14 @@ func newEditTestModel(t *testing.T, items []account.Entry) *tuiModel {
 
 func TestTUIEditLabelLimits(t *testing.T) {
 	item := account.Entry{
-		Issuer: strings.Repeat("x", 32), Account: strings.Repeat("y", 64),
-		Secret: testTUISecret, Digits: 6, Period: 1234567, Algorithm: account.AlgoSHA1,
+		Issuer:  strings.Repeat("x", account.MaxIssuerLength),
+		Account: strings.Repeat("y", account.MaxAccountLength),
+		Secret:  testTUISecret, Digits: 6, Period: 1234567, Algorithm: account.AlgoSHA1,
 	}
 	m := newEditTestModel(t, []account.Entry{item})
 	m.startEdit()
-	m.edit.issuer.SetValue(strings.Repeat("x", 33))
-	m.edit.account.SetValue(strings.Repeat("y", 65))
+	m.edit.issuer.SetValue(strings.Repeat("x", account.MaxIssuerLength+1))
+	m.edit.account.SetValue(strings.Repeat("y", account.MaxAccountLength+1))
 	m.submitEdit()
 
 	if m.screen != screenEdit || !strings.Contains(m.edit.err, "issuer") {

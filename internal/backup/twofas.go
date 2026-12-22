@@ -23,13 +23,13 @@ var twoFASFormat = Format{
 
 		return nil
 	},
-	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
+	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, []SkippedEntry, error) {
 		return parse2FASBackup(data)
 	},
 	Write: format2FASBackup,
 }
 
-func parse2FASBackup(data []byte) ([]account.Entry, int, error) {
+func parse2FASBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 	//nolint:tagliatelle // 2FAS uses camelCase keys.
 	var backup struct {
 		ServicesEncrypted string `json:"servicesEncrypted"`
@@ -48,25 +48,30 @@ func parse2FASBackup(data []byte) ([]account.Entry, int, error) {
 		} `json:"services"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil {
-		return nil, 0, errors.New("invalid 2FAS JSON backup")
+		return nil, nil, errors.New("invalid 2FAS JSON backup")
 	}
 
 	if backup.ServicesEncrypted != "" {
-		return nil, 0, errors.New("encrypted 2FAS backups are not supported")
+		return nil, nil, errors.New("encrypted 2FAS backups are not supported")
 	}
 
 	if backup.Services == nil {
-		return nil, 0, errors.New("invalid 2FAS JSON backup")
+		return nil, nil, errors.New("invalid 2FAS JSON backup")
 	}
 
-	var entries []account.Entry
-
-	skipped := 0
+	var (
+		entries []account.Entry
+		skipped []SkippedEntry
+	)
 
 	for i, s := range backup.Services {
-		typ, ok := backupType(totpHOTPSteamTypes, s.OTP.TokenType, s.OTP.Counter)
-		if !ok {
-			skipped++
+		issuer := cmp.Or(strings.TrimSpace(s.OTP.Issuer), strings.TrimSpace(s.Name))
+		accountName := strings.TrimSpace(s.OTP.Account)
+		name := entryName(issuer, accountName, i+1)
+
+		typ, reason := parseBackupType(totpHOTPSteamTypes, s.OTP.TokenType, s.OTP.Counter)
+		if reason != "" {
+			skipped = append(skipped, SkippedEntry{Name: name, Reason: reason})
 			continue
 		}
 
@@ -77,14 +82,15 @@ func parse2FASBackup(data []byte) ([]account.Entry, int, error) {
 
 			algo, err = account.ParseAlgorithm(s.OTP.Algorithm)
 			if err != nil {
-				return nil, 0, fmt.Errorf("entry %d: %w", i+1, err)
+				skipped = append(skipped, SkippedEntry{Name: name, Reason: err.Error()})
+				continue
 			}
 		}
 
 		entry := account.Entry{
 			Type:      typ,
-			Issuer:    cmp.Or(strings.TrimSpace(s.OTP.Issuer), strings.TrimSpace(s.Name)),
-			Account:   strings.TrimSpace(s.OTP.Account),
+			Issuer:    issuer,
+			Account:   accountName,
 			Secret:    s.Secret,
 			Algorithm: algo,
 		}

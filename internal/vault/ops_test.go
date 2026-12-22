@@ -182,7 +182,8 @@ func TestFindTieredExact(t *testing.T) {
 func TestLabelLimits(t *testing.T) {
 	t.Parallel()
 
-	issuer, acct := strings.Repeat("界", 32), strings.Repeat("é", 64)
+	issuer := strings.Repeat("界", account.MaxIssuerLength)
+	acct := strings.Repeat("é", account.MaxAccountLength)
 	entry := account.Entry{
 		Issuer:  issuer,
 		Account: acct,
@@ -192,7 +193,7 @@ func TestLabelLimits(t *testing.T) {
 	}
 
 	v := Vault{Items: make(map[string]account.Entry)}
-	if _, err := stageImport(v.Items, []account.Entry{entry}, false); err != nil {
+	if _, err := stageImport(v.Items, []account.Entry{entry}); err != nil {
 		t.Fatalf("at limits: %v", err)
 	}
 
@@ -207,9 +208,10 @@ func TestLabelLimits(t *testing.T) {
 			t.Fatalf("add with long %s: %v", tc.field, err)
 		}
 
-		if _, err := PreviewImport([]account.Entry{invalid}, false); err == nil ||
-			!strings.Contains(err.Error(), tc.field) {
-			t.Fatalf("import with long %s: %v", tc.field, err)
+		res, err := PreviewImport([]account.Entry{invalid})
+		if err != nil || len(res.Skipped) != 1 ||
+			!strings.Contains(res.Skipped[0].Reason, tc.field) {
+			t.Fatalf("import with long %s: res=%+v err=%v", tc.field, res, err)
 		}
 
 		renamed := v.Items[entry.Label()]
