@@ -597,6 +597,70 @@ func TestEditSchemeFields(t *testing.T) {
 	}
 }
 
+func TestRecomputePeriodsHOTP(t *testing.T) {
+	t.Parallel()
+
+	hotp := account.Entry{
+		Issuer:    "Token",
+		Secret:    testCopySecret,
+		Type:      account.TypeHOTP,
+		Counter:   5,
+		Digits:    6,
+		Algorithm: account.AlgoSHA1,
+	}
+	totp30 := account.Entry{
+		Issuer:    "Svc30",
+		Secret:    testCopySecret,
+		Type:      account.TypeTOTP,
+		Digits:    6,
+		Period:    30,
+		Algorithm: account.AlgoSHA1,
+	}
+	totp60 := account.Entry{
+		Issuer:    "Svc60",
+		Secret:    testCopySecret,
+		Type:      account.TypeTOTP,
+		Digits:    6,
+		Period:    60,
+		Algorithm: account.AlgoSHA1,
+	}
+
+	cases := []struct {
+		name      string
+		items     []account.Entry
+		wantShare int
+		wantMixed bool
+		wantTimer bool
+	}{
+		{"empty vault", nil, 30, false, true},
+		{"hotp only", []account.Entry{hotp}, 0, false, false},
+		{"hotp and 30s", []account.Entry{hotp, totp30}, 30, false, true},
+		{"hotp and 60s", []account.Entry{hotp, totp60}, 60, false, true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			m := newTUIModel(tc.items)
+			if m.sharedPeriod != tc.wantShare || m.mixedPeriods != tc.wantMixed {
+				t.Fatalf(
+					"sharedPeriod=%d mixedPeriods=%v; want %d %v",
+					m.sharedPeriod,
+					m.mixedPeriods,
+					tc.wantShare,
+					tc.wantMixed,
+				)
+			}
+
+			gotTimer := m.headerTimer(10) != ""
+			if gotTimer != tc.wantTimer {
+				t.Fatalf("headerTimer visible=%v, want %v", gotTimer, tc.wantTimer)
+			}
+		})
+	}
+}
+
 func TestApplyThemeRestylesAllEditInputs(t *testing.T) {
 	t.Parallel()
 

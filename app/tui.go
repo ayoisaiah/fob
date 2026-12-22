@@ -216,16 +216,31 @@ func (m *tuiModel) recomputePeriods() {
 	m.sharedPeriod = account.DefaultPeriod
 	m.mixedPeriods = false
 
-	if len(m.accounts) > 0 {
-		m.sharedPeriod = m.accounts[0].Period
+	if len(m.accounts) == 0 {
+		return
 	}
 
+	first := true
 	hasStandard := false
 
 	for i := range m.accounts {
 		it := &m.accounts[i]
+		if !it.IsTimeBased() {
+			continue
+		}
+
+		if first {
+			m.sharedPeriod = it.Period
+			first = false
+		}
+
 		hasStandard = hasStandard || it.Period == account.DefaultPeriod
 		m.mixedPeriods = m.mixedPeriods || it.Period != m.sharedPeriod
+	}
+
+	if first {
+		m.sharedPeriod = 0
+		return
 	}
 
 	if m.mixedPeriods {

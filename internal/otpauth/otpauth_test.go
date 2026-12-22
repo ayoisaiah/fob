@@ -330,6 +330,24 @@ func TestParseURI_MultiType(t *testing.T) {
 	}
 }
 
+func TestParseURI_HOTPCounterRequired(t *testing.T) {
+	t.Parallel()
+
+	_, err := otpauth.ParseURI("otpauth://hotp/Bank:ops?secret=JBSWY3DPEHPK3PXP")
+	if !errors.Is(err, otpauth.ErrMissingCounter) {
+		t.Fatalf("expected ErrMissingCounter, got %v", err)
+	}
+
+	got, err := otpauth.ParseURI("otpauth://hotp/Bank:ops?secret=JBSWY3DPEHPK3PXP&counter=0")
+	if err != nil {
+		t.Fatalf("unexpected error for counter=0: %v", err)
+	}
+
+	if got.Counter != 0 {
+		t.Fatalf("Counter = %d, want 0", got.Counter)
+	}
+}
+
 func TestParseURI_ErrorRedaction(t *testing.T) {
 	t.Parallel()
 

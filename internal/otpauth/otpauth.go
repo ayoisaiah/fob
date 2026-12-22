@@ -39,6 +39,7 @@ var (
 		"Google Authenticator migration QR code detected; use 'fob import' instead",
 	)
 	ErrMissingSecret   = errors.New("missing secret in QR code")
+	ErrMissingCounter  = errors.New("missing counter for HOTP account")
 	ErrParseInt        = errors.New("failed to parse integer parameter")
 	ErrUnsupportedType = errors.New(
 		"unsupported OTP type (supported: totp, hotp, steam, yandex)",
@@ -304,8 +305,12 @@ func parseURIParams(ret *account.Entry, q url.Values) error {
 		ret.Period = period
 	}
 
-	if c := q.Get("counter"); q.Has("counter") && !s.TimeBased {
-		counter, err := strconv.ParseUint(c, 10, 64)
+	if !s.TimeBased {
+		if !q.Has("counter") {
+			return ErrMissingCounter
+		}
+
+		counter, err := strconv.ParseUint(q.Get("counter"), 10, 64)
 		if err != nil {
 			return ErrParseInt
 		}
