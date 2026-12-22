@@ -26,8 +26,10 @@ Import supports automatic format detection (`--format auto`, the default). Expor
 
 ```sh
 fob import backup.fob
-fob import --format aegis --skip-duplicates - < aegis-export.json
+fob import --format aegis - < aegis-export.json
 ```
+
+By default, `fob import` skips accounts whose secret is already in your vault, imports entries with the same name and a different secret under a new numbered name (`GitHub:ayo (2)` or `GitHub:2`), and leaves out invalid entries while reporting each one. Pass `--strict` to abort and import nothing if any entry would be left out or renamed.
 
 ### From QR code images
 
@@ -90,5 +92,7 @@ When importing or exporting an encrypted backup, `fob` prompts for a backup pass
 ## Limits & safety
 
 - Maximum import input size: **32 MiB** per file/stream.
-- Entries using an OTP type unsupported by the target format are skipped and counted in the summary output.
+- Entries using an OTP type unsupported by the target format are refused on export with the account name, type, and a reminder that `fob export` accepts queries to select specific accounts.
+- Bitwarden export is limited to TOTP and default Steam Guard (5 characters, 30 seconds), writing Steam entries as `steam://SECRET`.
+- Maximum issuer and account length: **256** characters each (long names are truncated only for display).
 - `--password-stdin` cannot be used when reading import data from stdin (`-`).

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 (Unreleased)
+
+This release fixes Yandex.Key code generation for full 26-byte secrets, aligns Bitwarden export and import with Bitwarden's Steam format, tightens HOTP counter validation and countdown handling, and keeps imports running past invalid entries with clear reporting.
+
+### Breaking changes
+
+- Removed `--skip-duplicates` from `fob import`; skipping duplicate secrets is now the default.
+- `fob import` now succeeds when some entries are left out as invalid, reporting each one instead of aborting the whole import (use `--strict` to abort if any entry would be left out or renamed).
+
+### Fixes and improvements
+
+- Fixed Yandex.Key code generation to use the first 16 bytes of a 26-byte enrollment secret and reject other lengths. Saved 26-byte secrets are shortened in memory when a vault opens.
+- Limited Bitwarden export to TOTP and default Steam Guard (written as `steam://SECRET`), imported `steam://` entries from Bitwarden, and kept reading legacy `otpauth://steam/...` exports.
+- Rejected `otpauth://hotp` links without an explicit `counter` parameter and skipped counter-based accounts in the TUI countdown.
+- Renamed colliding account names with different secrets during import (`GitHub:ayo (2)` or `GitHub:2`) and included `renamed` and `left_out` details in `--json` output.
+- Added `--strict` to `fob import` to abort without modifying the vault if any entry would be left out or renamed.
+- Raised issuer and account length limits to 256 characters and truncated long names only on screen.
+
 ## 0.4.0 (2026-12-21)
 
 This release expands `fob` beyond TOTP to support HOTP, Steam Guard, and Yandex.Key, adds four more backup formats, reorganizes vault commands under `fob vault`, and fixes several CLI, TUI, and security issues.
