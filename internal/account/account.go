@@ -215,8 +215,21 @@ func (e *Entry) normalizeByType() error {
 		e.Algorithm = algo
 	}
 
-	if _, err := otp.DecodeSecret(e.Secret); err != nil {
+	key, err := otp.DecodeSecret(e.Secret)
+	if err != nil {
 		return err
+	}
+	defer clear(key)
+
+	normalizedSecret := otp.NormalizeSecret(e.Secret)
+	if e.Type == TypeYandex {
+		switch len(key) {
+		case otp.YandexKeySize:
+		case otp.YandexFullKeySize:
+			normalizedSecret = otp.ShortenYandexSecret(normalizedSecret)
+		default:
+			return otp.ErrInvalidSecret
+		}
 	}
 
 	if s.NeedsPIN && e.PIN == "" {
@@ -231,7 +244,7 @@ func (e *Entry) normalizeByType() error {
 		return err
 	}
 
-	e.Secret = otp.NormalizeSecret(e.Secret)
+	e.Secret = normalizedSecret
 
 	return nil
 }

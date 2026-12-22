@@ -493,7 +493,7 @@ func TestSchemeForms(t *testing.T) {
 	for _, entry := range []account.Entry{
 		{Type: account.TypeHOTP, Counter: 42, Secret: testCopySecret},
 		{Type: account.TypeSteam, Secret: testCopySecret},
-		{Type: account.TypeYandex, PIN: "0123", Secret: testCopySecret},
+		{Type: account.TypeYandex, PIN: "0123", Secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY"},
 	} {
 		t.Run(string(entry.Type), func(t *testing.T) {
 			m := newEditTestModel(t, nil)
@@ -530,7 +530,10 @@ func TestSchemeForms(t *testing.T) {
 }
 
 func TestEditSchemeFields(t *testing.T) {
-	m := newEditTestModel(t, []account.Entry{{Issuer: testGitHubIssuer, Secret: testCopySecret}})
+	m := newEditTestModel(
+		t,
+		[]account.Entry{{Issuer: testGitHubIssuer, Secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY"}},
+	)
 	m.startEdit()
 	ed := m.edit
 	ed.setFocus(editFieldType)

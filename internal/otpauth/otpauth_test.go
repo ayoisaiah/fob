@@ -281,7 +281,7 @@ func TestParseURI_MultiType(t *testing.T) {
 		},
 		{
 			name:     "yandex yaotp",
-			uri:      "otpauth://yaotp/Yandex:user?secret=JBSWY3DPEHPK3PXP&pin=5678",
+			uri:      "otpauth://yaotp/Yandex:user?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY&pin=5678",
 			wantType: account.TypeYandex,
 			wantPIN:  "5678",
 		},

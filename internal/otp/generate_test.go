@@ -426,22 +426,55 @@ func TestGenerateSteamAt(t *testing.T) {
 func TestGenerateYandexAt(t *testing.T) {
 	t.Parallel()
 
-	got, err := otp.GenerateYandexAt("JBSWY3DPEHPK3PXP", "1234", 30, 8, time.Unix(1700000000, 0))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	// Aegis Authenticator test vectors (8 characters, 30-second period).
+	vectors := []struct {
+		pin    string
+		secret string
+		unix   int64
+		want   string
+	}{
+		{"5239", "6SB2IKNM6OBZPAVBVTOHDKS4FAAAAAAADFUTQMBTRY", 1641559648, "umozdicq"},
+		{"7586", "LA2V6KMCGYMWWVEW64RNP3JA3IAAAAAAHTSG4HRZPI", 1581064020, "oactmacq"},
+		{"7586", "LA2V6KMCGYMWWVEW64RNP3JA3IAAAAAAHTSG4HRZPI", 1581090810, "wemdwrix"},
+		{"5210481216086702", "JBGSAU4G7IEZG6OY4UAXX62JU4AAAAAAHTSG4HXU3M", 1581091469, "dfrpywob"},
+		{"5210481216086702", "JBGSAU4G7IEZG6OY4UAXX62JU4AAAAAAHTSG4HXU3M", 1581093059, "vunyprpd"},
 	}
 
-	if len(got) != 8 {
-		t.Fatalf("len(got)=%d, want 8 (%q)", len(got), got)
-	}
+	for _, tc := range vectors {
+		ts := time.Unix(tc.unix, 0)
 
-	for _, r := range got {
-		if r < 'a' || r > 'z' {
-			t.Fatalf("invalid yandex character %q in %q", r, got)
+		got, err := otp.GenerateYandexAt(tc.secret, tc.pin, 30, 8, ts)
+		if err != nil {
+			t.Fatalf("GenerateYandexAt(26-byte, %d): %v", tc.unix, err)
+		}
+
+		if got != tc.want {
+			t.Fatalf("GenerateYandexAt(26-byte, %d) = %q, want %q", tc.unix, got, tc.want)
+		}
+
+		short := otp.ShortenYandexSecret(tc.secret)
+		if short == tc.secret {
+			t.Fatalf("ShortenYandexSecret(%q) did not shorten 26-byte secret", tc.secret)
+		}
+
+		gotShort, err := otp.GenerateYandexAt(short, tc.pin, 30, 8, ts)
+		if err != nil {
+			t.Fatalf("GenerateYandexAt(16-byte, %d): %v", tc.unix, err)
+		}
+
+		if gotShort != tc.want {
+			t.Fatalf("GenerateYandexAt(16-byte, %d) = %q, want %q", tc.unix, gotShort, tc.want)
 		}
 	}
 
-	if _, err := otp.GenerateYandexAt("JBSWY3DPEHPK3PXP", "", 30, 8, time.Unix(1700000000, 0)); !errors.Is(
+	if _, err := otp.GenerateYandexAt("JBSWY3DPEHPK3PXP", "1234", 30, 8, time.Unix(1700000000, 0)); !errors.Is(
+		err,
+		otp.ErrInvalidSecret,
+	) {
+		t.Fatalf("expected ErrInvalidSecret for 10-byte secret, got %v", err)
+	}
+
+	if _, err := otp.GenerateYandexAt("GEZDGNBVGY3TQOJQGEZDGNBVGY", "", 30, 8, time.Unix(1700000000, 0)); !errors.Is(
 		err,
 		otp.ErrInvalidPIN,
 	) {

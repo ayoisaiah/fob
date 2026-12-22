@@ -14,12 +14,14 @@ import (
 )
 
 const (
-	MinDigits    = 6
-	MaxDigits    = 8
-	SteamDigits  = 5
-	SteamPeriod  = 30
-	YandexDigits = 8
-	YandexPeriod = 30
+	MinDigits         = 6
+	MaxDigits         = 8
+	SteamDigits       = 5
+	SteamPeriod       = 30
+	YandexDigits      = 8
+	YandexPeriod      = 30
+	YandexKeySize     = 16
+	YandexFullKeySize = 26
 
 	steamAlphabet = "23456789BCDFGHJKMNPQRTVWXY"
 )
@@ -67,6 +69,23 @@ func DecodeSecret(secret string) ([]byte, error) {
 	}
 
 	return key, nil
+}
+
+// ShortenYandexSecret encodes the first 16 bytes of a 26-byte Yandex enrollment
+// secret as unpadded Base32. Any other input is returned unchanged.
+func ShortenYandexSecret(secret string) string {
+	key, err := DecodeSecret(secret)
+	if err != nil {
+		return secret
+	}
+	defer clear(key)
+
+	if len(key) != YandexFullKeySize {
+		return secret
+	}
+
+	return base32.StdEncoding.WithPadding(base32.NoPadding).
+		EncodeToString(key[:YandexKeySize])
 }
 
 // RemainingSeconds returns the number of seconds remaining in the current
@@ -205,6 +224,15 @@ func GenerateYandexAt(secret, pin string, period, digits int, t time.Time) (stri
 	key, err := DecodeSecret(secret)
 	if err != nil {
 		return "", err
+	}
+	defer clear(key)
+
+	switch len(key) {
+	case YandexKeySize:
+	case YandexFullKeySize:
+		key = key[:YandexKeySize]
+	default:
+		return "", ErrInvalidSecret
 	}
 
 	if strings.TrimSpace(pin) == "" {

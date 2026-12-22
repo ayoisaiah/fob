@@ -340,7 +340,9 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 		t.Fatalf("failed copy consumed counter: %v", err)
 	}
 
-	if _, err := run("GEZDGNBVGY3TQOJQ\n", "new", "--type", "steam", "games"); err != nil {
+	const yandexSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY"
+
+	if _, err := run(yandexSecret+"\n", "new", "--type", "steam", "games"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -359,7 +361,7 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 
 	out, err = run("", "code", "--raw", "games")
 
-	want, genErr := otp.GenerateHOTP("GEZDGNBVGY3TQOJQ", 42, 6, account.AlgoSHA1.HashFunc())
+	want, genErr := otp.GenerateHOTP(yandexSecret, 42, 6, account.AlgoSHA1.HashFunc())
 	if genErr != nil || err != nil || strings.TrimSpace(out) != want {
 		t.Fatal("HOTP edit did not persist")
 	}
@@ -374,7 +376,7 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 
 	out, err = run("", "code", "--raw", "games")
 
-	want, genErr = otp.GenerateYandexAt("GEZDGNBVGY3TQOJQ", "0123", 30, 8, now)
+	want, genErr = otp.GenerateYandexAt(yandexSecret, "0123", 30, 8, now)
 	if genErr != nil || err != nil || strings.TrimSpace(out) != want {
 		t.Fatal("Yandex PIN or defaults did not persist")
 	}

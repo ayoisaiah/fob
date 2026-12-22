@@ -2,7 +2,6 @@ package backup
 
 import (
 	"bytes"
-	"encoding/base32"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -190,11 +189,6 @@ func (f *Format) checkTypes(entries []account.Entry) error {
 	return nil
 }
 
-const (
-	yandexKeySize     = 16
-	fullYandexKeySize = 26
-)
-
 func (f *Format) checkEntry(e *account.Entry) error {
 	typ := e.EffectiveType()
 	if !f.SupportsType(typ) {
@@ -221,7 +215,7 @@ func checkYandexExport(e *account.Entry) error {
 	key, err := otp.DecodeSecret(e.Secret)
 	clear(key)
 
-	if err != nil || len(key) != yandexKeySize {
+	if err != nil || len(key) != otp.YandexKeySize {
 		return errors.New("invalid Yandex key length")
 	}
 
@@ -246,17 +240,6 @@ func backupType(types []account.Type, raw string, counter *uint64) (account.Type
 }
 
 func applyBackupSettings(e *account.Entry, digits, period *int, counter *uint64) {
-	if e.Type == account.TypeYandex {
-		// Aegis and Stratum use the first 16 bytes of a full Yandex enrollment secret.
-		key, err := otp.DecodeSecret(e.Secret)
-		if err == nil && len(key) == fullYandexKeySize {
-			e.Secret = base32.StdEncoding.WithPadding(base32.NoPadding).
-				EncodeToString(key[:yandexKeySize])
-		}
-
-		clear(key)
-	}
-
 	e.ApplyDefaults()
 
 	e.Digits = optionalParam(digits, e.Digits)
