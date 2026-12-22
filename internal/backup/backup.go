@@ -2,6 +2,7 @@ package backup
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/otp"
+	"github.com/ayoisaiah/fob/internal/otpauth"
 	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
@@ -181,8 +183,20 @@ func (f *Format) SupportsType(typ account.Type) bool {
 
 func (f *Format) checkTypes(entries []account.Entry) error {
 	for i := range entries {
-		if err := f.checkEntry(&entries[i]); err != nil {
-			return fmt.Errorf("%s export entry %d: %w", f.Name, i+1, err)
+		e := &entries[i]
+		if err := f.checkEntry(e); err != nil {
+			label := e.Label()
+			if label == "" {
+				return fmt.Errorf("%s export entry %d (%s): %w", f.Name, i+1, e.EffectiveType(), err)
+			}
+
+			return fmt.Errorf(
+				"%s export %q (%s): %w (pass queries to 'fob export' to select specific accounts)",
+				f.Name,
+				label,
+				e.EffectiveType(),
+				err,
+			)
 		}
 	}
 
@@ -382,6 +396,45 @@ func marshalIndentedJSON(v any) ([]byte, error) {
 	}
 
 	return append(data, '\n'), nil
+}
+
+func parseTOTPValue(totp, title, username string) (account.Entry, bool, error) {
+	if strings.HasPrefix(totp, "steam://") {
+		entry := account.Entry{
+			Issuer:  title,
+			Account: username,
+			Type:    account.TypeSteam,
+			Secret:  strings.TrimPrefix(totp, "steam://"),
+		}
+		entry.ApplyDefaults()
+
+		return entry, false, nil
+	}
+
+	if strings.HasPrefix(totp, "otpauth://") {
+		o, err := parseBackupURI(totp)
+		if errors.Is(err, otpauth.ErrUnsupportedType) {
+			return account.Entry{}, true, nil
+		}
+
+		if err != nil {
+			return account.Entry{}, false, err
+		}
+
+		o.Issuer = cmp.Or(o.Issuer, title)
+		o.Account = cmp.Or(o.Account, username)
+
+		return *o, false, nil
+	}
+
+	return account.Entry{
+		Issuer:    title,
+		Account:   username,
+		Secret:    totp,
+		Digits:    account.DefaultDigits,
+		Period:    account.DefaultPeriod,
+		Algorithm: account.AlgoSHA1,
+	}, false, nil
 }
 
 func optionalParam(value *int, fallback int) int {

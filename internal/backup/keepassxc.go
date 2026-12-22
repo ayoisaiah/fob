@@ -2,7 +2,6 @@ package backup
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/csv"
 	"encoding/xml"
 	"errors"
@@ -117,7 +116,7 @@ func parseKeePassXCCSV(data []byte) ([]account.Entry, int, error) {
 			username = strings.TrimSpace(row[userIdx])
 		}
 
-		entry, skip, err := parseKeePassXCTOTPValue(totp, title, username)
+		entry, skip, err := parseTOTPValue(totp, title, username)
 		if err != nil {
 			return nil, 0, fmt.Errorf("row %d: %w", rowNum, err)
 		}
@@ -131,45 +130,6 @@ func parseKeePassXCCSV(data []byte) ([]account.Entry, int, error) {
 	}
 
 	return entries, skipped, nil
-}
-
-func parseKeePassXCTOTPValue(totp, title, username string) (account.Entry, bool, error) {
-	if strings.HasPrefix(totp, "steam://") {
-		entry := account.Entry{
-			Issuer:  title,
-			Account: username,
-			Type:    account.TypeSteam,
-			Secret:  strings.TrimPrefix(totp, "steam://"),
-		}
-		entry.ApplyDefaults()
-
-		return entry, false, nil
-	}
-
-	if strings.HasPrefix(totp, "otpauth://") {
-		o, err := parseBackupURI(totp)
-		if errors.Is(err, otpauth.ErrUnsupportedType) {
-			return account.Entry{}, true, nil
-		}
-
-		if err != nil {
-			return account.Entry{}, false, err
-		}
-
-		o.Issuer = cmp.Or(o.Issuer, title)
-		o.Account = cmp.Or(o.Account, username)
-
-		return *o, false, nil
-	}
-
-	return account.Entry{
-		Issuer:    title,
-		Account:   username,
-		Secret:    totp,
-		Digits:    account.DefaultDigits,
-		Period:    account.DefaultPeriod,
-		Algorithm: account.AlgoSHA1,
-	}, false, nil
 }
 
 type keePassXMLFile struct {
@@ -247,7 +207,7 @@ func parseKeePassXMLEntry(e *keePassXMLEntry) (entry account.Entry, ok, skip boo
 	username := fields["UserName"]
 
 	if otp := fields["otp"]; otp != "" {
-		entry, skip, err := parseKeePassXCTOTPValue(otp, title, username)
+		entry, skip, err := parseTOTPValue(otp, title, username)
 		if err != nil {
 			return account.Entry{}, false, false, err
 		}

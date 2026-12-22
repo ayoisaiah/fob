@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -13,11 +12,20 @@ import (
 
 var bitwardenFormat = Format{
 	Name:  FormatBitwarden,
-	Types: allOTPTypes,
+	Types: []account.Type{account.TypeTOTP, account.TypeSteam},
 	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, int, error) {
 		return parseBitwardenBackup(data)
 	},
-	Write: formatBitwardenBackup,
+	Write:       formatBitwardenBackup,
+	checkExport: checkBitwardenExport,
+}
+
+func checkBitwardenExport(e *account.Entry) error {
+	if e.EffectiveType() != account.TypeSteam {
+		return nil
+	}
+
+	return checkDefaultSettings(e)
 }
 
 func parseBitwardenBackup(data []byte) ([]account.Entry, int, error) {
@@ -61,37 +69,21 @@ func parseBitwardenBackup(data []byte) ([]account.Entry, int, error) {
 			continue
 		}
 
-		if strings.HasPrefix(totp, "steam://") {
+		entry, skip, err := parseTOTPValue(
+			totp,
+			strings.TrimSpace(item.Name),
+			strings.TrimSpace(item.Login.Username),
+		)
+		if err != nil {
+			return nil, 0, fmt.Errorf("item %d: %w", i+1, err)
+		}
+
+		if skip {
 			skipped++
 			continue
 		}
 
-		if strings.HasPrefix(totp, "otpauth://") {
-			o, err := parseBackupURI(totp)
-			if errors.Is(err, otpauth.ErrUnsupportedType) {
-				skipped++
-				continue
-			}
-
-			if err != nil {
-				return nil, 0, fmt.Errorf("item %d: %w", i+1, err)
-			}
-
-			o.Issuer = cmp.Or(o.Issuer, strings.TrimSpace(item.Name))
-			o.Account = cmp.Or(o.Account, strings.TrimSpace(item.Login.Username))
-			entries = append(entries, *o)
-
-			continue
-		}
-
-		entries = append(entries, account.Entry{
-			Issuer:    strings.TrimSpace(item.Name),
-			Account:   strings.TrimSpace(item.Login.Username),
-			Secret:    totp,
-			Digits:    account.DefaultDigits,
-			Period:    account.DefaultPeriod,
-			Algorithm: account.AlgoSHA1,
-		})
+		entries = append(entries, entry)
 	}
 
 	return entries, skipped, nil
@@ -113,13 +105,19 @@ func formatBitwardenBackup(entries []account.Entry) ([]byte, error) {
 	items := make([]bwItem, len(entries))
 	for i := range entries {
 		e := &entries[i]
+
+		totp := otpauth.FormatURI(e)
+		if e.EffectiveType() == account.TypeSteam {
+			totp = "steam://" + e.Secret
+		}
+
 		items[i] = bwItem{
 			ID:   uuid.NewV4().String(),
 			Type: 1,
 			Name: e.Issuer,
 			Login: bwLogin{
 				Username: e.Account,
-				TOTP:     otpauth.FormatURI(e),
+				TOTP:     totp,
 			},
 		}
 	}

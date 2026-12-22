@@ -286,12 +286,16 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if skipped != 1 || len(entries) != 1 {
-			t.Fatalf("got %d entries, skipped %d; want 1, 1", len(entries), skipped)
+		if skipped != 0 || len(entries) != 2 {
+			t.Fatalf("got %d entries, skipped %d; want 2, 0", len(entries), skipped)
 		}
 
-		if entries[0].Issuer != "GitLab" || entries[0].Account != "c@example.com" {
-			t.Errorf("unexpected entry: %+v", entries[0])
+		if entries[0].Issuer != "Steam" || entries[0].Type != account.TypeSteam {
+			t.Errorf("unexpected steam entry: %+v", entries[0])
+		}
+
+		if entries[1].Issuer != "GitLab" || entries[1].Account != "c@example.com" {
+			t.Errorf("unexpected entry: %+v", entries[1])
 		}
 	})
 

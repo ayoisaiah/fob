@@ -36,7 +36,7 @@ func TestSchemeBackups(t *testing.T) {
 	}{
 		{backup.FormatFob, []int{0, 1, 2, 3}},
 		{backup.FormatOTPAuth, []int{0, 1, 2, 3}},
-		{backup.FormatBitwarden, []int{0, 1, 2, 3}},
+		{backup.FormatBitwarden, []int{1}},
 		{backup.FormatAegis, []int{0, 1, 2, 3}},
 		{backup.FormatStratum, []int{0, 1, 2}},
 		{backup.FormatAndOTP, []int{0, 1, 3}},
@@ -176,6 +176,83 @@ func TestEncryptedPinOrder(t *testing.T) {
 
 	if a, b := v.Items["A"], v.Items["B"]; a.PinOrder != 2 || b.PinOrder != 1 {
 		t.Fatalf("restored positions %d, %d", a.PinOrder, b.PinOrder)
+	}
+}
+
+func TestBitwardenSteamAndRefusal(t *testing.T) {
+	t.Parallel()
+
+	steam := account.Entry{
+		Issuer:  "Steam",
+		Account: "gaben",
+		Secret:  testSecondSecret,
+		Type:    account.TypeSteam,
+	}
+	steam.ApplyDefaults()
+
+	raw, err := backup.Write([]account.Entry{steam}, backup.FormatBitwarden)
+	if err != nil {
+		t.Fatalf("Bitwarden Steam export failed: %v", err)
+	}
+
+	if !strings.Contains(string(raw), `"steam://`+testSecondSecret+`"`) {
+		t.Fatalf("expected steam:// URI in Bitwarden export, got %s", raw)
+	}
+
+	got, _, err := backup.Parse(raw, backup.FormatBitwarden, nil)
+	if err != nil || len(got) != 1 || got[0] != steam {
+		t.Fatalf("Bitwarden Steam round trip failed: got=%+v err=%v", got, err)
+	}
+
+	// Refuse HOTP, Yandex, and non-default Steam with account name, type, and query hint.
+	refused := []struct {
+		entry account.Entry
+		typ   string
+	}{
+		{
+			entry: account.Entry{
+				Issuer: "Bank", Account: "ops", Secret: testSecondSecret,
+				Type: account.TypeHOTP, Counter: 1, Digits: 6, Algorithm: account.AlgoSHA1,
+			},
+			typ: "hotp",
+		},
+		{
+			entry: account.Entry{
+				Issuer: "Yandex", Account: "user", Secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY",
+				Type: account.TypeYandex, PIN: "1234", Digits: 8, Period: 30,
+				Algorithm: account.AlgoSHA256,
+			},
+			typ: "yandex",
+		},
+		{
+			entry: account.Entry{
+				Issuer: "CustomSteam", Account: "alt", Secret: testSecondSecret,
+				Type: account.TypeSteam, Digits: 6, Period: 45, Algorithm: account.AlgoSHA1,
+			},
+			typ: "steam",
+		},
+	}
+
+	for _, tc := range refused {
+		_, err := backup.Write([]account.Entry{tc.entry}, backup.FormatBitwarden)
+		if err == nil {
+			t.Fatalf("expected Bitwarden export refusal for %s", tc.entry.Label())
+		}
+
+		msg := err.Error()
+		for _, want := range []string{tc.entry.Label(), tc.typ, "fob export"} {
+			if !strings.Contains(msg, want) {
+				t.Fatalf("refusal error %q missing %q", msg, want)
+			}
+		}
+	}
+
+	// Exports produced by v0.4.0 with otpauth://steam/... still import.
+	legacy := `{"encrypted":false,"items":[{"type":1,"name":"Steam","login":{"username":"gaben","totp":"otpauth://steam/Steam:gaben?secret=` + testSecondSecret + `&issuer=Steam&algorithm=SHA1&digits=5&period=30"}}]}`
+	gotLegacy, _, err := backup.Parse([]byte(legacy), backup.FormatBitwarden, nil)
+	if err != nil || len(gotLegacy) != 1 || gotLegacy[0].Type != account.TypeSteam ||
+		gotLegacy[0].Secret != testSecondSecret {
+		t.Fatalf("legacy Bitwarden otpauth://steam import failed: got=%+v err=%v", gotLegacy, err)
 	}
 }
 
