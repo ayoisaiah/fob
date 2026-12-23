@@ -3,9 +3,11 @@
 package vault
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
+	"time"
 )
 
 func acquireFileLock(lockPath string) (func(), error) {
@@ -20,19 +22,39 @@ func acquireFileLock(lockPath string) (func(), error) {
 		)
 	}
 
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		_ = f.Close()
+	deadline := time.Now().Add(lockTimeout)
 
-		return nil, fmt.Errorf(
-			"%w (%s): wait for other fob processes to finish and retry: %w",
-			ErrVaultBusy,
-			lockPath,
-			err,
-		)
+	for {
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return func() {
+				_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+				_ = f.Close()
+			}, nil
+		}
+
+		isBusy := errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN)
+		isInterrupted := errors.Is(err, syscall.EINTR)
+
+		if !isBusy && !isInterrupted {
+			_ = f.Close()
+			return nil, fmt.Errorf("failed to lock vault file %s: %w", lockPath, err)
+		}
+
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			_ = f.Close()
+
+			return nil, fmt.Errorf(
+				"%w (%s): wait for other fob processes to finish and retry: %w",
+				ErrVaultBusy,
+				lockPath,
+				err,
+			)
+		}
+
+		if isBusy {
+			time.Sleep(min(lockRetryInterval, remaining))
+		}
 	}
-
-	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-		_ = f.Close()
-	}, nil
 }
