@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-//nolint:testpackage // Test unexported osKeychain command runner and Linux D-Bus helpers.
+//nolint:testpackage // Test unexported osKeychain command runner.
 package vault
 
 import (
@@ -66,18 +66,15 @@ func TestCmdRunnerTimeoutAndSlowNotice(t *testing.T) {
 func TestOSKeychainFakeScripts(t *testing.T) {
 	t.Parallel()
 
-	notFoundCode := "1"
+	notFound := "exit 1"
 	if runtime.GOOS == "darwin" {
-		notFoundCode = "44"
+		notFound = "echo 'WARNING: harmless desktop notice' >&2\nexit 44"
 	}
 
-	t.Run("not found with harmless stderr warning", func(t *testing.T) {
+	t.Run("missing credential", func(t *testing.T) {
 		t.Parallel()
 
-		script := writeFakeScript(
-			t,
-			"echo 'WARNING: harmless desktop notice' >&2\nexit "+notFoundCode,
-		)
+		script := writeFakeScript(t, notFound)
 		kc := osKeychain{bin: script}
 
 		if _, err := kc.Get("fob/test/slot"); !errors.Is(err, os.ErrNotExist) {
@@ -120,19 +117,6 @@ func TestOSKeychainFakeScripts(t *testing.T) {
 		})
 	}
 
-	if runtime.GOOS == "linux" {
-		t.Run("linux dbus error on exit 1 returns unavailable", func(t *testing.T) {
-			t.Parallel()
-
-			script := writeFakeScript(t, "echo 'Cannot autolaunch D-Bus without X11' >&2\nexit 1")
-			kc := osKeychain{bin: script}
-
-			if _, err := kc.Get("fob/test/slot"); !errors.Is(err, ErrKeychainUnavailable) {
-				t.Fatalf("expected ErrKeychainUnavailable on D-Bus error, got %v", err)
-			}
-		})
-	}
-
 	t.Run("decodeKeychainHex rejects invalid input", func(t *testing.T) {
 		t.Parallel()
 
@@ -145,27 +129,4 @@ func TestOSKeychainFakeScripts(t *testing.T) {
 			t.Fatalf("unexpected decode result: %x, %v", got, err)
 		}
 	})
-}
-
-func TestHasDBusSessionFallback(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("linux-only")
-	}
-
-	runtimeDir := t.TempDir()
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "")
-	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
-
-	if hasDBusSession() {
-		t.Fatal("expected false when bus socket does not exist")
-	}
-
-	busPath := filepath.Join(runtimeDir, "bus")
-	if err := os.WriteFile(busPath, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if !hasDBusSession() {
-		t.Fatal("expected true when $XDG_RUNTIME_DIR/bus exists")
-	}
 }

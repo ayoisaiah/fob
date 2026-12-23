@@ -3,13 +3,13 @@
 package vault
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 )
 
 const (
@@ -53,25 +53,6 @@ func (k osKeychain) command() (bin string, runner cmdRunner, ok bool) {
 	}
 
 	return path, k.runner, true
-}
-
-func isSecretToolUnavailableErr(stderr []byte) bool {
-	msg := strings.ToLower(string(stderr))
-	for _, marker := range []string{
-		"cannot autolaunch",
-		"dbus",
-		"connection refused",
-		"failed to unlock",
-		"no such interface",
-		"service unknown",
-		"secret service",
-	} {
-		if strings.Contains(msg, marker) {
-			return true
-		}
-	}
-
-	return false
 }
 
 // Set stores the hex-encoded key via secret-tool on stdin so the secret is
@@ -120,7 +101,7 @@ func (k osKeychain) Get(account string) ([]byte, error) {
 
 	if err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 &&
-			!isSecretToolUnavailableErr(stderr) {
+			len(bytes.TrimSpace(stderr)) == 0 {
 			return nil, os.ErrNotExist
 		}
 
