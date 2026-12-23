@@ -27,7 +27,11 @@ func TestImportSelectModel_FilterToggleConfirmAndCancel(t *testing.T) {
 		t.Fatalf("expected 3 initially selected, got %d", got)
 	}
 
-	// Search for "git" -> filters to GitHub:work and GitLab:ops.
+	if selected, cancelled := m.selection(); !cancelled || len(selected) != 0 {
+		t.Fatal("unconfirmed picker returned default selections")
+	}
+
+	// Search for "git" -> filters to GitHub:eng and GitLab:ci.
 	_, _ = m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	for _, r := range "git" {
 		_, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -61,11 +65,12 @@ func TestImportSelectModel_FilterToggleConfirmAndCancel(t *testing.T) {
 
 	// Confirm with enter.
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if cmd == nil || !m.confirmed || m.cancelled {
-		t.Fatalf("expected confirmed quit, got confirmed=%v cancelled=%v", m.confirmed, m.cancelled)
+
+	selected, cancelled := m.selection()
+	if cmd == nil || cancelled {
+		t.Fatal("expected confirmed quit")
 	}
 
-	selected := m.selectedEntries()
 	gotLabels := make([]string, 0, len(selected))
 
 	for i := range selected {
@@ -92,12 +97,8 @@ func TestImportSelectModel_FilterToggleConfirmAndCancel(t *testing.T) {
 	}
 
 	_, cmd = m2.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-	if cmd == nil || !m2.cancelled || m2.confirmed {
-		t.Fatalf(
-			"expected cancelled quit, got confirmed=%v cancelled=%v",
-			m2.confirmed,
-			m2.cancelled,
-		)
+	if selected, cancelled := m2.selection(); cmd == nil || !cancelled || len(selected) != 0 {
+		t.Fatal("expected cancelled quit")
 	}
 }
 

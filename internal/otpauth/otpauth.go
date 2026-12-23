@@ -52,34 +52,45 @@ func ReadClipboard(ctx context.Context, initClipboard func() error) (*account.En
 		return nil, ErrClipboardInit
 	}
 
-	imgBytes, err := clipboard.Read(ctx, clipboard.FmtImage)
-	if err != nil && !errors.Is(err, clipboard.ErrNoData) &&
-		!errors.Is(err, clipboard.ErrUnsupported) {
-		return nil, fmt.Errorf("%w: %w", ErrClipboardInit, err)
-	}
-
-	if len(imgBytes) > 0 {
-		return DecodeQRImage(imgBytes)
-	}
-
-	textBytes, err := clipboard.Read(ctx, clipboard.FmtText)
-	if err != nil && !errors.Is(err, clipboard.ErrNoData) &&
-		!errors.Is(err, clipboard.ErrUnsupported) {
-		return nil, fmt.Errorf("%w: %w", ErrClipboardInit, err)
-	}
-
-	if len(textBytes) > 0 {
-		text := strings.TrimSpace(string(textBytes))
-		if strings.HasPrefix(text, "otpauth-migration://") {
-			return nil, ErrMigrationURI
+	for _, format := range []clipboard.Format{clipboard.FmtImage, clipboard.FmtText} {
+		data, err := clipboard.Read(ctx, format)
+		if err != nil && !errors.Is(err, clipboard.ErrNoData) &&
+			!errors.Is(err, clipboard.ErrUnsupported) {
+			return nil, fmt.Errorf("%w: %w", ErrClipboardInit, err)
 		}
 
-		if strings.HasPrefix(text, "otpauth://") {
-			return ParseURI(text)
+		if len(data) > 0 {
+			return parseClipboardData(data, format)
 		}
 	}
 
 	return nil, ErrClipboardEmpty
+}
+
+func parseClipboardData(data []byte, format clipboard.Format) (*account.Entry, error) {
+	var text string
+
+	if format == clipboard.FmtImage {
+		decoded, err := DecodeQRText(data)
+		if err != nil {
+			// Clipboard images are unsolicited. Only explicit file inputs report scan errors.
+			return nil, ErrClipboardEmpty
+		}
+
+		text = decoded
+	} else {
+		text = strings.TrimSpace(string(data))
+	}
+
+	if strings.HasPrefix(text, "otpauth-migration://") {
+		return nil, ErrMigrationURI
+	}
+
+	if !strings.HasPrefix(text, "otpauth://") {
+		return nil, ErrClipboardEmpty
+	}
+
+	return ParseURI(text)
 }
 
 // IsImageData reports whether data begins with a supported image header (PNG, JPEG, or GIF).

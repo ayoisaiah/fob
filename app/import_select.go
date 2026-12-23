@@ -38,7 +38,6 @@ type importSelectModel struct {
 	height       int
 	searching    bool
 	confirmed    bool
-	cancelled    bool
 }
 
 func newAccountSelectModel(
@@ -124,16 +123,19 @@ func (m *importSelectModel) selectedCount() int {
 	return n
 }
 
-func (m *importSelectModel) selectedEntries() []account.Entry {
-	var out []account.Entry
+func (m *importSelectModel) selection() (selected []account.Entry, cancelled bool) {
+	// Bubble Tea can exit without a key press, leaving every default selection intact.
+	if !m.confirmed {
+		return nil, true
+	}
 
 	for i := range m.entries {
 		if m.selected[i] {
-			out = append(out, m.entries[i])
+			selected = append(selected, m.entries[i])
 		}
 	}
 
-	return out
+	return selected, false
 }
 
 func (m *importSelectModel) toggleAllVisible() {
@@ -194,7 +196,6 @@ func (m *importSelectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *importSelectModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := msg.String()
 	if s == keyCtrlC {
-		m.cancelled = true
 		return m, tea.Quit
 	}
 
@@ -228,7 +229,6 @@ func (m *importSelectModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) 
 
 	switch s {
 	case keyEsc, "q":
-		m.cancelled = true
 		return m, tea.Quit
 	case "k":
 		m.move(-1)
@@ -387,15 +387,11 @@ func selectEntries(
 
 	m := newAccountSelectModel(entries, title, confirmLabel, selectAll)
 
-	finalModel, err := tea.NewProgram(m).Run()
-	if err != nil {
+	if _, err := tea.NewProgram(m).Run(); err != nil {
 		return nil, false, err
 	}
 
-	res, ok := finalModel.(*importSelectModel)
-	if !ok || res.cancelled {
-		return nil, true, nil
-	}
+	selected, cancelled = m.selection()
 
-	return res.selectedEntries(), false, nil
+	return selected, cancelled, nil
 }
