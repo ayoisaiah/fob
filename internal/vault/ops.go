@@ -581,11 +581,9 @@ func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeR
 	v.dek = newDEK
 	v.slots = newSlots
 
-	// Step 6: delete this machine's old keychain credentials.
-	if res.KeychainKept {
-		for _, acct := range localKeys {
-			warnErr = errors.Join(warnErr, deleteKeychainKey(kc, acct))
-		}
+	// The saved vault no longer uses these credentials, even if replacement failed.
+	for _, acct := range localKeys {
+		warnErr = errors.Join(warnErr, deleteKeychainKey(kc, acct))
 	}
 
 	res.Warning = warnErr

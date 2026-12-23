@@ -310,3 +310,91 @@ func TestChangePasswordFailedSaveRollsBack(t *testing.T) {
 		)
 	}
 }
+
+type interruptedKeychain struct {
+	deleteErr error
+	*memKeychain
+	afterWrite bool
+}
+
+func (k interruptedKeychain) Set(name string, key []byte) error {
+	if k.afterWrite {
+		if err := k.memKeychain.Set(name, key); err != nil {
+			return err
+		}
+	}
+
+	return ErrKeychainTimeout
+}
+
+func (k interruptedKeychain) Delete(name string) error {
+	if k.deleteErr != nil {
+		return k.deleteErr
+	}
+
+	return k.memKeychain.Delete(name)
+}
+
+func TestPasswordChangeInterruptedKeychainWrite(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		afterWrite bool
+	}{{"before write", false}, {"after write", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "vault.enc")
+
+			v, err := NewVault(path, "old-pass")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer v.Lock()
+
+			kc := newMemKeychain()
+			if err := v.EnableKeychain(kc); err != nil {
+				t.Fatal(err)
+			}
+
+			res, err := v.ChangePassword(
+				"new-pass",
+				interruptedKeychain{memKeychain: kc, afterWrite: tc.afterWrite},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if res.KeychainKept || res.RemovedSlots != 1 ||
+				!errors.Is(res.Warning, ErrKeychainTimeout) {
+				t.Fatalf("unexpected result: %+v", res)
+			}
+
+			if n := len(kc.snapshot()); n != 0 {
+				t.Fatalf("%d credentials left after rotation", n)
+			}
+
+			reopened, err := OpenExisting(path, "new-pass")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			reopened.Lock()
+		})
+	}
+}
+
+func TestInterruptedWriteReportsCleanupFailure(t *testing.T) {
+	t.Parallel()
+
+	kc := interruptedKeychain{
+		memKeychain: newMemKeychain(),
+		afterWrite:  true,
+		deleteErr:   os.ErrPermission,
+	}
+
+	_, _, err := createKeychainSlot(kc, [idLen]byte{}, make([]byte, dekLen))
+	if !errors.Is(err, ErrKeychainTimeout) || !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("expected write and cleanup errors, got %v", err)
+	}
+}

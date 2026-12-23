@@ -83,7 +83,13 @@ func createKeychainSlot(
 
 	kcAccount = keychainAccount(fileID, slotID)
 	if err := kc.Set(kcAccount, kek); err != nil {
-		return Slot{}, "", fmt.Errorf("failed to store vault key in keychain: %w", err)
+		// A timed-out command may already have stored the new credential.
+		storeErr := fmt.Errorf("failed to store vault key in keychain: %w", err)
+		if errors.Is(err, ErrKeychainTimeout) {
+			return Slot{}, "", errors.Join(storeErr, deleteKeychainKey(kc, kcAccount))
+		}
+
+		return Slot{}, "", storeErr
 	}
 
 	got, err := kc.Get(kcAccount)
