@@ -17,6 +17,9 @@ This release fixes Yandex.Key code generation for full 26-byte secrets, aligns B
 - Renamed colliding account names with different secrets during import (`GitHub:ayo (2)` or `GitHub:2`) and included `renamed` and `left_out` details in `--json` output.
 - Added `--strict` to `fob import` to abort without modifying the vault if any entry would be left out or renamed.
 - Raised issuer and account length limits to 256 characters and truncated long names only on screen.
+- Rotated the vault data encryption key and replaced this machine's keychain credential on `fob vault passwd`. All other keychain slots are removed, so other machines need to run `fob vault keychain enable` again.
+- Added a 30-second timeout with slow-keychain notices, read-back verification after saving, and Linux `$XDG_RUNTIME_DIR/bus` fallback for OS keychain commands.
+- Added a 5-second non-blocking retry timeout to vault file locking so locked vaults return exit code `8` instead of hanging.
 
 ## 0.4.0 (2026-12-21)
 

@@ -31,6 +31,8 @@ fob --vault work vault keychain disable
 
 Disabling keychain unlock requires your current master password (prompted interactively or provided via `--password-file`, `--password-stdin`, or `FOB_PASS`).
 
+For a lost or compromised machine, run `fob vault passwd` instead. `fob vault keychain disable` only removes the current machine's credential and does not change the vault's data encryption key, whereas `fob vault passwd` rotates the data key and removes all other keychain slots.
+
 ## Bypassing the keychain
 
 To ignore the keychain and force a master password prompt for a single command:

@@ -64,3 +64,9 @@ fob --vault work vault passwd
 ```
 
 For non-interactive use, supply the current password (via `--password-file`, `--password-stdin`, or `FOB_PASS`) and the new password via `FOB_NEW_PASS`.
+
+Changing the password generates a new data encryption key, re-encrypts the vault with it, and removes keychain unlock slots for all other machines. If this machine has keychain unlock enabled, its credential is replaced so automatic unlock continues working here; other machines must run `fob vault keychain enable` again.
+
+::: warning
+Old copies of the vault file still open with the old password. If a copy may have been stolen, change the vault password and set up 2FA again on the affected accounts.
+:::

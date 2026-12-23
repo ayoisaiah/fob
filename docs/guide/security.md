@@ -30,6 +30,12 @@ Every vault update acquires an exclusive lock file (`<vault>.lock`) and writes c
 - **Clipboard auto-clear**: Copied codes are cleared after `clipboard_clear` (default `30s`) if the clipboard still contains that code. On exit, `fob` schedules the remaining delay. If scheduling fails, it warns you and leaves the clipboard unchanged.
 - **Memory clearing**: Switching vaults or locking the TUI clears decrypted vault state in memory (best-effort; Go strings and parser buffers may persist until GC).
 
+## Changing your password
+
+`fob vault passwd` generates a new data encryption key (DEK), re-encrypts the vault with it, replaces this machine's keychain credential (if enabled), and removes all other keychain slots. Neither the old password nor any earlier keychain credential can open newer versions of the vault.
+
+**What a password change cannot do:** old copies of the vault file (such as backups or synced copies) still open with the old password. If a copy may have been stolen, change the vault password and set up 2FA again on the affected accounts.
+
 ## OS keychain trade-offs
 
 Enabling `fob vault keychain enable` improves convenience by storing a key-wrapping credential in your OS keychain, but **any process running as your OS user** may be able to read that key while your session is unlocked. Use `--password` to bypass the keychain for a single command.

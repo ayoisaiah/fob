@@ -12,5 +12,5 @@
 | `5` | Vault unlock failed (incorrect password or tampered vault). |
 | `6` | Vault does not exist yet. |
 | `7` | Invalid CLI usage or arguments. |
-| `8` | Vault is busy (locked by another process). |
+| `8` | Vault is busy (locked by another process) or was changed by another process. |
 | `130` | Interrupted (`SIGINT`). |
