@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -95,19 +96,19 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			return errors.New("vault contains no accounts to export")
 		}
 
-		data, err := serializeExport(items, &format, encrypt)
-		if err != nil {
-			return err
-		}
-
 		force := cmd.Bool(flagForceName)
 		yes := cmd.Bool(flagYesName)
 
-		overwrite := force
-		if toFile && !force {
-			_, err := os.Lstat(outPath)
+		overwrite := false
+
+		if toFile {
+			info, err := os.Lstat(outPath)
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err
+			}
+
+			if err == nil && info.IsDir() {
+				return fmt.Errorf("export destination %q is a directory", outPath)
 			}
 
 			overwrite = err == nil
@@ -133,6 +134,11 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			if !confirmed {
 				return apperr.WithExitCode(exitCancelled, errExportCancelled)
 			}
+		}
+
+		data, err := serializeExport(items, &format, encrypt)
+		if err != nil {
+			return err
 		}
 
 		if toFile {
@@ -197,23 +203,29 @@ func selectExportItems(v *vault.Vault, queries []string) ([]account.Entry, error
 }
 
 func writeExport(path string, data []byte, overwrite bool) error {
-	tmp, err := createExportTemp(filepath.Dir(path))
+	// Only authorized replacements need a temporary file and atomic rename.
+	dest := path
+	if overwrite {
+		dest = filepath.Join(filepath.Dir(path), ".fob-export-"+rand.Text())
+	}
+
+	file, err := createExportFile(dest)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
 
-	_, writeErr := tmp.Write(data)
-	if err := errors.Join(writeErr, tmp.Close()); err != nil {
-		return err
+	_, writeErr := file.Write(data)
+
+	err = errors.Join(writeErr, file.Close())
+	if err == nil && overwrite {
+		err = os.Rename(dest, path)
 	}
 
-	if overwrite {
-		return os.Rename(tmp.Name(), path)
+	if err != nil {
+		return errors.Join(err, os.Remove(dest))
 	}
 
-	// A file created after the prompt must not be overwritten.
-	return os.Link(tmp.Name(), path)
+	return nil
 }
 
 func validateExportTerminal(cmd *cli.Command, format *backup.Format, encrypt bool) error {

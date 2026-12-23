@@ -85,6 +85,8 @@ fob export --output work.fob github okta:alice
 
 Use `--force` to allow overwriting an existing output file. `fob` refuses to write an export directly onto a vault file, and refuses to write binary encrypted `fob` exports or plaintext exports directly to an interactive terminal (use `--output`, redirect stdout, or pass `--force` for plaintext).
 
+On FAT and exFAT drives, anyone with access to the drive can read the export file. Use an encrypted backup format to protect your secrets.
+
 ## Backup passwords
 
 When importing or exporting an encrypted backup, `fob` prompts for a backup password or reads it from `FOB_BACKUP_PASS`.

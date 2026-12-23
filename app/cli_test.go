@@ -377,9 +377,16 @@ func TestCLI_EndToEnd(t *testing.T) {
 
 	exportDir := exportTestDir(t)
 
+	t.Setenv("FOB_BACKUP_PASS", "")
+
 	existing := filepath.Join(exportDir, "vault.enc")
 	if err := os.WriteFile(existing, []byte("original"), 0o644); err != nil {
 		t.Fatal(err)
+	}
+
+	_, errOut, err = runFob("", "export", "--output", existing)
+	if err == nil || !strings.Contains(errOut, force) {
+		t.Fatalf("expected overwrite refusal before backup password prompt: %v %s", err, errOut)
 	}
 
 	_, errOut, err = runFob(

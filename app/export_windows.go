@@ -1,19 +1,16 @@
 package app
 
 import (
-	"crypto/rand"
 	"fmt"
 	"os"
-	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/windows"
 
 	"github.com/ayoisaiah/fob/internal/winacl"
 )
 
-func createExportTemp(dir string) (*os.File, error) {
-	path := filepath.Join(dir, ".fob-export-"+rand.Text())
-
+func createExportFile(path string) (*os.File, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, err
@@ -48,7 +45,7 @@ func createExportTemp(dir string) (*os.File, error) {
 		err = winacl.Check(sd)
 	}
 
-	if err != nil {
+	if err != nil && !isFATVolume(handle) {
 		_ = file.Close()
 		_ = os.Remove(path)
 
@@ -56,4 +53,33 @@ func createExportTemp(dir string) (*os.File, error) {
 	}
 
 	return file, nil
+}
+
+// FAT and exFAT have no per-file ACLs. Keep failing closed on unknown volumes.
+func isFATVolume(handle windows.Handle) bool {
+	var (
+		flags uint32
+		name  [windows.MAX_PATH + 1]uint16
+	)
+
+	err := windows.GetVolumeInformationByHandle(
+		handle,
+		nil,
+		0,
+		nil,
+		nil,
+		&flags,
+		&name[0],
+		uint32(len(name)),
+	)
+	if err != nil || flags&windows.FILE_PERSISTENT_ACLS != 0 {
+		return false
+	}
+
+	switch strings.ToUpper(windows.UTF16ToString(name[:])) {
+	case "FAT", "FAT32", "EXFAT":
+		return true
+	default:
+		return false
+	}
 }
