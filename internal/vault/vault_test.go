@@ -187,18 +187,21 @@ func TestStaleVault(t *testing.T) {
 	first, second := load(), load()
 
 	first.Items["one"] = account.Entry{Issuer: "one"}
-	if err := first.save(first.Items, first.slots); err != nil {
+	if err := first.save(first.Items, first.slots, first.dek); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := second.save(second.Items, second.slots); !errors.Is(err, ErrVaultChanged) {
+	if err := second.save(second.Items, second.slots, second.dek); !errors.Is(
+		err,
+		ErrVaultChanged,
+	) {
 		t.Fatalf("second creator: %v", err)
 	}
 
 	stale := load()
 
 	first.Items["two"] = account.Entry{Issuer: "two"}
-	if err := first.save(first.Items, first.slots); err != nil {
+	if err := first.save(first.Items, first.slots, first.dek); err != nil {
 		t.Fatal(err)
 	}
 
@@ -303,11 +306,11 @@ func TestVault_ChangePassword(t *testing.T) {
 		t.Fatalf("ReadFile before: %v", err)
 	}
 
-	if err := v.ChangePassword(""); err == nil {
+	if _, err := v.ChangePassword("", nil); err == nil {
 		t.Fatal("expected error for empty password")
 	}
 
-	if err := v.ChangePassword("new-password"); err != nil {
+	if _, err := v.ChangePassword("new-password", nil); err != nil {
 		t.Fatalf("ChangePassword: %v", err)
 	}
 
@@ -356,7 +359,7 @@ func TestVault_ChangePassword(t *testing.T) {
 		t.Fatalf("concurrent Remove: %v", err)
 	}
 
-	if err := reopened.ChangePassword("third-password"); !errors.Is(err, ErrVaultChanged) {
+	if _, err := reopened.ChangePassword("third-password", nil); !errors.Is(err, ErrVaultChanged) {
 		t.Fatalf("expected ErrVaultChanged, got %v", err)
 	}
 
@@ -379,7 +382,7 @@ func TestVault_ChangePassword(t *testing.T) {
 
 	locked.Lock()
 
-	if err := locked.ChangePassword("fourth-password"); err == nil {
+	if _, err := locked.ChangePassword("fourth-password", nil); err == nil {
 		t.Fatal("expected error calling ChangePassword on locked vault")
 	}
 
@@ -414,25 +417,25 @@ func TestVault_ShortensYandexSecretOnOpen(t *testing.T) {
 	// Bypass Add/Normalize to simulate a vault written before 26-byte shortening.
 	items := map[string]account.Entry{
 		"yandex:full": {
-			Issuer: "yandex",
+			Issuer:  "yandex",
 			Account: "full",
-			Secret: fullSecret,
-			Type:   account.TypeYandex,
-			PIN:    pin,
-			Digits: 8,
-			Period: 30,
+			Secret:  fullSecret,
+			Type:    account.TypeYandex,
+			PIN:     pin,
+			Digits:  8,
+			Period:  30,
 		},
 		"yandex:odd": {
-			Issuer: "yandex",
+			Issuer:  "yandex",
 			Account: "odd",
-			Secret: oddSecret,
-			Type:   account.TypeYandex,
-			PIN:    pin,
-			Digits: 8,
-			Period: 30,
+			Secret:  oddSecret,
+			Type:    account.TypeYandex,
+			PIN:     pin,
+			Digits:  8,
+			Period:  30,
 		},
 	}
-	if err := v.save(items, v.slots); err != nil {
+	if err := v.save(items, v.slots, v.dek); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 

@@ -46,11 +46,12 @@ func passwdAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if err := v.ChangePassword(newPass); err != nil {
+	res, err := v.ChangePassword(newPass, newKeychain())
+	if err != nil {
 		return err
 	}
 
-	printPasswordChanged(cmd.ErrWriter, cfg.VaultName)
+	printPasswordChanged(cmd.ErrWriter, cfg.VaultName, res)
 
 	return nil
 }

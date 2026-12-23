@@ -39,7 +39,6 @@ type argon2Params = vaultfile.Argon2Params
 var (
 	defaultArgon2Params  = vaultfile.DefaultArgon2Params
 	validateArgon2Params = vaultfile.ValidateArgon2Params
-	generateSalt         = vaultfile.GenerateSalt
 	generateRandomBytes  = vaultfile.GenerateRandomBytes
 	generateID           = vaultfile.GenerateID
 	deriveArgon2idKey    = vaultfile.DeriveArgon2idKey

@@ -60,37 +60,48 @@ func (v *Vault) EnableKeychain(kc Keychain) error {
 	return v.addKeychainSlot(kc)
 }
 
+func createKeychainSlot(
+	kc Keychain,
+	fileID [idLen]byte,
+	dek []byte,
+) (slot Slot, kcAccount string, err error) {
+	slotID, err := generateID("slot id")
+	if err != nil {
+		return Slot{}, "", err
+	}
+
+	kek, err := generateRandomBytes(dekLen, "keychain key")
+	if err != nil {
+		return Slot{}, "", err
+	}
+	defer clear(kek)
+
+	nonce, wrapped, err := wrapDEK(dek, kek, fileID, slotID, SlotTypeKeychain)
+	if err != nil {
+		return Slot{}, "", err
+	}
+
+	kcAccount = keychainAccount(fileID, slotID)
+	if err := kc.Set(kcAccount, kek); err != nil {
+		return Slot{}, "", fmt.Errorf("failed to store vault key in keychain: %w", err)
+	}
+
+	return Slot{
+		Type:       SlotTypeKeychain,
+		ID:         slotID,
+		Nonce:      nonce,
+		WrappedDEK: wrapped,
+	}, kcAccount, nil
+}
+
 func (v *Vault) addKeychainSlot(kc Keychain) error {
 	if len(v.slots) >= maxSlotCount {
 		return errors.New("vault has reached its limit for unlock methods")
 	}
 
-	slotID, err := generateID("slot id")
+	slot, kcAccount, err := createKeychainSlot(kc, v.fileID, v.dek)
 	if err != nil {
 		return err
-	}
-
-	kek, err := generateRandomBytes(dekLen, "keychain key")
-	if err != nil {
-		return err
-	}
-	defer clear(kek)
-
-	nonce, wrapped, err := wrapDEK(v.dek, kek, v.fileID, slotID, SlotTypeKeychain)
-	if err != nil {
-		return err
-	}
-
-	kcAccount := keychainAccount(v.fileID, slotID)
-	if err := kc.Set(kcAccount, kek); err != nil {
-		return fmt.Errorf("failed to store vault key in keychain: %w", err)
-	}
-
-	slot := Slot{
-		Type:       SlotTypeKeychain,
-		ID:         slotID,
-		Nonce:      nonce,
-		WrappedDEK: wrapped,
 	}
 
 	err = v.update(func(_ map[string]account.Entry, slots *[]Slot) error {

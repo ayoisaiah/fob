@@ -52,7 +52,7 @@ func (v *Vault) update(fn func(items map[string]account.Entry, slots *[]Slot) er
 		return err
 	}
 
-	if err := v.save(items, slots); err != nil {
+	if err := v.save(items, slots, v.dek); err != nil {
 		return err
 	}
 
@@ -61,8 +61,8 @@ func (v *Vault) update(fn func(items map[string]account.Entry, slots *[]Slot) er
 	return nil
 }
 
-// save encrypts and writes items and slots to disk atomically under a file lock.
-func (v *Vault) save(items map[string]account.Entry, slots []Slot) error {
+// save encrypts and writes items and slots to disk atomically under a file lock using dek.
+func (v *Vault) save(items map[string]account.Entry, slots []Slot, dek []byte) error {
 	const vaultDirMode = 0o700
 
 	dir := filepath.Dir(v.filePath)
@@ -83,7 +83,7 @@ func (v *Vault) save(items map[string]account.Entry, slots []Slot) error {
 
 	now := time.Now()
 
-	payload, err := v.seal(items, slots, now)
+	payload, err := v.seal(items, slots, dek, now)
 	if err != nil {
 		return err
 	}
@@ -153,9 +153,10 @@ func (v *Vault) checkRevision() error {
 func (v *Vault) seal(
 	items map[string]account.Entry,
 	slots []Slot,
+	dek []byte,
 	updatedAt time.Time,
 ) ([]byte, error) {
-	if len(v.dek) != dekLen || len(slots) == 0 {
+	if len(dek) != dekLen || len(slots) == 0 {
 		return nil, errors.New("vault encryption key is not initialized")
 	}
 
@@ -175,7 +176,7 @@ func (v *Vault) seal(
 
 	header := encodeHeader(v.fileID, slots)
 
-	out, err := vaultfile.Seal(header, plaintext, v.dek)
+	out, err := vaultfile.Seal(header, plaintext, dek)
 	if err != nil {
 		return nil, fmt.Errorf("encryption error: %w", err)
 	}

@@ -112,8 +112,13 @@ func TestVault_SlotsOpenAndRemove(t *testing.T) {
 	}
 
 	// Changing the password keeps the keychain slot working and invalidates old password.
-	if err := byPass.ChangePassword("new-master-pass"); err != nil {
+	res, err := byPass.ChangePassword("new-master-pass", kc)
+	if err != nil {
 		t.Fatalf("ChangePassword: %v", err)
+	}
+
+	if !res.KeychainKept || res.RemovedSlots != 0 || res.Warning != nil {
+		t.Fatalf("unexpected PasswordChangeResult: %+v", res)
 	}
 
 	if _, err := OpenExisting(vaultPath, "master-pass"); !errors.Is(err, ErrUnlockFailed) {
@@ -163,7 +168,7 @@ func TestVault_SwappedSlotRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := vA.save(vA.Items, vA.slots); err != nil {
+	if err := vA.save(vA.Items, vA.slots, vA.dek); err != nil {
 		t.Fatal(err)
 	}
 
@@ -172,7 +177,7 @@ func TestVault_SwappedSlotRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := vB.save(vB.Items, vB.slots); err != nil {
+	if err := vB.save(vB.Items, vB.slots, vB.dek); err != nil {
 		t.Fatal(err)
 	}
 
@@ -429,7 +434,7 @@ func TestRejectMultiplePasswordSlots(t *testing.T) {
 	}
 
 	v.slots = append(v.slots, second)
-	if err := v.save(v.Items, v.slots); err != nil {
+	if err := v.save(v.Items, v.slots, v.dek); err != nil {
 		t.Fatal(err)
 	}
 
@@ -458,7 +463,7 @@ func TestEncryptedBackupValidation(t *testing.T) {
 	} {
 		v.Items[testIssuer] = tc.item
 
-		raw, err := v.seal(v.Items, v.slots, v.UpdatedAt)
+		raw, err := v.seal(v.Items, v.slots, v.dek, v.UpdatedAt)
 		if err != nil {
 			t.Fatal(err)
 		}

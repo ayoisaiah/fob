@@ -151,6 +151,7 @@ func printImportSummary(
 	const columnPadding = 3
 
 	maxName := 0
+
 	for i := range renamed {
 		pair := truncateLabel(renamed[i].From) + " → " + truncateLabel(renamed[i].To)
 		maxName = max(maxName, lipgloss.Width(pair))
@@ -188,6 +189,7 @@ func printImportDiff(w io.Writer, diff *vault.ImportDiff, leftOut []vault.Skippe
 	const columnPadding = 4
 
 	maxLabel := 0
+
 	for i := range diff.Entries {
 		display := truncateLabel(diff.Entries[i].Label)
 		if diff.Entries[i].Status == vault.ImportStatusRenamed {
@@ -245,16 +247,43 @@ func printImportDiff(w io.Writer, diff *vault.ImportDiff, leftOut []vault.Skippe
 	fmt.Fprintf(out, "\n  %s\n", summary)
 }
 
-// PrintPasswordChanged displays a vault password change confirmation.
-func printPasswordChanged(w io.Writer, vaultName string) {
+// printPasswordChanged displays a vault password change confirmation and keychain summary.
+func printPasswordChanged(w io.Writer, vaultName string, res vault.PasswordChangeResult) {
 	t := reportTheme()
-	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Updated")
-	fmt.Fprintf(
-		reportWriter(w),
-		"%s password for vault %s\n",
-		check,
-		vaultName,
-	)
+	out := reportWriter(w)
+	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Changed")
+	fmt.Fprintf(out, "%s password for vault %s\n", check, vaultName)
+
+	if res.KeychainKept {
+		fmt.Fprintln(out, "Keychain unlock still works on this machine.")
+	}
+
+	if res.RemovedSlots > 0 {
+		noun := "keychain unlocks"
+		if res.RemovedSlots == 1 {
+			noun = "keychain unlock"
+		}
+
+		if res.KeychainKept {
+			fmt.Fprintf(
+				out,
+				"Removed %d other %s. To use one again, run\n`fob vault keychain enable` on that machine.\n",
+				res.RemovedSlots,
+				noun,
+			)
+		} else {
+			fmt.Fprintf(
+				out,
+				"Removed %d %s. To use one again, run\n`fob vault keychain enable` on that machine.\n",
+				res.RemovedSlots,
+				noun,
+			)
+		}
+	}
+
+	if res.Warning != nil {
+		fmt.Fprintf(out, "warning: %v\n", res.Warning)
+	}
 }
 
 // PrintMatches renders a table of matching items with their codes and remaining time.

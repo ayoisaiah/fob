@@ -15,7 +15,9 @@ import (
 
 var (
 	ErrItemNotFound = errors.New("authenticator not found in vault")
-	ErrImportStrict = errors.New("strict import aborted because entries would be left out or renamed")
+	ErrImportStrict = errors.New(
+		"strict import aborted because entries would be left out or renamed",
+	)
 )
 
 func errDuplicateSecret(label string) error {
@@ -166,6 +168,7 @@ func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
 				Name:   safeEntryName(&entry, i+1),
 				Reason: err.Error(),
 			})
+
 			continue
 		}
 
@@ -301,6 +304,7 @@ func stageImport(
 				Name:   safeEntryName(&entry, i+1),
 				Reason: err.Error(),
 			})
+
 			continue
 		}
 
@@ -475,53 +479,118 @@ func (v *Vault) Update(oldKey string, updated account.Entry) (account.Entry, err
 	return saved, nil
 }
 
-// ChangePassword rewraps the password slot with a new master password and fresh random salt.
-// The vault data key and any other slots remain unchanged.
-func (v *Vault) ChangePassword(newPassword string) error {
+// PasswordChangeResult summarizes what ChangePassword did to keychain slots.
+type PasswordChangeResult struct {
+	Warning      error
+	RemovedSlots int
+	KeychainKept bool
+}
+
+// ChangePassword generates a new data encryption key, re-encrypts the vault with it,
+// and wraps it with a new password slot. If this machine has a working keychain slot,
+// a new keychain credential is stored under a new slot ID and the old credential is
+// deleted after the save succeeds. All other keychain slots are removed.
+func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeResult, error) {
+	var res PasswordChangeResult
+
 	if len(v.dek) != dekLen || len(v.slots) == 0 {
-		return errors.New("vault encryption key is not initialized")
+		return res, errors.New("vault encryption key is not initialized")
 	}
 
 	if newPassword == "" {
-		return errors.New("password cannot be empty")
+		return res, errors.New("password cannot be empty")
 	}
 
-	return v.update(func(_ map[string]account.Entry, slots *[]Slot) error {
-		idx := slices.IndexFunc(*slots, func(s Slot) bool {
-			return s.Type == SlotTypePassword && v.unlockedWithPassword
-		})
-		if idx < 0 {
-			return errors.New("unlock with the current password before changing it")
+	if !v.unlockedWithPassword || slices.IndexFunc(v.slots, func(s Slot) bool {
+		return s.Type == SlotTypePassword
+	}) < 0 {
+		return res, errors.New("unlock with the current password before changing it")
+	}
+
+	totalKCSlots := 0
+
+	for i := range v.slots {
+		if v.slots[i].Type == SlotTypeKeychain {
+			totalKCSlots++
 		}
+	}
 
-		oldSlot := (*slots)[idx]
+	// Step 1: only touch the keychain when the vault actually has keychain slots.
+	var (
+		localKeys map[[idLen]byte]string
+		warnErr   error
+	)
 
-		newSalt, err := generateSalt()
+	if totalKCSlots > 0 {
+		var err error
+
+		localKeys, err = v.localKeys(kc)
 		if err != nil {
-			return err
+			warnErr = fmt.Errorf("could not reach keychain: %w", err)
+			localKeys = nil
 		}
+	}
 
-		newParams := defaultArgon2Params()
+	// Step 2: generate a new data key and password slot.
+	newDEK, err := generateRandomBytes(dekLen, "data key")
+	if err != nil {
+		return res, err
+	}
 
-		kek := deriveArgon2idKey(newPassword, newSalt, newParams)
-		defer clear(kek)
+	pwSlot, err := newPasswordSlot(v.fileID, newDEK, newPassword, defaultArgon2Params())
+	if err != nil {
+		clear(newDEK)
+		return res, err
+	}
 
-		nonce, wrapped, err := wrapDEK(v.dek, kek, v.fileID, oldSlot.ID, SlotTypePassword)
+	newSlots := []Slot{pwSlot}
+
+	// Step 3: if this machine had a working keychain slot, store a new credential.
+	var newKCAccount string
+
+	if len(localKeys) > 0 {
+		kcSlot, acct, err := createKeychainSlot(kc, v.fileID, newDEK)
 		if err != nil {
-			return err
+			warnErr = errors.Join(warnErr, fmt.Errorf("could not update keychain: %w", err))
+		} else {
+			newSlots = append(newSlots, kcSlot)
+			newKCAccount = acct
+			res.KeychainKept = true
+		}
+	}
+
+	if res.KeychainKept {
+		res.RemovedSlots = totalKCSlots - len(localKeys)
+	} else {
+		res.RemovedSlots = totalKCSlots
+	}
+
+	// Step 4: save the vault with only the new slots and new data key.
+	if err := v.save(v.Items, newSlots, newDEK); err != nil {
+		clear(newDEK)
+
+		if newKCAccount != "" {
+			return PasswordChangeResult{}, errors.Join(err, deleteKeychainKey(kc, newKCAccount))
 		}
 
-		(*slots)[idx] = Slot{
-			Type:       SlotTypePassword,
-			ID:         oldSlot.ID,
-			KDFParams:  newParams,
-			Salt:       newSalt,
-			Nonce:      nonce,
-			WrappedDEK: wrapped,
-		}
+		return PasswordChangeResult{}, err
+	}
 
-		return nil
-	})
+	// Step 5: replace the key in memory and clear the old one.
+	clear(v.dek)
+	v.dek = newDEK
+	v.slots = newSlots
+
+	// Step 6: delete this machine's old keychain credentials.
+	if res.KeychainKept {
+		for _, acct := range localKeys {
+			warnErr = errors.Join(warnErr, deleteKeychainKey(kc, acct))
+		}
+	}
+
+	res.Warning = warnErr
+
+	return res, nil
 }
 
 // IncrementCounter advances an HOTP entry's counter by 1 and persists the vault.
