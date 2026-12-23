@@ -3,7 +3,6 @@
 package vault
 
 import (
-	"bytes"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -13,15 +12,29 @@ import (
 )
 
 const (
-	securityBin     = "/usr/bin/security"
-	keychainService = "fob"
+	securityBin       = "/usr/bin/security"
+	keychainService   = "fob"
+	macOSItemNotFound = 44 // security exits with the low byte of errSecItemNotFound.
 )
 
-type osKeychain struct{}
+type osKeychain struct {
+	bin    string
+	runner cmdRunner
+}
+
+func (k osKeychain) command() (bin string, runner cmdRunner) {
+	bin = k.bin
+	if bin == "" {
+		bin = securityBin
+	}
+
+	return bin, k.runner
+}
 
 // Set stores the hex-encoded key via `security -i` on stdin so the secret is
 // never passed as a command-line argument.
-func (osKeychain) Set(account string, key []byte) error {
+func (k osKeychain) Set(account string, key []byte) error {
+	bin, runner := k.command()
 	line := fmt.Sprintf(
 		"add-generic-password -U -s %s -a %s -w %s\n",
 		keychainService,
@@ -29,19 +42,17 @@ func (osKeychain) Set(account string, key []byte) error {
 		hex.EncodeToString(key),
 	)
 
-	cmd := exec.Command(securityBin, "-i")
-	cmd.Env = EnvWithoutSecrets(os.Environ())
-	cmd.Stdin = strings.NewReader(line)
+	_, stderr, err := runner.run(bin, line, "-i")
+	if errors.Is(err, ErrKeychainTimeout) {
+		return err
+	}
 
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-
-	if err := cmd.Run(); err != nil {
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrKeychainUnavailable, err)
 	}
 
-	if stderr.Len() > 0 {
-		msg := strings.ToLower(stderr.String())
+	if len(stderr) > 0 {
+		msg := strings.ToLower(string(stderr))
 		if strings.Contains(msg, "error") || strings.Contains(msg, "denied") {
 			return ErrKeychainUnavailable
 		}
@@ -50,45 +61,53 @@ func (osKeychain) Set(account string, key []byte) error {
 	return nil
 }
 
-func (osKeychain) Get(account string) ([]byte, error) {
-	cmd := exec.Command(
-		securityBin,
+func (k osKeychain) Get(account string) ([]byte, error) {
+	bin, runner := k.command()
+
+	out, _, err := runner.run(
+		bin,
+		"",
 		"find-generic-password",
 		"-s", keychainService,
 		"-a", account,
 		"-w",
 	)
-	cmd.Env = EnvWithoutSecrets(os.Environ())
+	if errors.Is(err, ErrKeychainTimeout) {
+		return nil, err
+	}
 
-	out, err := cmd.Output()
 	if err != nil {
-		const itemNotFound = 44 // security exits with the low byte of errSecItemNotFound.
-
-		if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == itemNotFound {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok &&
+			exit.ExitCode() == macOSItemNotFound {
 			return nil, os.ErrNotExist
 		}
 
 		return nil, ErrKeychainUnavailable
 	}
 
-	key, err := hex.DecodeString(strings.TrimSpace(string(out)))
-	if err != nil {
-		return nil, errors.New("invalid key format in keychain")
-	}
-
-	return key, nil
+	return decodeKeychainHex(out)
 }
 
-func (osKeychain) Delete(account string) error {
-	cmd := exec.Command(
-		securityBin,
+func (k osKeychain) Delete(account string) error {
+	bin, runner := k.command()
+
+	_, _, err := runner.run(
+		bin,
+		"",
 		"delete-generic-password",
 		"-s", keychainService,
 		"-a", account,
 	)
-	cmd.Env = EnvWithoutSecrets(os.Environ())
+	if errors.Is(err, ErrKeychainTimeout) {
+		return err
+	}
 
-	if err := cmd.Run(); err != nil {
+	if err != nil {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok &&
+			exit.ExitCode() == macOSItemNotFound {
+			return nil
+		}
+
 		return ErrKeychainUnavailable
 	}
 

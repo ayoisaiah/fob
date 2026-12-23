@@ -523,3 +523,90 @@ func TestDisableKeychainPreservesOtherDevices(t *testing.T) {
 		t.Fatalf("other keychain should still work: %v", err)
 	}
 }
+
+type dropWriteKeychain struct {
+	returnVal []byte
+	deleted   []string
+}
+
+func (d *dropWriteKeychain) Set(string, []byte) error { return nil }
+func (d *dropWriteKeychain) Get(string) ([]byte, error) {
+	if d.returnVal != nil {
+		return bytes.Clone(d.returnVal), nil
+	}
+
+	return nil, os.ErrNotExist
+}
+
+func (d *dropWriteKeychain) Delete(acct string) error {
+	d.deleted = append(d.deleted, acct)
+	return nil
+}
+
+func TestAddKeychainSlotVerifiesReadBack(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		returnVal []byte
+		name      string
+	}{
+		{name: "missing after set"},
+		{name: "mismatch after set", returnVal: bytes.Repeat([]byte{0xaa}, dekLen)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := filepath.Join(t.TempDir(), "vault.enc")
+
+			v, err := NewVault(path, "pass")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			kc := &dropWriteKeychain{returnVal: tc.returnVal}
+			if err := v.EnableKeychain(kc); err == nil {
+				t.Fatal("expected error when keychain read-back fails")
+			}
+
+			for _, s := range v.slots {
+				if s.Type == SlotTypeKeychain {
+					t.Fatal("keychain slot should not be written when read-back fails")
+				}
+			}
+
+			if len(kc.deleted) != 1 {
+				t.Fatalf("expected failed credential to be deleted, got %v", kc.deleted)
+			}
+		})
+	}
+}
+
+type countingTimeoutKeychain struct {
+	calls int
+}
+
+func (c *countingTimeoutKeychain) Set(string, []byte) error { return ErrKeychainTimeout }
+func (c *countingTimeoutKeychain) Get(string) ([]byte, error) {
+	c.calls++
+	return nil, ErrKeychainTimeout
+}
+func (c *countingTimeoutKeychain) Delete(string) error { return ErrKeychainTimeout }
+
+func TestUnwrapKeychainDEKStopsOnTimeout(t *testing.T) {
+	t.Parallel()
+
+	var fileID [idLen]byte
+	slots := []Slot{
+		{Type: SlotTypeKeychain, ID: [idLen]byte{1}},
+		{Type: SlotTypeKeychain, ID: [idLen]byte{2}},
+	}
+
+	kc := &countingTimeoutKeychain{}
+	if _, err := unwrapKeychainDEK(kc, fileID, slots); !errors.Is(err, ErrKeychainTimeout) {
+		t.Fatalf("expected ErrKeychainTimeout, got %v", err)
+	}
+
+	if kc.calls != 1 {
+		t.Fatalf("expected timeout to stop trying other slots, got %d calls", kc.calls)
+	}
+}

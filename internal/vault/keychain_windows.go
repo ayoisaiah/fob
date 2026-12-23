@@ -112,12 +112,12 @@ func (osKeychain) Delete(account string) error {
 		return err
 	}
 
-	r1, _, _ := procCredDelete.Call(
+	r1, _, callErr := procCredDelete.Call(
 		uintptr(unsafe.Pointer(target)),
 		credTypeGeneric,
 		0,
 	)
-	if r1 == 0 {
+	if r1 == 0 && !errors.Is(callErr, windows.ERROR_NOT_FOUND) {
 		return ErrKeychainUnavailable
 	}
 

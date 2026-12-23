@@ -40,6 +40,7 @@ func TestExitCodeOf(t *testing.T) {
 		},
 		{name: "unlock failed", err: vault.ErrUnlockFailed, want: 5},
 		{name: "keychain unavailable", err: vault.ErrKeychainUnavailable, want: 5},
+		{name: "keychain timeout", err: vault.ErrKeychainTimeout, want: 5},
 		{name: "no vault", err: errNoVault("default"), want: 6},
 		{name: "usage error", err: errRemoveUsage, want: 7},
 		{name: "no tty", err: ErrNoTTY, want: 7},

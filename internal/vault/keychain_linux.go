@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -16,87 +17,136 @@ const (
 	keychainService = "fob"
 )
 
-type osKeychain struct{}
+type osKeychain struct {
+	bin    string
+	runner cmdRunner
+}
 
-func secretToolAvailable() bool {
-	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
+func hasDBusSession() bool {
+	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") != "" {
+		return true
+	}
+
+	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
+	if runtimeDir == "" {
 		return false
 	}
 
-	_, err := exec.LookPath(secretToolBin)
+	_, err := os.Stat(filepath.Join(runtimeDir, "bus"))
 
 	return err == nil
 }
 
+func (k osKeychain) command() (bin string, runner cmdRunner, ok bool) {
+	if k.bin != "" {
+		return k.bin, k.runner, true
+	}
+
+	if !hasDBusSession() {
+		return "", cmdRunner{}, false
+	}
+
+	path, err := exec.LookPath(secretToolBin)
+	if err != nil {
+		return "", cmdRunner{}, false
+	}
+
+	return path, k.runner, true
+}
+
+func isSecretToolUnavailableErr(stderr []byte) bool {
+	msg := strings.ToLower(string(stderr))
+	for _, marker := range []string{
+		"cannot autolaunch",
+		"dbus",
+		"connection refused",
+		"failed to unlock",
+		"no such interface",
+		"service unknown",
+		"secret service",
+	} {
+		if strings.Contains(msg, marker) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // Set stores the hex-encoded key via secret-tool on stdin so the secret is
 // never passed as a command-line argument.
-func (osKeychain) Set(account string, key []byte) error {
-	if !secretToolAvailable() {
+func (k osKeychain) Set(account string, key []byte) error {
+	bin, runner, ok := k.command()
+	if !ok {
 		return ErrKeychainUnavailable
 	}
 
-	cmd := exec.Command(
-		secretToolBin,
+	_, _, err := runner.run(
+		bin,
+		hex.EncodeToString(key),
 		"store",
 		"--label", "fob vault key",
 		"service", keychainService,
 		"account", account,
 	)
-	cmd.Env = EnvWithoutSecrets(os.Environ())
-	cmd.Stdin = strings.NewReader(hex.EncodeToString(key))
+	if errors.Is(err, ErrKeychainTimeout) {
+		return err
+	}
 
-	if err := cmd.Run(); err != nil {
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrKeychainUnavailable, err)
 	}
 
 	return nil
 }
 
-func (osKeychain) Get(account string) ([]byte, error) {
-	if !secretToolAvailable() {
+func (k osKeychain) Get(account string) ([]byte, error) {
+	bin, runner, ok := k.command()
+	if !ok {
 		return nil, ErrKeychainUnavailable
 	}
 
-	cmd := exec.Command(
-		secretToolBin,
+	out, stderr, err := runner.run(
+		bin,
+		"",
 		"lookup",
 		"service", keychainService,
 		"account", account,
 	)
-	cmd.Env = EnvWithoutSecrets(os.Environ())
+	if errors.Is(err, ErrKeychainTimeout) {
+		return nil, err
+	}
 
-	out, err := cmd.Output()
 	if err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 &&
-			len(exit.Stderr) == 0 {
+			!isSecretToolUnavailableErr(stderr) {
 			return nil, os.ErrNotExist
 		}
 
 		return nil, ErrKeychainUnavailable
 	}
 
-	key, err := hex.DecodeString(strings.TrimSpace(string(out)))
-	if err != nil {
-		return nil, errors.New("invalid key format in keychain")
-	}
-
-	return key, nil
+	return decodeKeychainHex(out)
 }
 
-func (osKeychain) Delete(account string) error {
-	if !secretToolAvailable() {
+func (k osKeychain) Delete(account string) error {
+	bin, runner, ok := k.command()
+	if !ok {
 		return ErrKeychainUnavailable
 	}
 
-	cmd := exec.Command(
-		secretToolBin,
+	_, _, err := runner.run(
+		bin,
+		"",
 		"clear",
 		"service", keychainService,
 		"account", account,
 	)
-	cmd.Env = EnvWithoutSecrets(os.Environ())
+	if errors.Is(err, ErrKeychainTimeout) {
+		return err
+	}
 
-	if err := cmd.Run(); err != nil {
+	if err != nil {
 		return ErrKeychainUnavailable
 	}
 

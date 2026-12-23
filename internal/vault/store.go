@@ -259,6 +259,10 @@ func unwrapKeychainDEK(kc Keychain, fileID [idLen]byte, slots []Slot) ([]byte, e
 		}
 
 		if err != nil {
+			if errors.Is(err, ErrKeychainTimeout) {
+				return nil, err
+			}
+
 			lookupErr = err
 			continue
 		}

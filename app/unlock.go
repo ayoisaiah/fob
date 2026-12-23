@@ -23,7 +23,9 @@ func wrapUnlockError(err error) error {
 		return nil
 	}
 
-	if errors.Is(err, vault.ErrUnlockFailed) || errors.Is(err, vault.ErrKeychainUnavailable) {
+	if errors.Is(err, vault.ErrUnlockFailed) ||
+		errors.Is(err, vault.ErrKeychainUnavailable) ||
+		errors.Is(err, vault.ErrKeychainTimeout) {
 		return apperr.WithExitCode(exitUnlockFailed, err)
 	}
 
@@ -214,7 +216,9 @@ func tryNonInteractiveUnlock(
 			return v, nil
 		}
 
-		if errors.Is(err, vault.ErrNotFobVault) || errors.Is(err, vault.ErrCorruptVault) {
+		if errors.Is(err, vault.ErrNotFobVault) ||
+			errors.Is(err, vault.ErrCorruptVault) ||
+			errors.Is(err, vault.ErrKeychainTimeout) {
 			return nil, err
 		}
 	}
@@ -236,8 +240,13 @@ func openVault(cmd *cli.Command, path string, usePassword bool) (*vault.Vault, e
 	}
 
 	v, err := tryNonInteractiveUnlock(path, usePassword, nil)
-	if !errors.Is(err, errNeedPassword) {
+	timedOut := errors.Is(err, vault.ErrKeychainTimeout)
+	if !errors.Is(err, errNeedPassword) && !timedOut {
 		return v, wrapUnlockError(err)
+	}
+
+	if timedOut && !isTerminal(os.Stdin) {
+		return nil, wrapUnlockError(err)
 	}
 
 	pass, err := getMasterPassword(false)

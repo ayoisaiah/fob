@@ -447,7 +447,9 @@ func exitCodeOf(err error) int {
 	}
 
 	switch {
-	case errors.Is(err, vault.ErrUnlockFailed), errors.Is(err, vault.ErrKeychainUnavailable):
+	case errors.Is(err, vault.ErrUnlockFailed),
+		errors.Is(err, vault.ErrKeychainUnavailable),
+		errors.Is(err, vault.ErrKeychainTimeout):
 		return exitUnlockFailed
 	case errors.Is(err, ErrNoTTY):
 		return exitUsage

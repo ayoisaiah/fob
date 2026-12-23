@@ -86,6 +86,24 @@ func createKeychainSlot(
 		return Slot{}, "", fmt.Errorf("failed to store vault key in keychain: %w", err)
 	}
 
+	got, err := kc.Get(kcAccount)
+	if err != nil {
+		return Slot{}, "", errors.Join(
+			fmt.Errorf("failed to verify vault key in keychain: %w", err),
+			deleteKeychainKey(kc, kcAccount),
+		)
+	}
+
+	match := bytes.Equal(got, kek)
+	clear(got)
+
+	if !match {
+		return Slot{}, "", errors.Join(
+			errors.New("stored keychain credential did not match"),
+			deleteKeychainKey(kc, kcAccount),
+		)
+	}
+
 	return Slot{
 		Type:       SlotTypeKeychain,
 		ID:         slotID,
