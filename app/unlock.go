@@ -240,6 +240,7 @@ func openVault(cmd *cli.Command, path string, usePassword bool) (*vault.Vault, e
 	}
 
 	v, err := tryNonInteractiveUnlock(path, usePassword, nil)
+
 	timedOut := errors.Is(err, vault.ErrKeychainTimeout)
 	if !errors.Is(err, errNeedPassword) && !timedOut {
 		return v, wrapUnlockError(err)

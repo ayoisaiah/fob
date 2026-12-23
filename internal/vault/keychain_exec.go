@@ -28,15 +28,6 @@ type cmdRunner struct {
 	slowDelay time.Duration
 }
 
-func defaultCmdRunner() cmdRunner {
-	return cmdRunner{
-		timeout:   defaultKeychainTimeout,
-		waitDelay: defaultKeychainWaitDelay,
-		slowDelay: defaultKeychainSlowDelay,
-		warn:      os.Stderr,
-	}
-}
-
 func (r cmdRunner) run(bin, stdin string, args ...string) (stdout, stderr []byte, err error) {
 	timeout := r.timeout
 	if timeout <= 0 {
@@ -64,6 +55,7 @@ func (r cmdRunner) run(bin, stdin string, args ...string) (stdout, stderr []byte
 	if !keychainQuiet.Load() {
 		done := make(chan struct{})
 		finished := make(chan struct{})
+
 		defer func() {
 			close(done)
 			<-finished
@@ -94,6 +86,7 @@ func (r cmdRunner) run(bin, stdin string, args ...string) (stdout, stderr []byte
 	}
 
 	var outBuf, errBuf bytes.Buffer
+
 	cmd.Stdout = &outBuf
 	cmd.Stderr = &errBuf
 

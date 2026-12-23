@@ -264,6 +264,7 @@ func unwrapKeychainDEK(kc Keychain, fileID [idLen]byte, slots []Slot) ([]byte, e
 			}
 
 			lookupErr = err
+
 			continue
 		}
 

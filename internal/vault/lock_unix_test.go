@@ -53,11 +53,13 @@ func TestAcquireFileLockSucceedsAfterRelease(t *testing.T) {
 	released := make(chan struct{})
 	go func() {
 		defer close(released)
+
 		time.Sleep(60 * time.Millisecond)
 		unlock()
 	}()
 
 	unlock2, err := acquireFileLock(lockPath)
+
 	<-released
 
 	if err != nil {

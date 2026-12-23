@@ -32,6 +32,7 @@ func hasDBusSession() bool {
 		return false
 	}
 
+	//nolint:gosec // XDG_RUNTIME_DIR is the standard session bus directory.
 	_, err := os.Stat(filepath.Join(runtimeDir, "bus"))
 
 	return err == nil

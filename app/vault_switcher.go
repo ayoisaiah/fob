@@ -226,8 +226,11 @@ func (m *tuiModel) selectVault(name string) {
 	}
 
 	vault.SetKeychainQuiet(true)
+
 	v, err := tryNonInteractiveUnlock(targetPath, m.settings.usePassword, m.openVaultKeychain)
+
 	vault.SetKeychainQuiet(false)
+
 	if err == nil {
 		m.applySwitchedVault(name, targetPath, v)
 		return

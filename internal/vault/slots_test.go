@@ -547,8 +547,8 @@ func TestAddKeychainSlotVerifiesReadBack(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		returnVal []byte
 		name      string
+		returnVal []byte
 	}{
 		{name: "missing after set"},
 		{name: "mismatch after set", returnVal: bytes.Repeat([]byte{0xaa}, dekLen)},
@@ -596,6 +596,7 @@ func TestUnwrapKeychainDEKStopsOnTimeout(t *testing.T) {
 	t.Parallel()
 
 	var fileID [idLen]byte
+
 	slots := []Slot{
 		{Type: SlotTypeKeychain, ID: [idLen]byte{1}},
 		{Type: SlotTypeKeychain, ID: [idLen]byte{2}},
