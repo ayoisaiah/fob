@@ -206,8 +206,8 @@ func TestBitwardenSteamAndRefusal(t *testing.T) {
 
 	// Refuse HOTP, Yandex, and non-default Steam with account name, type, and query hint.
 	refused := []struct {
-		entry account.Entry
 		typ   string
+		entry account.Entry
 	}{
 		{
 			entry: account.Entry{
@@ -249,6 +249,7 @@ func TestBitwardenSteamAndRefusal(t *testing.T) {
 
 	// Exports produced by v0.4.0 with otpauth://steam/... still import.
 	legacy := `{"encrypted":false,"items":[{"type":1,"name":"Steam","login":{"username":"gaben","totp":"otpauth://steam/Steam:gaben?secret=` + testSecondSecret + `&issuer=Steam&algorithm=SHA1&digits=5&period=30"}}]}`
+
 	gotLegacy, _, err := backup.Parse([]byte(legacy), backup.FormatBitwarden, nil)
 	if err != nil || len(gotLegacy) != 1 || gotLegacy[0].Type != account.TypeSteam ||
 		gotLegacy[0].Secret != testSecondSecret {

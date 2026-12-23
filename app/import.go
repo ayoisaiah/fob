@@ -231,15 +231,15 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 					return err
 				}
 
-				allLeftOut := append(leftOut, diff.Skipped...)
+				leftOut = append(leftOut, diff.Skipped...)
 
 				if jsonOut {
-					return printImportDiffJSON(cmd.Writer, &diff, allLeftOut)
+					return printImportDiffJSON(cmd.Writer, &diff, leftOut)
 				}
 
-				printImportDiff(cmd.ErrWriter, &diff, allLeftOut)
+				printImportDiff(cmd.ErrWriter, &diff, leftOut)
 
-				if strict && (len(diff.Renamed) > 0 || len(allLeftOut) > 0) {
+				if strict && (len(diff.Renamed) > 0 || len(leftOut) > 0) {
 					return vault.ErrImportStrict
 				}
 
@@ -252,20 +252,27 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 			return err
 		}
 
-		allLeftOut := append(leftOut, res.Skipped...)
+		leftOut = append(leftOut, res.Skipped...)
 
 		if jsonOut {
 			return writeJSON(cmd.Writer, importDryRunJSON{
 				Validated:  res.Imported,
 				Duplicates: res.Duplicates,
 				Renamed:    res.Renamed,
-				LeftOut:    allLeftOut,
+				LeftOut:    leftOut,
 			})
 		}
 
-		printImportSummary(cmd.ErrWriter, "Validated", res.Imported, res.Duplicates, res.Renamed, allLeftOut)
+		printImportSummary(
+			cmd.ErrWriter,
+			"Validated",
+			res.Imported,
+			res.Duplicates,
+			res.Renamed,
+			leftOut,
+		)
 
-		if strict && (len(res.Renamed) > 0 || len(allLeftOut) > 0) {
+		if strict && (len(res.Renamed) > 0 || len(leftOut) > 0) {
 			return vault.ErrImportStrict
 		}
 
@@ -279,17 +286,31 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 
 	return withVault(cmd, true, func(_ *config.Config, v *vault.Vault) error {
 		res, err := v.Import(entries, strict)
-		allLeftOut := append(leftOut, res.Skipped...)
+		leftOut = append(leftOut, res.Skipped...)
 
 		if err != nil {
 			if errors.Is(err, vault.ErrImportStrict) {
-				printImportSummary(cmd.ErrWriter, "Imported", 0, res.Duplicates, res.Renamed, allLeftOut)
+				printImportSummary(
+					cmd.ErrWriter,
+					"Imported",
+					0,
+					res.Duplicates,
+					res.Renamed,
+					leftOut,
+				)
 			}
 
 			return err
 		}
 
-		printImportSummary(cmd.ErrWriter, "Imported", res.Imported, res.Duplicates, res.Renamed, allLeftOut)
+		printImportSummary(
+			cmd.ErrWriter,
+			"Imported",
+			res.Imported,
+			res.Duplicates,
+			res.Renamed,
+			leftOut,
+		)
 
 		return nil
 	})

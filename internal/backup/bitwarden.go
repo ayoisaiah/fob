@@ -78,14 +78,16 @@ func parseBitwardenBackup(data []byte) ([]account.Entry, []SkippedEntry, error) 
 				Name:   entryName(title, username, i+1),
 				Reason: err.Error(),
 			})
+
 			continue
 		}
 
 		if skip {
 			skipped = append(skipped, SkippedEntry{
 				Name:   entryName(title, username, i+1),
-				Reason: "unsupported OTP type",
+				Reason: unsupportedOTPType,
 			})
+
 			continue
 		}
 

@@ -362,7 +362,13 @@ Root,Steam,gamer,pw,,,steam://` + testBackupSecret + `
 			if err != nil || len(got) != 1 || len(skipped) != 1 ||
 				!strings.Contains(skipped[0].Reason, field) ||
 				strings.Contains(skipped[0].Reason, testBackupSecret) {
-				t.Errorf("expected sanitized skip for %s: got=%d skipped=%+v err=%v", field, len(got), skipped, err)
+				t.Errorf(
+					"expected sanitized skip for %s: got=%d skipped=%+v err=%v",
+					field,
+					len(got),
+					skipped,
+					err,
+				)
 			}
 		}
 	})

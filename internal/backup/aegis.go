@@ -43,14 +43,14 @@ type aegisGCMParams struct {
 }
 
 type aegisSlot struct {
-	Type      int             `json:"type"`
+	KeyParams *aegisGCMParams `json:"key_params"`
 	UUID      string          `json:"uuid"`
 	Key       string          `json:"key"`
-	KeyParams *aegisGCMParams `json:"key_params"`
+	Salt      string          `json:"salt"`
+	Type      int             `json:"type"`
 	N         int             `json:"n"`
 	R         int             `json:"r"`
 	P         int             `json:"p"`
-	Salt      string          `json:"salt"`
 }
 
 type aegisInfo struct {
@@ -67,13 +67,13 @@ type aegisExportEntry struct {
 	UUID     string    `json:"uuid"`
 	Name     string    `json:"name"`
 	Issuer   string    `json:"issuer"`
-	Favorite bool      `json:"favorite"`
 	Info     aegisInfo `json:"info"`
+	Favorite bool      `json:"favorite"`
 }
 
 type aegisExportDB struct {
-	Version int                `json:"version"`
 	Entries []aegisExportEntry `json:"entries"`
+	Version int                `json:"version"`
 }
 
 func encryptAegisBackup(dbJSON []byte, password string) ([]byte, error) {
@@ -116,12 +116,12 @@ func encryptAegisBackup(dbJSON []byte, password string) ([]byte, error) {
 	}
 
 	out := struct {
-		Version int `json:"version"`
-		Header  struct {
-			Slots  []aegisSlot     `json:"slots"`
+		DB     string `json:"db"`
+		Header struct {
 			Params *aegisGCMParams `json:"params"`
+			Slots  []aegisSlot     `json:"slots"`
 		} `json:"header"`
-		DB string `json:"db"`
+		Version int `json:"version"`
 	}{
 		Version: 1,
 		DB:      base64.StdEncoding.EncodeToString(dbCiphertext),
@@ -476,7 +476,7 @@ func parseAegisBackup(
 
 		name := entryName(e.Issuer, e.Name, i+1)
 		if e.Type == "" {
-			skipped = append(skipped, SkippedEntry{Name: name, Reason: "unsupported OTP type"})
+			skipped = append(skipped, SkippedEntry{Name: name, Reason: unsupportedOTPType})
 			continue
 		}
 

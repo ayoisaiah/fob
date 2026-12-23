@@ -84,6 +84,8 @@ func TestFatalExitCode(t *testing.T) {
 	}
 }
 
+const testRenameReason = "same name, different secret"
+
 func TestPrintImportDiff(t *testing.T) {
 	t.Setenv("TTY_FORCE", "0")
 	t.Setenv("CLICOLOR_FORCE", "")
@@ -94,7 +96,7 @@ func TestPrintImportDiff(t *testing.T) {
 		New:        2,
 		Duplicates: 1,
 		Renamed: []vault.RenamedEntry{
-			{From: "AWS:production", To: "AWS:production (2)", Reason: "same name, different secret"},
+			{From: "AWS:production", To: "AWS:production (2)", Reason: testRenameReason},
 		},
 		Entries: []vault.ImportDiffEntry{
 			{Label: "GitHub:personal", Reason: "New", Status: vault.ImportStatusNew},
@@ -107,7 +109,7 @@ func TestPrintImportDiff(t *testing.T) {
 			{
 				Label:    "AWS:production",
 				NewLabel: "AWS:production (2)",
-				Reason:   "same name, different secret",
+				Reason:   testRenameReason,
 				Status:   vault.ImportStatusRenamed,
 			},
 		},
@@ -137,7 +139,7 @@ func TestPrintImportSummary(t *testing.T) {
 		18,
 		1,
 		[]vault.RenamedEntry{
-			{From: "GitHub:ayo", To: "GitHub:ayo (2)", Reason: "same name, different secret"},
+			{From: "GitHub:ayo", To: "GitHub:ayo (2)", Reason: testRenameReason},
 		},
 		[]vault.SkippedEntry{
 			{Name: "Old VPN", Reason: "invalid secret"},

@@ -362,7 +362,8 @@ func openWithDEK(
 		decoded.Items = make(map[string]account.Entry)
 	}
 
-	for label, entry := range decoded.Items {
+	for label := range decoded.Items {
+		entry := decoded.Items[label]
 		if entry.EffectiveType() != account.TypeYandex {
 			continue
 		}

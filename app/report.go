@@ -127,7 +127,8 @@ func printImportSummary(
 	renamed []vault.RenamedEntry,
 	leftOut []vault.SkippedEntry,
 ) {
-	if duplicates == 1 {
+	switch {
+	case duplicates == 1:
 		fmt.Fprintf(
 			w,
 			"%s %d %s. 1 was already in your vault.\n",
@@ -135,7 +136,7 @@ func printImportSummary(
 			count,
 			pluralAccount(count),
 		)
-	} else if duplicates > 1 {
+	case duplicates > 1:
 		fmt.Fprintf(
 			w,
 			"%s %d %s. %d were already in your vault.\n",
@@ -144,7 +145,7 @@ func printImportSummary(
 			pluralAccount(count),
 			duplicates,
 		)
-	} else {
+	default:
 		fmt.Fprintf(w, "%s %d %s.\n", verb, count, pluralAccount(count))
 	}
 

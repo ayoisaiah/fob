@@ -72,7 +72,7 @@ func parseStratumBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 		name := entryName(a.Issuer, a.Username, i+1)
 
 		if a.Type <= 0 || a.Type >= len(stratumTypes) || stratumTypes[a.Type] == "" {
-			skipped = append(skipped, SkippedEntry{Name: name, Reason: "unsupported OTP type"})
+			skipped = append(skipped, SkippedEntry{Name: name, Reason: unsupportedOTPType})
 			continue
 		}
 
@@ -81,6 +81,7 @@ func parseStratumBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 				skipped,
 				SkippedEntry{Name: name, Reason: "missing counter for HOTP account"},
 			)
+
 			continue
 		}
 
@@ -89,6 +90,7 @@ func parseStratumBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 				skipped,
 				SkippedEntry{Name: name, Reason: "unsupported hashing algorithm"},
 			)
+
 			continue
 		}
 

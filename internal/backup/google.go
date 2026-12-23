@@ -167,6 +167,7 @@ func decodeMigrationPayload(
 					Name:   entryName(entry.Issuer, entry.Account, paramIdx),
 					Reason: skipReason,
 				})
+
 				continue
 			}
 
@@ -337,7 +338,7 @@ func decodeOtpParameters(data []byte) (account.Entry, string, error) {
 	label := account.Entry{Issuer: parsedIssuer, Account: parsedAccount}
 
 	if typeVal != googleTypeTOTP && typeVal != googleTypeUnspecified {
-		return label, "unsupported OTP type", nil
+		return label, unsupportedOTPType, nil
 	}
 
 	var algo account.Algorithm

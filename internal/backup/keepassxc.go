@@ -124,14 +124,16 @@ func parseKeePassXCCSV(data []byte) ([]account.Entry, []SkippedEntry, error) {
 				Name:   entryName(title, username, rowNum),
 				Reason: err.Error(),
 			})
+
 			continue
 		}
 
 		if skip {
 			skipped = append(skipped, SkippedEntry{
 				Name:   entryName(title, username, rowNum),
-				Reason: "unsupported OTP type",
+				Reason: unsupportedOTPType,
 			})
+
 			continue
 		}
 
@@ -187,14 +189,16 @@ func collectKeePassXMLGroup(
 				Name:   skipEntry,
 				Reason: err.Error(),
 			})
+
 			continue
 		}
 
 		if skipEntry != "" {
 			*skipped = append(*skipped, SkippedEntry{
 				Name:   skipEntry,
-				Reason: "unsupported OTP type",
+				Reason: unsupportedOTPType,
 			})
+
 			continue
 		}
 

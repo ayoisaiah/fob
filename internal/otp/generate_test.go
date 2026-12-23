@@ -430,14 +430,39 @@ func TestGenerateYandexAt(t *testing.T) {
 	vectors := []struct {
 		pin    string
 		secret string
-		unix   int64
 		want   string
+		unix   int64
 	}{
-		{"5239", "6SB2IKNM6OBZPAVBVTOHDKS4FAAAAAAADFUTQMBTRY", 1641559648, "umozdicq"},
-		{"7586", "LA2V6KMCGYMWWVEW64RNP3JA3IAAAAAAHTSG4HRZPI", 1581064020, "oactmacq"},
-		{"7586", "LA2V6KMCGYMWWVEW64RNP3JA3IAAAAAAHTSG4HRZPI", 1581090810, "wemdwrix"},
-		{"5210481216086702", "JBGSAU4G7IEZG6OY4UAXX62JU4AAAAAAHTSG4HXU3M", 1581091469, "dfrpywob"},
-		{"5210481216086702", "JBGSAU4G7IEZG6OY4UAXX62JU4AAAAAAHTSG4HXU3M", 1581093059, "vunyprpd"},
+		{
+			pin:    "5239",
+			secret: "6SB2IKNM6OBZPAVBVTOHDKS4FAAAAAAADFUTQMBTRY",
+			want:   "umozdicq",
+			unix:   1641559648,
+		},
+		{
+			pin:    "7586",
+			secret: "LA2V6KMCGYMWWVEW64RNP3JA3IAAAAAAHTSG4HRZPI",
+			want:   "oactmacq",
+			unix:   1581064020,
+		},
+		{
+			pin:    "7586",
+			secret: "LA2V6KMCGYMWWVEW64RNP3JA3IAAAAAAHTSG4HRZPI",
+			want:   "wemdwrix",
+			unix:   1581090810,
+		},
+		{
+			pin:    "5210481216086702",
+			secret: "JBGSAU4G7IEZG6OY4UAXX62JU4AAAAAAHTSG4HXU3M",
+			want:   "dfrpywob",
+			unix:   1581091469,
+		},
+		{
+			pin:    "5210481216086702",
+			secret: "JBGSAU4G7IEZG6OY4UAXX62JU4AAAAAAHTSG4HXU3M",
+			want:   "vunyprpd",
+			unix:   1581093059,
+		},
 	}
 
 	for _, tc := range vectors {

@@ -57,6 +57,7 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntr
 					Name:   fmt.Sprintf("line %d", lineNum),
 					Reason: otpauth.ErrInvalidScheme.Error(),
 				})
+
 				continue
 			}
 
@@ -81,6 +82,7 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntr
 				Name:   fmt.Sprintf("line %d", lineNum),
 				Reason: err.Error(),
 			})
+
 			continue
 		}
 

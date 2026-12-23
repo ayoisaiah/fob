@@ -58,15 +58,21 @@ func TestStageImportDuplicateAndRenameRules(t *testing.T) {
 	created := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
 
 	items := map[string]account.Entry{
-		"GitHub":     {Issuer: "GitHub", Secret: testSecret3},
-		"GitHub:ayo": {Issuer: "GitHub", Account: "ayo", Secret: testSecret4},
+		ghMixed:      {Issuer: ghMixed, Secret: testSecret3},
+		"GitHub:ayo": {Issuer: ghMixed, Account: "ayo", Secret: testSecret4},
 	}
 
 	entries := []account.Entry{
 		// Same name (no account), different secret -> GitHub:2
-		{Issuer: "GitHub", Secret: testSecret2, Period: 30, Digits: 6},
+		{Issuer: ghMixed, Secret: testSecret2, Period: 30, Digits: 6},
 		// Same name (with account), different secret -> GitHub:ayo (2)
-		{Issuer: "GitHub", Account: "ayo", Secret: "KRSXG5CTMVRXEZLU", Period: 30, Digits: 6},
+		{
+			Issuer:  ghMixed,
+			Account: "ayo",
+			Secret:  "KRSXG5CTMVRXEZLU",
+			Period:  30,
+			Digits:  6,
+		},
 		// Same secret under a different name -> duplicate
 		{Issuer: "alias", Secret: "mzxw6ytb", Period: 30, Digits: 6},
 		// Invalid secret -> left out
@@ -146,6 +152,8 @@ func TestStageImportRenumbersImportedPins(t *testing.T) {
 }
 
 func TestCompareImportMatchesImport(t *testing.T) {
+	const homeAccount = "home"
+
 	t.Parallel()
 
 	v, err := NewVault(filepath.Join(t.TempDir(), "vault.enc"), "test-pass")
@@ -154,7 +162,7 @@ func TestCompareImportMatchesImport(t *testing.T) {
 	}
 
 	existing := []account.Entry{
-		{Issuer: "Google", Account: "home", Secret: testSecret},
+		{Issuer: "Google", Account: homeAccount, Secret: testSecret},
 		{Issuer: "AWS", Account: "production", Secret: "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"},
 	}
 	for i := range existing {
@@ -164,9 +172,9 @@ func TestCompareImportMatchesImport(t *testing.T) {
 	}
 
 	incoming := []account.Entry{
-		{Issuer: "Fastmail", Account: "home", Secret: "KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ"},
+		{Issuer: "Fastmail", Account: homeAccount, Secret: "KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ"},
 		{Issuer: "GitLab", Account: "work", Secret: "GEZDGNBVGY3TQOJQ"},
-		{Issuer: "Google", Account: "home", Secret: testSecret},
+		{Issuer: "Google", Account: homeAccount, Secret: testSecret},
 		{Issuer: "AWS", Account: "production", Secret: "NB2W45DFOIZA"},
 		{Issuer: "Other", Account: "dup-secret", Secret: testSecret},
 		{Issuer: "Bad", Secret: "!!!invalid!!!"},
@@ -202,12 +210,14 @@ func TestCompareImportMatchesImport(t *testing.T) {
 }
 
 func TestPreviewImportIntraBatch(t *testing.T) {
+	const duplicateIssuer = "dup"
+
 	t.Parallel()
 
 	res, err := PreviewImport([]account.Entry{
-		{Issuer: "dup", Secret: testSecret},
-		{Issuer: "dup", Secret: testSecret},
-		{Issuer: "dup", Secret: testSecret2},
+		{Issuer: duplicateIssuer, Secret: testSecret},
+		{Issuer: duplicateIssuer, Secret: testSecret},
+		{Issuer: duplicateIssuer, Secret: testSecret2},
 		{Issuer: "bad", Secret: "!!!invalid!!!"},
 	})
 	if err != nil {

@@ -37,6 +37,8 @@ type Format struct {
 	MaxCounter  uint64
 }
 
+const unsupportedOTPType = "unsupported OTP type"
+
 const (
 	totpType        = "TOTP"
 	FormatAuto      = "auto"
@@ -193,7 +195,13 @@ func (f *Format) checkTypes(entries []account.Entry) error {
 		if err := f.checkEntry(e); err != nil {
 			label := e.Label()
 			if label == "" {
-				return fmt.Errorf("%s export entry %d (%s): %w", f.Name, i+1, e.EffectiveType(), err)
+				return fmt.Errorf(
+					"%s export entry %d (%s): %w",
+					f.Name,
+					i+1,
+					e.EffectiveType(),
+					err,
+				)
 			}
 
 			return fmt.Errorf(
@@ -212,7 +220,7 @@ func (f *Format) checkTypes(entries []account.Entry) error {
 func (f *Format) checkEntry(e *account.Entry) error {
 	typ := e.EffectiveType()
 	if !f.SupportsType(typ) {
-		return errors.New("unsupported OTP type")
+		return errors.New(unsupportedOTPType)
 	}
 
 	if typ == account.TypeHOTP && f.MaxCounter > 0 && e.Counter > f.MaxCounter {
@@ -272,10 +280,10 @@ func parseBackupType(
 	types []account.Type,
 	raw string,
 	counter *uint64,
-) (account.Type, string) {
+) (typ account.Type, reason string) {
 	typ, err := account.ParseType(raw)
 	if err != nil || !slices.Contains(types, typ) {
-		return "", "unsupported OTP type"
+		return "", unsupportedOTPType
 	}
 
 	if typ == account.TypeHOTP && counter == nil {
@@ -353,6 +361,7 @@ func validateEntries(
 				Name:   name,
 				Reason: "invalid digits or period",
 			})
+
 			continue
 		}
 
@@ -361,6 +370,7 @@ func validateEntries(
 				Name:   name,
 				Reason: err.Error(),
 			})
+
 			continue
 		}
 

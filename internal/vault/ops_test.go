@@ -116,9 +116,10 @@ func TestVault_Operations(t *testing.T) {
 	}
 }
 
+const ghMixed = "GitHub"
+
 func TestFindTieredExact(t *testing.T) {
 	const (
-		ghMixed       = "GitHub"
 		ghWorkMixed   = "GitHub:work"
 		ghPersonalLow = "github:personal"
 		glWork        = "gitlab:work"
@@ -514,7 +515,7 @@ func TestUpdateLeavesMemoryUnchangedOnSaveFailure(t *testing.T) {
 	}
 
 	initial := &account.Entry{
-		Issuer:    "GitHub",
+		Issuer:    ghMixed,
 		Account:   "work",
 		Secret:    testSecret,
 		Digits:    6,
@@ -571,7 +572,7 @@ func TestUpdateLeavesMemoryUnchangedOnSaveFailure(t *testing.T) {
 	}
 
 	got, ok := v.Items["GitHub:work"]
-	if !ok || got.Issuer != "GitHub" || got.IsPinned() || got.PinOrder != 0 {
+	if !ok || got.Issuer != ghMixed || got.IsPinned() || got.PinOrder != 0 {
 		t.Fatalf("in-memory item was mutated after failed saves: %+v", got)
 	}
 }

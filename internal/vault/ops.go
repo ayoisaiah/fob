@@ -28,6 +28,8 @@ func errDuplicateAuth(label string) error {
 	return fmt.Errorf("authenticator '%s' already exists; use --force to overwrite", label)
 }
 
+const renameReason = "same name, different secret"
+
 // RenamedEntry records an entry imported under a new label because its
 // original label was already used by a different secret.
 type RenamedEntry struct {
@@ -115,7 +117,7 @@ func (idx *batchIndex) recordSecret(secret, label string) {
 	}
 }
 
-func (idx *batchIndex) classify(entry *account.Entry) (matchKind, string) {
+func (idx *batchIndex) classify(entry *account.Entry) (kind matchKind, duplicateLabel string) {
 	if secretLabel, secretExists := idx.bySecret[entry.Secret]; secretExists {
 		return matchDuplicate, secretLabel
 	}
@@ -197,14 +199,14 @@ func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
 			diff.Renamed = append(diff.Renamed, RenamedEntry{
 				From:   label,
 				To:     newLabel,
-				Reason: "same name, different secret",
+				Reason: renameReason,
 			})
 
 			idx.add(newLabel, &candidate)
 			diff.Entries = append(diff.Entries, ImportDiffEntry{
 				Label:    label,
 				NewLabel: newLabel,
-				Reason:   "same name, different secret",
+				Reason:   renameReason,
 				Status:   ImportStatusRenamed,
 			})
 		case matchNew:
@@ -320,7 +322,7 @@ func stageImport(
 			res.Renamed = append(res.Renamed, RenamedEntry{
 				From:   origLabel,
 				To:     candidate.Label(),
-				Reason: "same name, different secret",
+				Reason: renameReason,
 			})
 			entry = candidate
 		case matchNew:

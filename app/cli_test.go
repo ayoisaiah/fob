@@ -468,7 +468,8 @@ func TestCLI_EndToEnd(t *testing.T) {
 	}
 
 	out, errOut, err = runFob(exported, "import", "-")
-	if err != nil || !strings.Contains(errOut, "Imported 0 accounts. 2 were already in your vault.") {
+	if err != nil ||
+		!strings.Contains(errOut, "Imported 0 accounts. 2 were already in your vault.") {
 		t.Fatalf("re-import failed: %v out=%q err=%q", err, out, errOut)
 	}
 
