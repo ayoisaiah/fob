@@ -11,7 +11,7 @@
 | `andotp` | — | Yes (default) | TOTP, HOTP, Steam |
 | `ente` | `ente-auth` | Yes (default) | TOTP, HOTP, Steam |
 | `otpauth` | `uri` | No | TOTP, HOTP, Steam, Yandex |
-| `stratum` | `authenticator-pro` | No | TOTP, HOTP, Steam, Yandex |
+| `stratum` | `authenticator-pro` | Yes (default) | TOTP, HOTP, Steam, Yandex |
 | `2fas` | `twofas` | No | TOTP, HOTP, Steam |
 | `bitwarden` | — | No | TOTP, Steam |
 | `freeotp` | `freeotp+`, `freeotp-plus` | No | TOTP, HOTP |
@@ -69,7 +69,7 @@ fob import -i backup.json
 
 ## Exporting
 
-Exports are **encrypted by default** for `fob`, `aegis`, `andotp`, and `ente`. Pass `--unencrypted` to export plaintext secrets (which requires confirmation or `--yes`).
+Exports are **encrypted by default** for `fob`, `aegis`, `andotp`, `ente`, and `stratum`. Pass `--unencrypted` to export plaintext secrets (which requires confirmation or `--yes`).
 
 ```sh
 fob export --output backup.fob

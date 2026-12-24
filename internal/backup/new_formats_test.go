@@ -333,7 +333,11 @@ func TestAndOTPBinaryWhitespace(t *testing.T) {
 	}
 
 	for _, format := range []string{backup.FormatAuto, backup.FormatAndOTP} {
-		got, _, err := backup.Parse(data, format, func() (string, error) { return "test", nil })
+		got, _, err := backup.Parse(
+			data,
+			format,
+			func() (string, error) { return samplePassword, nil },
+		)
 		if err != nil || len(got) != 1 || got[0].Issuer != "test" {
 			t.Errorf("failed to restore andOTP with format %s: %v", format, err)
 		}
@@ -615,6 +619,28 @@ func TestKeePassXCRecycleBinAndUnsupportedFields(t *testing.T) {
 	for name, seen := range wantNames {
 		if !seen {
 			t.Errorf("expected %s to be reported as skipped", name)
+		}
+	}
+}
+
+func TestStratumBinaryWhitespace(t *testing.T) {
+	t.Parallel()
+	// The final 0x0a belongs to the encrypted backup.
+	data, err := base64.StdEncoding.DecodeString(
+		"QVVUSEVOVElDQVRPUlBSTwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGLH7biX3d372YPAaqTjHadzN8DOjKmYEpQjEtWeuG6v0kGbVtBpo6VD8864t/UADkxy+xffCY13kVAZBN0xc+J/Xiwonkq7wwjpkhYGgJW7/t96dQa6Ccc6tjb3kCzOlM3E3isD4YkAnYAWJmrrUPYkE22k2naTi3TRuk+xRalmxwgu2K9iuP9rjB+9flRUDisq2RMDlLZ2800K",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, format := range []string{backup.FormatAuto, backup.FormatStratum} {
+		got, _, err := backup.Parse(
+			data,
+			format,
+			func() (string, error) { return samplePassword, nil },
+		)
+		if err != nil || len(got) != 1 || got[0].Issuer != "test" {
+			t.Errorf("failed to restore Stratum with format %s: %v", format, err)
 		}
 	}
 }

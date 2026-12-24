@@ -8,6 +8,11 @@ This release adds encrypted Stratum / Authenticator Pro backup support, fixes en
 
 - Removed `--skip-duplicates` from `fob import`; skipping duplicate secrets is now the default.
 - `fob import` now succeeds when some entries are left out as invalid, reporting each one instead of aborting the whole import (use `--strict` to abort if any entry would be left out or renamed).
+- `fob export --format stratum` is encrypted by default. Use `--unencrypted` for the old behaviour.
+- The vault folder can no longer be a symlink on macOS or Linux.
+- After `fob vault passwd`, run `fob vault keychain enable` again on other machines.
+- fob rejects `otpauth://hotp` links without a `counter` parameter.
+- Bitwarden export refuses HOTP and Yandex accounts.
 
 ### Features
 
@@ -18,16 +23,17 @@ This release adds encrypted Stratum / Authenticator Pro backup support, fixes en
 ### Security and fixes
 
 - Fixed encrypted Ente Auth backup import and export to work with Ente Auth, including backups encrypted with higher Argon2id memory limits.
+- `fob mv --to-vault` keeps moved pins in order after the destination vault's existing pins.
 - Skipped entries in the KeePassXC XML Recycle Bin and reported unsupported OTP fields instead of silently dropping them.
 - Fixed Yandex.Key code generation to use the first 16 bytes of a 26-byte enrollment secret and reject other lengths. Saved 26-byte secrets are shortened in memory when a vault opens.
-- Limited Bitwarden export to TOTP and default Steam Guard (written as `steam://SECRET`), imported `steam://` entries from Bitwarden, and kept reading legacy `otpauth://steam/...` exports.
-- Rejected `otpauth://hotp` links without an explicit `counter` parameter and skipped counter-based accounts in the TUI countdown.
+- Wrote default Steam Guard accounts as `steam://SECRET` in Bitwarden exports, imported `steam://` entries from Bitwarden, and kept reading legacy `otpauth://steam/...` exports.
+- Skipped counter-based accounts in the TUI countdown.
 - Refused to overwrite existing export files without `--force`, and checked export destinations before prompting for a password.
 - Raised issuer and account length limits to 256 characters and truncated long names only on screen.
-- Rotated the vault data encryption key and replaced this machine's keychain credential on `fob vault passwd`. All other keychain slots are removed, so other machines need to run `fob vault keychain enable` again.
+- Rotated the vault data encryption key and replaced this machine's keychain credential on `fob vault passwd`.
 - Added a 30-second timeout with slow-keychain notices, read-back verification after saving, cleanup after interrupted writes, and Linux `$XDG_RUNTIME_DIR/bus` fallback for OS keychain commands.
 - Added a 5-second timeout to vault file locking so locked vaults return exit code `8` instead of hanging.
-- Stopped read-only commands from creating directories, and rejected symlinks and non-directories for the vault directory.
+- Stopped read-only commands from creating directories and rejected non-directories for the vault directory.
 - Fixed TUI search box resizing while dialogs are open, required confirmation in the account picker, and ignored unrelated clipboard images.
 - Reported stdin read errors in `fob new`.
 

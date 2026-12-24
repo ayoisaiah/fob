@@ -178,7 +178,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	entries, parseSkipped, err := backup.Parse(data, format.Name, password)
 	if err != nil {
 		if args := cmd.Args().Slice(); len(args) == 1 && args[0] != "-" {
-			return errImportPathSuffix.Fmt(err, args[0])
+			return errImportPathPrefix.Fmt(args[0]).Wrap(err)
 		}
 
 		return err

@@ -44,6 +44,8 @@ go install github.com/ayoisaiah/fob/cmd/fob@latest
 
 Outras opções de instalação (arquivos pré-compilados, pacotes `.deb`/`.rpm`/`.apk`/`.pkg.tar.zst` e builds nightly) estão documentadas em [Primeiros passos](https://fob.freshman.tech/guide/getting-started.html).
 
+O fob usa uma fonte [Nerd Font](https://www.nerdfonts.com) para exibir os ícones das contas. Se aparecerem quadrados vazios, instale uma dessas fontes ou adicione `icons: false` ao arquivo de configuração. O comando `fob config path` mostra onde ele fica.
+
 ## 📃 Links rápidos
 
 - [O que é o fob?](https://fob.freshman.tech/guide/what-is-fob.html)

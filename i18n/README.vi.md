@@ -44,6 +44,8 @@ go install github.com/ayoisaiah/fob/cmd/fob@latest
 
 Các tùy chọn cài đặt khác (gói biên dịch sẵn, gói `.deb`/`.rpm`/`.apk`/`.pkg.tar.zst` và bản nightly) được ghi lại trong [Bắt đầu](https://fob.freshman.tech/guide/getting-started.html).
 
+fob dùng phông chữ [Nerd Font](https://www.nerdfonts.com) để hiển thị biểu tượng tài khoản. Nếu bạn thấy các ô vuông trống, hãy cài một trong các phông chữ này hoặc thêm `icons: false` vào tệp cấu hình. Lệnh `fob config path` cho biết vị trí của tệp.
+
 ## 📃 Liên kết nhanh
 
 - [fob là gì?](https://fob.freshman.tech/guide/what-is-fob.html)

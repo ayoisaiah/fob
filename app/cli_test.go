@@ -103,6 +103,12 @@ func TestCLI_EndToEnd(t *testing.T) {
 		return outBuf.String(), errBuf.String(), err
 	}
 
+	_, flagErr, flagExit := runFob("", "--unknown-flag")
+	if exit, ok := errors.AsType[*exec.ExitError](flagExit); !ok || exit.ExitCode() != 7 ||
+		strings.Count(flagErr, "unknown-flag") != 1 {
+		t.Errorf("unknown flag: %v, stderr %q", flagExit, flagErr)
+	}
+
 	// 1. Version output
 	out, _, err := runFob("", "--version")
 	if err != nil {
@@ -332,7 +338,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 
 	if _, errOut, err = runFob("", "import", wrongFile); err == nil {
 		t.Fatal("expected importing wrong text file to fail")
-	} else if want := "no valid OTP accounts found in backup: " + wrongFile; !strings.Contains(errOut, want) {
+	} else if want := wrongFile + ": no valid OTP accounts found in backup"; !strings.Contains(errOut, want) {
 		t.Fatalf("wrong text file stderr = %q, want substring %q", errOut, want)
 	}
 
@@ -555,11 +561,24 @@ func TestCLI_EndToEnd(t *testing.T) {
 		}
 	}
 
-	t.Setenv("FOB_BACKUP_PASS", "wrong-pass")
+	for _, tc := range []struct {
+		password string
+		code     int
+	}{{"", 7}, {"wrong-pass", 5}} {
+		t.Setenv("FOB_BACKUP_PASS", tc.password)
 
-	if _, _, err := runFob("", "import", "--dry-run", filepath.Join(exportDir, "export-fob-enc.json")); err == nil {
-		t.Fatal("expected encrypted fob import to fail with wrong password")
+		_, stderr, err := runFob(
+			"",
+			"import",
+			"--dry-run",
+			filepath.Join(exportDir, "export-fob-enc.json"),
+		)
+		if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != tc.code {
+			t.Errorf("encrypted fob import: %v, want exit %d, stderr %q", err, tc.code, stderr)
+		}
 	}
+
+	t.Setenv("FOB_BACKUP_PASS", "wrong-pass")
 
 	if _, _, err := runFob("", "import", "--dry-run", filepath.Join(exportDir, "export-aegis-enc.json")); err == nil {
 		t.Fatal("expected encrypted aegis import to fail with wrong password")

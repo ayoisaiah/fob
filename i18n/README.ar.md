@@ -46,6 +46,8 @@ go install github.com/ayoisaiah/fob/cmd/fob@latest
 
 تجد خيارات التثبيت الأخرى (الأرشيفات الجاهزة، حزم `.deb`/`.rpm`/`.apk`/`.pkg.tar.zst`، والبناءات الليلية) في [دليل البدء](https://fob.freshman.tech/guide/getting-started.html).
 
+يستخدم fob خطًا من [Nerd Font](https://www.nerdfonts.com) لعرض أيقونات الحسابات. إذا ظهرت مربعات فارغة بدلًا منها، فثبّت أحد هذه الخطوط أو أضف `icons: false` إلى ملف الإعدادات. يعرض الأمر `fob config path` مسار الملف.
+
 ## 📃 روابط سريعة
 
 - [ما هو fob؟](https://fob.freshman.tech/guide/what-is-fob.html)

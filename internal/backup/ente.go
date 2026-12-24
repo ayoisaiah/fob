@@ -229,7 +229,8 @@ func computeEnteMAC(
 	_, _ = mac.Write(cbody)
 
 	var pad0 [16]byte
-	if pad := (0x10 - (len(tagBlock) + len(cbody))) & 0xf; pad > 0 {
+	// libsodium pads by len(c) % 16, not up to the next multiple of 16.
+	if pad := len(cbody) & 0xf; pad > 0 {
 		_, _ = mac.Write(pad0[:pad])
 	}
 

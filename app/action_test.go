@@ -15,11 +15,30 @@ import (
 	"github.com/ayoisaiah/fob/internal/config"
 
 	"github.com/adrg/xdg"
+	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/apperr"
+	"github.com/ayoisaiah/fob/internal/backup"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
+
+func TestStratumExportTerminal(t *testing.T) {
+	t.Parallel()
+
+	tty, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+	if err != nil {
+		t.Skipf("pseudo-terminal unavailable: %v", err)
+	}
+	defer tty.Close()
+
+	cmd := &cli.Command{Writer: tty}
+
+	format := backup.Format{Name: backup.FormatStratum}
+	if err := validateExportTerminal(cmd, &format, true); !errors.Is(err, errBinaryExportTTY) {
+		t.Errorf("encrypted Stratum export to terminal: %v", err)
+	}
+}
 
 func TestExitCodeOf(t *testing.T) {
 	t.Parallel()
@@ -30,6 +49,11 @@ func TestExitCodeOf(t *testing.T) {
 		want int
 	}{
 		{name: "nil", err: nil, want: 0},
+		{
+			name: "wrapped usage error",
+			err:  errImportPathPrefix.Fmt("file").Wrap(errRemoveUsage),
+			want: 7,
+		},
 		{name: "generic error", err: errors.New("boom"), want: 1},
 		{name: "no match", err: errServiceNotFound("x"), want: 2},
 		{name: "ambiguous", err: errAmbiguousMatch("x", "a, b"), want: 3},

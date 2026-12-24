@@ -20,6 +20,10 @@ func (e *Error) Error() string {
 		return e.Message
 	}
 
+	if e.Message == "" {
+		return e.Cause.Error()
+	}
+
 	return fmt.Sprintf("%s: %v", e.Message, e.Cause)
 }
 
@@ -88,10 +92,19 @@ func Unwrap(err error) error {
 	return ae.Cause
 }
 
-// ExitCodeOf returns the error's exit code if it wraps an *Error with one set, otherwise 1.
+// ExitCodeOf returns the first exit code set in the error chain, or 1.
 func ExitCodeOf(err error) int {
-	if ae, ok := errors.AsType[*Error](err); ok && ae.ExitCode > 0 {
-		return ae.ExitCode
+	for err != nil {
+		ae, ok := errors.AsType[*Error](err)
+		if !ok {
+			break
+		}
+
+		if ae.ExitCode > 0 {
+			return ae.ExitCode
+		}
+
+		err = ae.Cause
 	}
 
 	return 1

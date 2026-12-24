@@ -44,6 +44,8 @@ go install github.com/ayoisaiah/fob/cmd/fob@latest
 
 其他安裝方式（預先編譯封裝檔、`.deb`/`.rpm`/`.apk`/`.pkg.tar.zst` 套件與 nightly 版本）請見[快速入門](https://fob.freshman.tech/guide/getting-started.html)。
 
+fob 使用 [Nerd Font](https://www.nerdfonts.com) 顯示帳號圖示。如果你看到的是空白方框，請安裝其中一款字型，或在設定檔中加入 `icons: false`。執行 `fob config path` 即可查看設定檔的位置。
+
 ## 📃 快速連結
 
 - [什麼是 fob？](https://fob.freshman.tech/guide/what-is-fob.html)

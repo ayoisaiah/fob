@@ -51,6 +51,8 @@ fob
 
 Navigate with `↑`/`↓` or `j`/`k`, filter with `/`, press `enter` or `c` to copy the current code, and `q` to quit.
 
+fob shows account icons using a [Nerd Font](https://www.nerdfonts.com). If you see empty boxes instead, install one or set `icons: false` in your config (`fob config path` shows where it is).
+
 ### 3. Generate a code from the CLI
 
 ```sh

@@ -59,7 +59,7 @@ If the remaining validity is shorter than `min_validity` (default `5s`), `fob` w
 | `h` | Toggle privacy mode |
 | `l` | Lock vault immediately |
 | `?` | Toggle full help |
-| `q` / `ctrl+c` | Quit |
+| `q` / `esc` / `ctrl+c` | Quit |
 
 Switching vaults with `v` locks the previous vault and clears its secrets from memory.
 

@@ -44,6 +44,8 @@ go install github.com/ayoisaiah/fob/cmd/fob@latest
 
 Weitere Installationsoptionen (vorkompilierte Archive, `.deb`/`.rpm`/`.apk`/`.pkg.tar.zst`-Pakete und Nightly-Builds) sind in [Erste Schritte](https://fob.freshman.tech/guide/getting-started.html) dokumentiert.
 
+fob verwendet einen [Nerd Font](https://www.nerdfonts.com) für die Kontosymbole. Wenn du stattdessen leere Kästchen siehst, installiere einen solchen Font oder setze `icons: false` in deiner Konfigurationsdatei. Mit `fob config path` findest du die Datei.
+
 ## 📃 Schnelllinks
 
 - [Was ist fob?](https://fob.freshman.tech/guide/what-is-fob.html)

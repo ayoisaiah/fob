@@ -141,7 +141,6 @@ var (
 		Message: "multiple files are only supported for QR code images: %s",
 	}
 	errImportPathPrefix = &apperr.Error{Message: "%s"}
-	errImportPathSuffix = &apperr.Error{Message: "%s: %s"}
 	errImportJSONFlag   = &apperr.Error{
 		Message:  "--json is only supported with --dry-run or --compare",
 		ExitCode: exitUsage,
@@ -280,5 +279,5 @@ func wrapExitCode(code int, err error) error {
 		return ae.WithExitCode(code)
 	}
 
-	return (&apperr.Error{Message: err.Error(), Cause: err, ExitCode: code})
+	return &apperr.Error{Cause: err, ExitCode: code}
 }

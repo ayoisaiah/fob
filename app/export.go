@@ -231,7 +231,8 @@ func validateExportTerminal(cmd *cli.Command, format *backup.Format, encrypt boo
 		return nil
 	}
 
-	if encrypt && (format.Name == backup.FormatFob || format.Name == backup.FormatAndOTP) {
+	if encrypt &&
+		(format.Name == backup.FormatFob || format.Name == backup.FormatAndOTP || format.Name == backup.FormatStratum) {
 		return errBinaryExportTTY.Fmt(format.Name)
 	}
 

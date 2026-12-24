@@ -44,6 +44,8 @@ go install github.com/ayoisaiah/fob/cmd/fob@latest
 
 Другие способы установки (готовые архивы, пакеты `.deb`/`.rpm`/`.apk`/`.pkg.tar.zst` и nightly-сборки) описаны в [Начале работы](https://fob.freshman.tech/guide/getting-started.html).
 
+Для отображения значков учётных записей fob использует шрифт [Nerd Font](https://www.nerdfonts.com). Если вместо значков видны пустые квадраты, установите один из таких шрифтов или добавьте `icons: false` в файл конфигурации. Команда `fob config path` покажет путь к файлу.
+
 ## 📃 Быстрые ссылки
 
 - [Что такое fob?](https://fob.freshman.tech/guide/what-is-fob.html)

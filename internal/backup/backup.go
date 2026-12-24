@@ -127,7 +127,7 @@ func Parse(
 	formatName string,
 	password PasswordFunc,
 ) ([]account.Entry, []SkippedEntry, error) {
-	if !isEncryptedAndOTP(data) && !vaultfile.IsEncrypted(data) {
+	if !isEncryptedAndOTP(data) && !isEncryptedStratum(data) && !vaultfile.IsEncrypted(data) {
 		data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
 	}
 
