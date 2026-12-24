@@ -191,6 +191,10 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 
 	entries, parseSkipped, err := backup.Parse(data, format.Name, password)
 	if err != nil {
+		if args := cmd.Args().Slice(); len(args) == 1 && args[0] != "-" {
+			return fmt.Errorf("%w: %s", err, args[0])
+		}
+
 		return err
 	}
 

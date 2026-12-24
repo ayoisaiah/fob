@@ -2,6 +2,7 @@ package backup
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -97,6 +98,10 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntr
 				batch.size,
 			)
 		}
+	}
+
+	if len(entries) == 0 && len(skipped) > 0 {
+		return nil, skipped, errors.New("no valid OTP accounts found in backup")
 	}
 
 	return entries, skipped, nil

@@ -325,6 +325,17 @@ func TestCLI_EndToEnd(t *testing.T) {
 		}
 	}
 
+	wrongFile := filepath.Join(tmpDir, "notes.txt")
+	if err := os.WriteFile(wrongFile, []byte("hello\nworld\n"), 0o600); err != nil {
+		t.Fatalf("write wrong file: %v", err)
+	}
+
+	if _, errOut, err = runFob("", "import", wrongFile); err == nil {
+		t.Fatal("expected importing wrong text file to fail")
+	} else if want := "no valid OTP accounts found in backup: " + wrongFile; !strings.Contains(errOut, want) {
+		t.Fatalf("wrong text file stderr = %q, want substring %q", errOut, want)
+	}
+
 	const wantAccounts = "Example:work\ngithub:personal\n"
 
 	out, _, err = runFob("", "ls")

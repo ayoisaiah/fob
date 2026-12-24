@@ -662,3 +662,18 @@ func TestEntryNameStripsControlChars(t *testing.T) {
 		t.Errorf("skipped[1].Name = %q, want %q", skipped[1].Name, "entry 3")
 	}
 }
+
+func TestParseWrongTextFileOmitsLines(t *testing.T) {
+	t.Parallel()
+
+	raw := "not a backup\njust some text\nanother line\n"
+
+	_, _, err := backup.Parse([]byte(raw), backup.FormatAuto, nil)
+	if err == nil {
+		t.Fatal("expected error for plain text file")
+	}
+
+	if got, want := err.Error(), "no valid OTP accounts found in backup"; got != want {
+		t.Fatalf("err = %q, want %q", got, want)
+	}
+}
