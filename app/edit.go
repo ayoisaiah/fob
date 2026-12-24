@@ -1,9 +1,7 @@
 package app
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,96 +11,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/urfave/cli/v3"
-
 	"github.com/ayoisaiah/fob/internal/account"
-	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
-
-func newEditCmd() *cli.Command {
-	return &cli.Command{
-		Name:      "edit",
-		Category:  categoryAccounts,
-		Usage:     "Change an authenticator's OTP settings",
-		ArgsUsage: "<query>",
-		Flags:     append(otpFlags(), newYesFlag()),
-		Action:    editAction,
-	}
-}
-
-func editAction(_ context.Context, cmd *cli.Command) error {
-	query := strings.TrimSpace(cmd.Args().First())
-	if cmd.Args().Len() != 1 || query == "" ||
-		!slices.ContainsFunc(
-			[]string{"type", "counter", "pin", "digits", "period", "algo"},
-			cmd.IsSet,
-		) {
-		return errEditUsage
-	}
-
-	return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
-		item, err := resolveTargetItem(v, query)
-		if err != nil {
-			return err
-		}
-
-		if err := applyOTPFlags(cmd, &item); err != nil {
-			return err
-		}
-
-		if err := item.Normalize(); err != nil {
-			return err
-		}
-
-		if !cmd.Bool(flagYesName) {
-			ok, err := confirm(
-				cmd.ErrWriter,
-				"Change OTP settings for "+item.Label()+"?",
-				localize.T("tui.edit.otp_warning"),
-				"Save",
-				errEditNonInteractive,
-			)
-			if err != nil {
-				return err
-			}
-
-			if !ok {
-				return errEditCancelled
-			}
-		}
-
-		if _, err := v.Update(item.Label(), item); err != nil {
-			return err
-		}
-
-		fmt.Fprintln(cmd.ErrWriter, "Updated", item.Label())
-
-		return nil
-	})
-}
-
-func entryForType(original *account.Entry, typ account.Type) account.Entry {
-	item := *original
-	if typ != original.EffectiveType() {
-		if account.SchemeFor(typ).FixedAlgo != "" ||
-			account.SchemeFor(original.EffectiveType()).FixedAlgo != "" {
-			item.Algorithm = ""
-			item.Digits = 0
-		}
-
-		item.Type = typ
-		item.Period = 0
-		item.Counter = 0
-		item.PIN = ""
-		item.ApplyDefaults()
-	}
-
-	return item
-}
 
 const (
 	editFieldIssuer = iota
@@ -694,91 +608,4 @@ func (m *tuiModel) editView() string {
 	}
 
 	return m.dialog(rows, cardWidth, t.accentColor)
-}
-
-type deleteState struct {
-	label string
-	err   string
-}
-
-func (m *tuiModel) startDelete() tea.Cmd {
-	if len(m.rows) == 0 || m.rows[m.cursor].item == nil {
-		return nil
-	}
-
-	m.screen = screenDelete
-	m.confirmDelete = &deleteState{label: m.rows[m.cursor].item.Label()}
-
-	return nil
-}
-
-func (m *tuiModel) adjacentLabelAfterDelete(label string) string {
-	for i := m.cursor + 1; i < len(m.rows); i++ {
-		if m.rows[i].item != nil && m.rows[i].item.Label() != label {
-			return m.rows[i].item.Label()
-		}
-	}
-
-	for i := m.cursor - 1; i >= 0; i-- {
-		if m.rows[i].item != nil && m.rows[i].item.Label() != label {
-			return m.rows[i].item.Label()
-		}
-	}
-
-	return ""
-}
-
-func (m *tuiModel) deleteKey(msg tea.KeyPressMsg) tea.Cmd {
-	del := m.confirmDelete
-	if del == nil {
-		m.screen = screenList
-		return nil
-	}
-
-	switch msg.String() {
-	case keyEsc, "n", "q":
-		m.screen = screenList
-		m.confirmDelete = nil
-	case "y", keyEnter:
-		if m.unlocked == nil {
-			del.err = vault.ErrItemNotFound.Error()
-			return nil
-		}
-
-		if err := m.unlocked.Remove(del.label); err != nil {
-			del.err = err.Error()
-			return nil
-		}
-
-		keep := m.adjacentLabelAfterDelete(del.label)
-		m.finishAccountChange(keep, "✓ Removed "+del.label)
-	}
-
-	return nil
-}
-
-func (m *tuiModel) deleteView() string {
-	del := m.confirmDelete
-	if del == nil {
-		return ""
-	}
-
-	t := m.theme
-	cardWidth := min(editCardWidth, max(1, m.width-cardBorderPad))
-
-	shortcut := t.shortcut
-	sep := t.dim.Background(t.panel).Render(" · ")
-
-	rows := []string{
-		t.text.Background(t.panel).Render("Remove authenticator '" + del.label + "'?"),
-		t.dim.Background(t.panel).Render("This cannot be undone."),
-		"",
-		shortcut("y/⏎", "delete") + sep + shortcut("esc/n", localize.T("tui.edit.cancel")),
-	}
-
-	if del.err != "" {
-		rows = append(rows, "", t.body.Background(t.panel).Foreground(t.urgent).Render(del.err))
-	}
-
-	return m.dialog(rows, cardWidth, t.urgent)
 }

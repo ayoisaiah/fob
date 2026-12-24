@@ -148,8 +148,7 @@ func (m *tuiModel) switcherKey(msg tea.KeyPressMsg) tea.Cmd {
 func (m *tuiModel) switcherPasswordKey(msg tea.KeyPressMsg) tea.Cmd {
 	sw := m.switcher
 
-	switch msg.String() {
-	case keyEsc:
+	if msg.String() == keyEsc {
 		sw.needsPassword = false
 		sw.password.Reset()
 		sw.target = ""
@@ -157,41 +156,11 @@ func (m *tuiModel) switcherPasswordKey(msg tea.KeyPressMsg) tea.Cmd {
 		sw.err = ""
 
 		return nil
-	case keyEnter:
-		pass := sw.password.Value()
-		if pass == "" {
-			return nil
-		}
-
-		v, err := vault.OpenExisting(sw.targetPath, pass)
-		sw.password.Reset()
-
-		if err != nil {
-			sw.err = localize.T("tui.lock.open_error")
-			if errors.Is(err, vault.ErrUnlockFailed) {
-				sw.err = localize.T("tui.lock.auth_error")
-			}
-
-			return nil
-		}
-
-		m.applySwitchedVault(sw.target, sw.targetPath, v)
-
-		return nil
-	default:
-		sw.err = ""
-		// Consume password pastes here so a late paste cannot reach search.
-		if msg.String() == "ctrl+v" {
-			sw.password, _ = sw.password.Update(textinput.Paste())
-			return nil
-		}
-
-		var cmd tea.Cmd
-
-		sw.password, cmd = sw.password.Update(msg)
-
-		return cmd
 	}
+
+	return unlockPasswordKey(&sw.password, &sw.err, sw.targetPath, msg, func(v *vault.Vault) {
+		m.applySwitchedVault(sw.target, sw.targetPath, v)
+	})
 }
 
 func (m *tuiModel) switcherPaste(msg tea.Msg) tea.Cmd {

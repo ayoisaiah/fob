@@ -70,44 +70,61 @@ func passwordWidth(width int) int {
 	return max(1, min(maxPasswordWidth, width-passwordWidthPadding))
 }
 
-func (m *tuiModel) lockedKey(k tea.KeyPressMsg) tea.Cmd {
+func unlockPasswordKey(
+	password *textinput.Model,
+	unlockErr *string,
+	vaultPath string,
+	k tea.KeyPressMsg,
+	onUnlock func(*vault.Vault),
+) tea.Cmd {
 	switch k.String() {
-	case keyCtrlC, keyEsc:
-		return tea.Quit
 	case keyEnter:
-		if m.password.Value() == "" {
+		pass := password.Value()
+		if pass == "" {
 			return nil
 		}
 
-		v, err := vault.OpenExisting(m.vaultPath, m.password.Value())
-		m.password.Reset()
+		v, err := vault.OpenExisting(vaultPath, pass)
+
+		password.Reset()
 
 		if err != nil {
-			m.unlockError = localize.T("tui.lock.open_error")
+			*unlockErr = localize.T("tui.lock.open_error")
 			if errors.Is(err, vault.ErrUnlockFailed) {
-				m.unlockError = localize.T("tui.lock.auth_error")
+				*unlockErr = localize.T("tui.lock.auth_error")
 			}
 
 			return nil
 		}
 
-		m.load(m.vaultName, m.vaultPath, v)
+		onUnlock(v)
+
+		return nil
 	default:
-		m.unlockError = ""
+		*unlockErr = ""
 		// Consume password pastes here so a late paste cannot reach search.
 		if k.String() == "ctrl+v" {
-			m.password, _ = m.password.Update(textinput.Paste())
+			*password, _ = password.Update(textinput.Paste())
 			return nil
 		}
 
 		var cmd tea.Cmd
 
-		m.password, cmd = m.password.Update(k)
+		*password, cmd = password.Update(k)
 
 		return cmd
 	}
+}
 
-	return nil
+func (m *tuiModel) lockedKey(k tea.KeyPressMsg) tea.Cmd {
+	switch k.String() {
+	case keyCtrlC, keyEsc:
+		return tea.Quit
+	default:
+		return unlockPasswordKey(&m.password, &m.unlockError, m.vaultPath, k, func(v *vault.Vault) {
+			m.load(m.vaultName, m.vaultPath, v)
+		})
+	}
 }
 
 func (m *tuiModel) lockView() string {
