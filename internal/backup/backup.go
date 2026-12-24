@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/otp"
@@ -259,9 +260,19 @@ func checkDefaultSettings(e *account.Entry) error {
 	return nil
 }
 
+func stripControl(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+
+		return r
+	}, s)
+}
+
 func entryName(issuer, accountName string, index int) string {
-	issuer = strings.TrimSpace(issuer)
-	accountName = strings.TrimSpace(accountName)
+	issuer = strings.TrimSpace(stripControl(issuer))
+	accountName = strings.TrimSpace(stripControl(accountName))
 
 	switch {
 	case issuer != "" && accountName != "":

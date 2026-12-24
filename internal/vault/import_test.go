@@ -229,4 +229,36 @@ func TestPreviewImportIntraBatch(t *testing.T) {
 	}
 }
 
+func TestSafeEntryNameStripsControlChars(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		want  string
+		entry account.Entry
+		index int
+	}{
+		{
+			entry: account.Entry{Issuer: "Foo\x1b[31m", Account: "bar\r\nfake"},
+			index: 1,
+			want:  "Foo[31m:barfake",
+		},
+		{
+			entry: account.Entry{Issuer: "\n", Account: "bar\t"},
+			index: 2,
+			want:  "bar",
+		},
+		{
+			entry: account.Entry{Issuer: "\x1b\r\n", Account: "\t"},
+			index: 3,
+			want:  "entry 3",
+		},
+	}
+
+	for _, tc := range cases {
+		if got := safeEntryName(&tc.entry, tc.index); got != tc.want {
+			t.Errorf("safeEntryName(%+v, %d) = %q, want %q", tc.entry, tc.index, got, tc.want)
+		}
+	}
+}
+
 // loadOrNew opens the vault at path, or returns a new unsaved one if it does not exist.

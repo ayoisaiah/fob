@@ -628,3 +628,37 @@ func TestPartialImportAndAllInvalid(t *testing.T) {
 		t.Fatalf("all-invalid error leaked secret: %s", msg)
 	}
 }
+
+func TestEntryNameStripsControlChars(t *testing.T) {
+	t.Parallel()
+
+	raw := `{
+		"version": 1,
+		"header": {"slots": null, "params": null},
+		"db": {
+			"version": 2,
+			"entries": [
+				{"type": "totp", "name": "good", "issuer": "Good", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "SHA1", "digits": 6, "period": 30}},
+				{"type": "totp", "name": "bar\r\nfake", "issuer": "Foo\u001b[31m", "info": {"secret": "!!!bad!!!", "algo": "SHA1", "digits": 6, "period": 30}},
+				{"type": "totp", "name": "\u001b\r\n", "issuer": "\t\n", "info": {"secret": "!!!bad!!!", "algo": "SHA1", "digits": 6, "period": 30}}
+			]
+		}
+	}`
+
+	_, skipped, err := backup.Parse([]byte(raw), backup.FormatAegis, nil)
+	if err != nil {
+		t.Fatalf("backup.Parse: %v", err)
+	}
+
+	if len(skipped) != 2 {
+		t.Fatalf("got %d skipped entries, want 2: %+v", len(skipped), skipped)
+	}
+
+	if skipped[0].Name != "Foo[31m:barfake" {
+		t.Errorf("skipped[0].Name = %q, want %q", skipped[0].Name, "Foo[31m:barfake")
+	}
+
+	if skipped[1].Name != "entry 3" {
+		t.Errorf("skipped[1].Name = %q, want %q", skipped[1].Name, "entry 3")
+	}
+}

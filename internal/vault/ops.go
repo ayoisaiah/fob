@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ayoisaiah/fob/internal/account"
 )
@@ -146,13 +147,30 @@ func nextFreeEntry(idx *batchIndex, entry *account.Entry) account.Entry {
 	}
 }
 
-func safeEntryName(entry *account.Entry, index int) string {
-	label := entry.Label()
-	if label != "" {
-		return label
-	}
+func stripControl(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
 
-	return fmt.Sprintf("entry %d", index)
+		return r
+	}, s)
+}
+
+func safeEntryName(entry *account.Entry, index int) string {
+	issuer := strings.TrimSpace(stripControl(entry.Issuer))
+	acct := strings.TrimSpace(stripControl(entry.Account))
+
+	switch {
+	case issuer != "" && acct != "":
+		return issuer + ":" + acct
+	case issuer != "":
+		return issuer
+	case acct != "":
+		return acct
+	default:
+		return fmt.Sprintf("entry %d", index)
+	}
 }
 
 // CompareImport validates entries and classifies each one against the vault's
