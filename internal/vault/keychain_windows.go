@@ -9,6 +9,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
 const (
@@ -95,7 +97,7 @@ func (osKeychain) Get(account string) ([]byte, error) {
 	}
 	defer func() { _, _, _ = procCredFree.Call(uintptr(unsafe.Pointer(credPtr))) }()
 
-	if credPtr.CredentialBlobSize != dekLen || credPtr.CredentialBlob == nil {
+	if credPtr.CredentialBlobSize != vaultfile.DEKLen || credPtr.CredentialBlob == nil {
 		return nil, ErrKeychainUnavailable
 	}
 

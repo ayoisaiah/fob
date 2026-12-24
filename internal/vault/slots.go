@@ -8,23 +8,24 @@ import (
 	"slices"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
 // localKeys verifies which credentials in this keychain unlock the current vault.
-func (v *Vault) localKeys(kc Keychain) (map[[idLen]byte]string, error) {
+func (v *Vault) localKeys(kc Keychain) (map[[vaultfile.IDLen]byte]string, error) {
 	if kc == nil {
 		return nil, ErrKeychainUnavailable
 	}
 
-	if len(v.dek) != dekLen {
+	if len(v.dek) != vaultfile.DEKLen {
 		return nil, errors.New("vault encryption key is not initialized")
 	}
 
-	keys := make(map[[idLen]byte]string)
+	keys := make(map[[vaultfile.IDLen]byte]string)
 
 	for i := range v.slots {
 		slot := &v.slots[i]
-		if slot.Type != SlotTypeKeychain {
+		if slot.Type != vaultfile.SlotTypeKeychain {
 			continue
 		}
 
@@ -62,23 +63,23 @@ func (v *Vault) EnableKeychain(kc Keychain) error {
 
 func createKeychainSlot(
 	kc Keychain,
-	fileID [idLen]byte,
+	fileID [vaultfile.IDLen]byte,
 	dek []byte,
-) (slot Slot, kcAccount string, err error) {
-	slotID, err := generateID("slot id")
+) (slot vaultfile.Slot, kcAccount string, err error) {
+	slotID, err := vaultfile.GenerateID("slot id")
 	if err != nil {
-		return Slot{}, "", err
+		return vaultfile.Slot{}, "", err
 	}
 
-	kek, err := generateRandomBytes(dekLen, "keychain key")
+	kek, err := vaultfile.GenerateRandomBytes(vaultfile.DEKLen, "keychain key")
 	if err != nil {
-		return Slot{}, "", err
+		return vaultfile.Slot{}, "", err
 	}
 	defer clear(kek)
 
-	nonce, wrapped, err := wrapDEK(dek, kek, fileID, slotID, SlotTypeKeychain)
+	nonce, wrapped, err := vaultfile.WrapDEK(dek, kek, fileID, slotID, vaultfile.SlotTypeKeychain)
 	if err != nil {
-		return Slot{}, "", err
+		return vaultfile.Slot{}, "", err
 	}
 
 	kcAccount = keychainAccount(fileID, slotID)
@@ -86,15 +87,15 @@ func createKeychainSlot(
 		// A timed-out command may already have stored the new credential.
 		storeErr := fmt.Errorf("failed to store vault key in keychain: %w", err)
 		if errors.Is(err, ErrKeychainTimeout) {
-			return Slot{}, "", errors.Join(storeErr, deleteKeychainKey(kc, kcAccount))
+			return vaultfile.Slot{}, "", errors.Join(storeErr, deleteKeychainKey(kc, kcAccount))
 		}
 
-		return Slot{}, "", storeErr
+		return vaultfile.Slot{}, "", storeErr
 	}
 
 	got, err := kc.Get(kcAccount)
 	if err != nil {
-		return Slot{}, "", errors.Join(
+		return vaultfile.Slot{}, "", errors.Join(
 			fmt.Errorf("failed to verify vault key in keychain: %w", err),
 			deleteKeychainKey(kc, kcAccount),
 		)
@@ -104,14 +105,14 @@ func createKeychainSlot(
 	clear(got)
 
 	if !match {
-		return Slot{}, "", errors.Join(
+		return vaultfile.Slot{}, "", errors.Join(
 			errors.New("stored keychain credential did not match"),
 			deleteKeychainKey(kc, kcAccount),
 		)
 	}
 
-	return Slot{
-		Type:       SlotTypeKeychain,
+	return vaultfile.Slot{
+		Type:       vaultfile.SlotTypeKeychain,
 		ID:         slotID,
 		Nonce:      nonce,
 		WrappedDEK: wrapped,
@@ -119,7 +120,7 @@ func createKeychainSlot(
 }
 
 func (v *Vault) addKeychainSlot(kc Keychain) error {
-	if len(v.slots) >= maxSlotCount {
+	if len(v.slots) >= vaultfile.MaxSlotCount {
 		return errors.New("vault has reached its limit for unlock methods")
 	}
 
@@ -128,7 +129,7 @@ func (v *Vault) addKeychainSlot(kc Keychain) error {
 		return err
 	}
 
-	err = v.update(func(_ map[string]account.Entry, slots *[]Slot) error {
+	err = v.update(func(_ map[string]account.Entry, slots *[]vaultfile.Slot) error {
 		*slots = append(*slots, slot)
 		return nil
 	})
@@ -153,8 +154,8 @@ func (v *Vault) DisableKeychain(kc Keychain) (bool, error) {
 		return false, err
 	}
 
-	err = v.update(func(_ map[string]account.Entry, slots *[]Slot) error {
-		*slots = slices.DeleteFunc(*slots, func(s Slot) bool {
+	err = v.update(func(_ map[string]account.Entry, slots *[]vaultfile.Slot) error {
+		*slots = slices.DeleteFunc(*slots, func(s vaultfile.Slot) bool {
 			_, local := keys[s.ID]
 			return local
 		})

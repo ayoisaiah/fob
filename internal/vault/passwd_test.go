@@ -84,9 +84,9 @@ func TestChangePasswordRotatesDEKAndSlots(t *testing.T) {
 		t.Fatalf("ReadFile: %v", err)
 	}
 
-	header, _, _, ciphertext, err := decodeHeader(newRaw)
+	header, _, _, ciphertext, err := vaultfile.DecodeHeader(newRaw)
 	if err != nil {
-		t.Fatalf("decodeHeader: %v", err)
+		t.Fatalf("DecodeHeader: %v", err)
 	}
 
 	if _, err := vaultfile.Open(header, ciphertext, oldDEK); err == nil {
@@ -393,7 +393,7 @@ func TestInterruptedWriteReportsCleanupFailure(t *testing.T) {
 		deleteErr:   os.ErrPermission,
 	}
 
-	_, _, err := createKeychainSlot(kc, [idLen]byte{}, make([]byte, dekLen))
+	_, _, err := createKeychainSlot(kc, [vaultfile.IDLen]byte{}, make([]byte, vaultfile.DEKLen))
 	if !errors.Is(err, ErrKeychainTimeout) || !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("expected write and cleanup errors, got %v", err)
 	}

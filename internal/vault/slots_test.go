@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
 type memKeychain struct {
@@ -191,32 +192,31 @@ func TestVault_SwappedSlotRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, fileIDA, slotsA, payloadA, err := decodeHeader(rawA)
+	_, fileIDA, slotsA, payloadA, err := vaultfile.DecodeHeader(rawA)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, _, slotsB, _, err := decodeHeader(rawB) //nolint:dogsled // Only slots are needed.
+	_, _, slotsB, _, err := vaultfile.DecodeHeader(rawB) //nolint:dogsled // Only slots are needed.
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Build a file with vault A's header/payload and vault B's password slot swapped in.
-	swappedHeader := encodeHeader(fileIDA, append(slotsA, slotsB[0]))
+	swappedHeader := vaultfile.EncodeHeader(fileIDA, append(slotsA, slotsB[0]))
 	swappedPath := filepath.Join(dir, "swapped.enc")
 
 	// Even if we also re-encrypt payload with A's DEK under the new header AAD,
 	// slot B's AAD binds it to file_id_B, so unlocking with pass-b MUST fail.
-	ciphertext, err := encrypt(
+	swappedRaw, err := vaultfile.Seal(
+		swappedHeader,
 		mustMarshalJSON(t, vA),
 		vA.dek,
-		swappedHeader,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	swappedRaw := append(bytes.Clone(swappedHeader), ciphertext...)
 	if err := os.WriteFile(swappedPath, swappedRaw, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestVault_SwappedSlotRejected(t *testing.T) {
 	}
 
 	// Replacing slot A directly with slot B and keeping payload A must also fail.
-	replacedHeader := encodeHeader(fileIDA, slotsB)
+	replacedHeader := vaultfile.EncodeHeader(fileIDA, slotsB)
 	replacedPath := filepath.Join(dir, "replaced.enc")
 
 	if err := os.WriteFile(
@@ -265,56 +265,6 @@ func TestVault_NoVersionFieldInJSON(t *testing.T) {
 	}
 }
 
-func TestVault_EncryptedBackupRoundTrip(t *testing.T) {
-	t.Parallel()
-
-	entries := []account.Entry{
-		{
-			Issuer:    testIssuer,
-			Account:   testAccount,
-			Secret:    testSecret,
-			Digits:    6,
-			Period:    30,
-			Algorithm: account.AlgoSHA1,
-		},
-	}
-
-	raw, err := MarshalEncryptedBackup(entries, "backup-secret")
-	if err != nil {
-		t.Fatalf("MarshalEncryptedBackup: %v", err)
-	}
-
-	if !bytes.HasPrefix(raw, []byte(vaultMagic)) || raw[4] != vaultFileVersion {
-		t.Fatal("expected encrypted backup to use FOBV v3 format")
-	}
-
-	_, _, slots, _, err := decodeHeader(raw) //nolint:dogsled // Only slots are needed.
-	if err != nil {
-		t.Fatalf("decodeHeader: %v", err)
-	}
-
-	if len(slots) != 1 || slots[0].Type != SlotTypePassword {
-		t.Fatalf("expected single password slot, got %+v", slots)
-	}
-
-	got, _, err := UnmarshalEncryptedBackup(raw, func() (string, error) {
-		return "backup-secret", nil
-	})
-	if err != nil {
-		t.Fatalf("UnmarshalEncryptedBackup: %v", err)
-	}
-
-	if len(got) != 1 || got[0].Issuer != testIssuer || got[0].Secret != testSecret {
-		t.Fatalf("unexpected imported entries: %+v", got)
-	}
-
-	if _, _, err := UnmarshalEncryptedBackup(raw, func() (string, error) {
-		return "wrong-backup-secret", nil
-	}); !errors.Is(err, ErrUnlockFailed) {
-		t.Fatalf("expected ErrUnlockFailed for wrong backup password, got %v", err)
-	}
-}
-
 func mustMarshalJSON(t *testing.T, v any) []byte {
 	t.Helper()
 
@@ -324,66 +274,6 @@ func mustMarshalJSON(t *testing.T, v any) []byte {
 	}
 
 	return data
-}
-
-func FuzzDecodeHeader(f *testing.F) {
-	// Seed with empty, invalid magic, unsupported versions, valid v3 password slot,
-	// valid v3 keychain slot, and malicious KDF parameters.
-	salt := bytes.Repeat([]byte{0x11}, defaultSaltLen)
-	nonce := bytes.Repeat([]byte{0x22}, gcmNonceLen)
-	wrapped := bytes.Repeat([]byte{0x33}, wrappedDEKLen)
-	payload := bytes.Repeat([]byte{0x44}, gcmNonceLen+gcmTagLen)
-
-	var fileID, slotID [idLen]byte
-
-	fileID[0] = 0xAA
-	slotID[0] = 0xBB
-
-	validPass := append(encodeHeader(fileID, []Slot{{
-		Type:       SlotTypePassword,
-		ID:         slotID,
-		KDFParams:  defaultArgon2Params(),
-		Salt:       salt,
-		Nonce:      nonce,
-		WrappedDEK: wrapped,
-	}}), payload...)
-
-	validKC := append(encodeHeader(fileID, []Slot{{
-		Type:       SlotTypeKeychain,
-		ID:         slotID,
-		Nonce:      nonce,
-		WrappedDEK: wrapped,
-	}}), payload...)
-
-	maliciousKDF := bytes.Clone(validPass)
-	maliciousKDF[headerPrefixSize+1+idLen+5] = 0xFF // huge memory
-
-	f.Add([]byte{})
-	f.Add([]byte("NOTFOB"))
-	f.Add([]byte("FOBV\x02"))
-	f.Add([]byte("FOBV\x04"))
-	f.Add(validPass)
-	f.Add(validKC)
-	f.Add(maliciousKDF)
-
-	f.Fuzz(func(t *testing.T, data []byte) {
-		_, _, slots, _, err := decodeHeader(data)
-		if err != nil {
-			return
-		}
-
-		for _, s := range slots {
-			if s.Type == SlotTypePassword {
-				if err := validateArgon2Params(s.KDFParams); err != nil {
-					t.Fatalf(
-						"decodeHeader accepted out-of-bounds KDF params %+v: %v",
-						s.KDFParams,
-						err,
-					)
-				}
-			}
-		}
-	})
 }
 
 func TestKeychainSlotLimit(t *testing.T) {
@@ -397,7 +287,7 @@ func TestKeychainSlotLimit(t *testing.T) {
 	}
 
 	kc := newMemKeychain()
-	for len(v.slots) < maxSlotCount {
+	for len(v.slots) < vaultfile.MaxSlotCount {
 		if err := v.addKeychainSlot(kc); err != nil {
 			t.Fatal(err)
 		}
@@ -408,7 +298,7 @@ func TestKeychainSlotLimit(t *testing.T) {
 		t.Fatal("added a slot beyond the header limit")
 	}
 
-	if len(kc.snapshot()) != maxSlotCount-1 || len(v.slots) != maxSlotCount ||
+	if len(kc.snapshot()) != vaultfile.MaxSlotCount-1 || len(v.slots) != vaultfile.MaxSlotCount ||
 		v.revision != revision {
 		t.Fatal("rejected slot changed the vault or keychain")
 	}
@@ -428,7 +318,12 @@ func TestRejectMultiplePasswordSlots(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	second, err := newPasswordSlot(v.fileID, v.dek, "second", defaultArgon2Params())
+	second, err := vaultfile.NewPasswordSlot(
+		v.fileID,
+		v.dek,
+		"second",
+		vaultfile.DefaultArgon2Params(),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,46 +335,6 @@ func TestRejectMultiplePasswordSlots(t *testing.T) {
 
 	if _, err := OpenExisting(path, "first"); !errors.Is(err, ErrCorruptVault) {
 		t.Fatalf("expected ErrCorruptVault for multiple password slots, got %v", err)
-	}
-}
-
-func TestEncryptedBackupValidation(t *testing.T) {
-	t.Parallel()
-
-	v, err := NewVault("", "backup-secret")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, tc := range []struct {
-		name  string
-		item  account.Entry
-		valid bool
-	}{
-		{"empty label", account.Entry{Issuer: " "}, false},
-		{"control character", account.Entry{Issuer: "a\nb"}, false},
-		{"algorithm", account.Entry{Issuer: testIssuer, Algorithm: "unknown"}, false},
-		{"normalized", account.Entry{Issuer: " " + testIssuer + " ", Secret: "JBSWY3DPEHPK3PXP", Algorithm: "sha-256"}, true},
-	} {
-		v.Items[testIssuer] = tc.item
-
-		raw, err := v.seal(v.Items, v.slots, v.dek, v.UpdatedAt)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		got, skipped, err := UnmarshalEncryptedBackup(
-			raw,
-			func() (string, error) { return "backup-secret", nil },
-		)
-		if (err == nil) != tc.valid {
-			t.Fatalf("%s: unexpected validation result: %v", tc.name, err)
-		}
-
-		if tc.valid &&
-			(len(got) != 1 || skipped != 0 || got[0].Issuer != testIssuer || got[0].Algorithm != account.AlgoSHA256) {
-			t.Fatal("expected one normalized TOTP entry")
-		}
 	}
 }
 
@@ -551,7 +406,7 @@ func TestAddKeychainSlotVerifiesReadBack(t *testing.T) {
 		returnVal []byte
 	}{
 		{name: "missing after set"},
-		{name: "mismatch after set", returnVal: bytes.Repeat([]byte{0xaa}, dekLen)},
+		{name: "mismatch after set", returnVal: bytes.Repeat([]byte{0xaa}, vaultfile.DEKLen)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -569,7 +424,7 @@ func TestAddKeychainSlotVerifiesReadBack(t *testing.T) {
 			}
 
 			for _, s := range v.slots {
-				if s.Type == SlotTypeKeychain {
+				if s.Type == vaultfile.SlotTypeKeychain {
 					t.Fatal("keychain slot should not be written when read-back fails")
 				}
 			}
@@ -595,11 +450,11 @@ func (c *countingTimeoutKeychain) Delete(string) error { return ErrKeychainTimeo
 func TestUnwrapKeychainDEKStopsOnTimeout(t *testing.T) {
 	t.Parallel()
 
-	var fileID [idLen]byte
+	var fileID [vaultfile.IDLen]byte
 
-	slots := []Slot{
-		{Type: SlotTypeKeychain, ID: [idLen]byte{1}},
-		{Type: SlotTypeKeychain, ID: [idLen]byte{2}},
+	slots := []vaultfile.Slot{
+		{Type: vaultfile.SlotTypeKeychain, ID: [vaultfile.IDLen]byte{1}},
+		{Type: vaultfile.SlotTypeKeychain, ID: [vaultfile.IDLen]byte{2}},
 	}
 
 	kc := &countingTimeoutKeychain{}

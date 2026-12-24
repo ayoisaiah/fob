@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
 func writeFakeScript(t *testing.T, body string) string {
@@ -92,7 +94,7 @@ func TestOSKeychainFakeScripts(t *testing.T) {
 			t.Fatalf("expected ErrKeychainUnavailable, got %v", err)
 		}
 
-		if err := kc.Set("fob/test/slot", bytes.Repeat([]byte{1}, dekLen)); !errors.Is(
+		if err := kc.Set("fob/test/slot", bytes.Repeat([]byte{1}, vaultfile.DEKLen)); !errors.Is(
 			err,
 			ErrKeychainUnavailable,
 		) {

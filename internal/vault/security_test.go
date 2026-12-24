@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
 type failingKeychain struct {
@@ -54,14 +55,14 @@ func TestSecurity_ErrorRedaction(t *testing.T) {
 		t.Fatalf("OpenExisting leaked password in error: %v", err)
 	}
 
-	raw, err := MarshalEncryptedBackup([]account.Entry{
+	raw, err := vaultfile.MarshalEncryptedBackup([]account.Entry{
 		{Issuer: issuer, Secret: testSecret, Digits: 6, Period: 30},
 	}, synthBackup)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if _, _, err := UnmarshalEncryptedBackup(raw, func() (string, error) {
+	if _, err := vaultfile.UnmarshalEncryptedBackup(raw, func() (string, error) {
 		return synthBackup + "-wrong", nil
 	}); err == nil {
 		t.Fatal("expected backup wrong password error")
@@ -156,46 +157,5 @@ func TestSecurity_PermissionsTempCleanupAndKeychainFailure(t *testing.T) {
 		ErrKeychainDisabled,
 	) {
 		t.Fatalf("expected ErrKeychainDisabled on missing keychain entry, got %v", err)
-	}
-}
-
-func TestUnmarshalEncryptedBackupRejectsExcessiveArgon2BeforePrompt(t *testing.T) {
-	t.Parallel()
-
-	fileID, err := generateID("file id")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	slotID, err := generateID("slot id")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	raw := encodeHeader(fileID, []Slot{{
-		Type: SlotTypePassword,
-		ID:   slotID,
-		KDFParams: argon2Params{
-			Time:    maxBackupArgonTime + 1,
-			Memory:  maxBackupArgonMemory + 1024,
-			Threads: 1,
-		},
-		Salt:       make([]byte, defaultSaltLen),
-		Nonce:      make([]byte, gcmNonceLen),
-		WrappedDEK: make([]byte, wrappedDEKLen),
-	}})
-
-	prompted := false
-
-	_, _, err = UnmarshalEncryptedBackup(raw, func() (string, error) {
-		prompted = true
-		return "secret", nil
-	})
-	if err == nil || !errors.Is(err, ErrCorruptVault) {
-		t.Fatalf("expected ErrCorruptVault for excessive backup KDF params, got %v", err)
-	}
-
-	if prompted {
-		t.Fatal("passwordFn must not be called when backup Argon2 params exceed budget")
 	}
 }

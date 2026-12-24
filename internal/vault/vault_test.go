@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
 const (
@@ -56,8 +57,9 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 		t.Fatalf("ReadFile: %v", err)
 	}
 
-	if !bytes.HasPrefix(raw, []byte(vaultMagic)) || raw[4] != vaultFileVersion {
-		t.Fatalf("expected %q v3 header magic", vaultMagic)
+	if !bytes.HasPrefix(raw, []byte(vaultfile.VaultMagic)) ||
+		raw[4] != vaultfile.VaultFileVersion {
+		t.Fatalf("expected %q v3 header magic", vaultfile.VaultMagic)
 	}
 
 	// Reload with correct password
@@ -122,7 +124,7 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 
 	// Tampered header (AAD) must also fail
 	tamperedHeader := bytes.Clone(raw)
-	tamperedHeader[headerPrefixSize+1+idLen+passwordKDFSize] ^= 0xff // flip salt byte
+	tamperedHeader[vaultfile.HeaderPrefixSize+1+vaultfile.IDLen+vaultfile.PasswordKDFSize] ^= 0xff // flip salt byte
 
 	tamperedHeaderPath := filepath.Join(dir, "tampered-hdr.enc")
 	if err := os.WriteFile(tamperedHeaderPath, tamperedHeader, 0o600); err != nil {
@@ -214,71 +216,6 @@ func TestStaleVault(t *testing.T) {
 	}
 }
 
-func TestRejectUnsupportedKDF(t *testing.T) {
-	t.Parallel()
-
-	salt := make([]byte, defaultSaltLen)
-	nonce := make([]byte, gcmNonceLen)
-	wrapped := make([]byte, wrappedDEKLen)
-	payload := make([]byte, gcmNonceLen+gcmTagLen)
-
-	var fileID, slotID [idLen]byte
-
-	tests := []struct {
-		name   string
-		params argon2Params
-	}{
-		{
-			"time too low",
-			argon2Params{Time: 0, Memory: defaultArgonMemory, Threads: defaultArgonThreads},
-		},
-		{
-			"time too high",
-			argon2Params{Time: 11, Memory: defaultArgonMemory, Threads: defaultArgonThreads},
-		},
-		{
-			"memory too low",
-			argon2Params{Time: defaultArgonTime, Memory: 18 * 1024, Threads: defaultArgonThreads},
-		},
-		{
-			"memory too high",
-			argon2Params{
-				Time:    defaultArgonTime,
-				Memory:  1024*1024 + 1,
-				Threads: defaultArgonThreads,
-			},
-		},
-		{
-			"threads too low",
-			argon2Params{Time: defaultArgonTime, Memory: defaultArgonMemory, Threads: 0},
-		},
-		{
-			"threads too high",
-			argon2Params{Time: defaultArgonTime, Memory: defaultArgonMemory, Threads: 17},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			slot := Slot{
-				Type:       SlotTypePassword,
-				ID:         slotID,
-				KDFParams:  tc.params,
-				Salt:       salt,
-				Nonce:      nonce,
-				WrappedDEK: wrapped,
-			}
-			raw := append(encodeHeader(fileID, []Slot{slot}), payload...)
-
-			if _, _, _, _, err := decodeHeader(raw); !errors.Is(err, ErrCorruptVault) {
-				t.Errorf("accepted invalid KDF params %+v: got %v", tc.params, err)
-			}
-		})
-	}
-}
-
 func TestVault_ChangePassword(t *testing.T) {
 	t.Parallel()
 
@@ -320,15 +257,15 @@ func TestVault_ChangePassword(t *testing.T) {
 	}
 
 	//nolint:dogsled // Only header bytes are compared.
-	beforeHeader, _, _, _, err := decodeHeader(beforeRaw)
+	beforeHeader, _, _, _, err := vaultfile.DecodeHeader(beforeRaw)
 	if err != nil {
-		t.Fatalf("decodeHeader before: %v", err)
+		t.Fatalf("DecodeHeader before: %v", err)
 	}
 
 	//nolint:dogsled // Only header bytes are compared.
-	afterHeader, _, _, _, err := decodeHeader(afterRaw)
+	afterHeader, _, _, _, err := vaultfile.DecodeHeader(afterRaw)
 	if err != nil {
-		t.Fatalf("decodeHeader after: %v", err)
+		t.Fatalf("DecodeHeader after: %v", err)
 	}
 
 	if bytes.Equal(beforeHeader, afterHeader) {

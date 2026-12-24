@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
 var (
@@ -246,7 +247,7 @@ func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
 //
 //nolint:gocritic // Entry value avoids caller-side mutation and matches List/Get ergonomics.
 func (v *Vault) Add(entry account.Entry, force bool) error {
-	return v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+	return v.update(func(items map[string]account.Entry, _ *[]vaultfile.Slot) error {
 		return stageItem(items, &entry, force)
 	})
 }
@@ -256,7 +257,7 @@ func (v *Vault) Add(entry account.Entry, force bool) error {
 // Pinned entries are numbered after the destination vault's existing pins,
 // preserving their relative order.
 func (v *Vault) AddBatch(entries []account.Entry) error {
-	return v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+	return v.update(func(items map[string]account.Entry, _ *[]vaultfile.Slot) error {
 		nextPin := maxPinOrder(items)
 
 		var pins []string
@@ -289,7 +290,7 @@ func PreviewImport(entries []account.Entry) (ImportResult, error) {
 func (v *Vault) Import(entries []account.Entry, strict bool) (ImportResult, error) {
 	var res ImportResult
 
-	err := v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+	err := v.update(func(items map[string]account.Entry, _ *[]vaultfile.Slot) error {
 		var err error
 
 		res, err = stageImport(items, entries)
@@ -445,7 +446,7 @@ func (v *Vault) RemoveBatch(labels []string) error {
 		return nil
 	}
 
-	return v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+	return v.update(func(items map[string]account.Entry, _ *[]vaultfile.Slot) error {
 		seen := make(map[string]struct{}, len(labels))
 		for _, label := range labels {
 			if _, dup := seen[label]; dup {
@@ -474,7 +475,7 @@ func (v *Vault) RemoveBatch(labels []string) error {
 func (v *Vault) Update(oldKey string, updated account.Entry) (account.Entry, error) {
 	var saved account.Entry
 
-	err := v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+	err := v.update(func(items map[string]account.Entry, _ *[]vaultfile.Slot) error {
 		oldItem, ok := items[oldKey]
 		if !ok {
 			return fmt.Errorf("%w: %s", ErrItemNotFound, oldKey)
@@ -534,7 +535,7 @@ type PasswordChangeResult struct {
 func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeResult, error) {
 	var res PasswordChangeResult
 
-	if len(v.dek) != dekLen || len(v.slots) == 0 {
+	if len(v.dek) != vaultfile.DEKLen || len(v.slots) == 0 {
 		return res, errors.New("vault encryption key is not initialized")
 	}
 
@@ -542,8 +543,8 @@ func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeR
 		return res, errors.New("password cannot be empty")
 	}
 
-	if !v.unlockedWithPassword || slices.IndexFunc(v.slots, func(s Slot) bool {
-		return s.Type == SlotTypePassword
+	if !v.unlockedWithPassword || slices.IndexFunc(v.slots, func(s vaultfile.Slot) bool {
+		return s.Type == vaultfile.SlotTypePassword
 	}) < 0 {
 		return res, errors.New("unlock with the current password before changing it")
 	}
@@ -551,14 +552,14 @@ func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeR
 	totalKCSlots := 0
 
 	for i := range v.slots {
-		if v.slots[i].Type == SlotTypeKeychain {
+		if v.slots[i].Type == vaultfile.SlotTypeKeychain {
 			totalKCSlots++
 		}
 	}
 
 	// Step 1: only touch the keychain when the vault actually has keychain slots.
 	var (
-		localKeys map[[idLen]byte]string
+		localKeys map[[vaultfile.IDLen]byte]string
 		warnErr   error
 	)
 
@@ -573,18 +574,23 @@ func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeR
 	}
 
 	// Step 2: generate a new data key and password slot.
-	newDEK, err := generateRandomBytes(dekLen, "data key")
+	newDEK, err := vaultfile.GenerateRandomBytes(vaultfile.DEKLen, "data key")
 	if err != nil {
 		return res, err
 	}
 
-	pwSlot, err := newPasswordSlot(v.fileID, newDEK, newPassword, defaultArgon2Params())
+	pwSlot, err := vaultfile.NewPasswordSlot(
+		v.fileID,
+		newDEK,
+		newPassword,
+		vaultfile.DefaultArgon2Params(),
+	)
 	if err != nil {
 		clear(newDEK)
 		return res, err
 	}
 
-	newSlots := []Slot{pwSlot}
+	newSlots := []vaultfile.Slot{pwSlot}
 
 	// Step 3: if this machine had a working keychain slot, store a new credential.
 	var newKCAccount string
@@ -637,7 +643,7 @@ func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeR
 func (v *Vault) IncrementCounter(key string) (account.Entry, error) {
 	var updated account.Entry
 
-	err := v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+	err := v.update(func(items map[string]account.Entry, _ *[]vaultfile.Slot) error {
 		item, ok := items[key]
 		if !ok {
 			return fmt.Errorf("%w: %s", ErrItemNotFound, key)
@@ -717,7 +723,7 @@ func (v *Vault) List() []account.Entry {
 
 // SetPins replaces the pinned set and its 1-based display order in one save.
 func (v *Vault) SetPins(orderedLabels []string) error {
-	return v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+	return v.update(func(items map[string]account.Entry, _ *[]vaultfile.Slot) error {
 		seen := make(map[string]struct{}, len(orderedLabels))
 		for _, label := range orderedLabels {
 			if _, ok := items[label]; !ok {

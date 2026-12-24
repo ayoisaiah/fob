@@ -13,22 +13,8 @@ import (
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
-	"github.com/ayoisaiah/fob/internal/cryptox"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vaultfile"
-)
-
-const (
-	vaultMagic       = vaultfile.VaultMagic
-	vaultFileVersion = vaultfile.VaultFileVersion
-	idLen            = vaultfile.IDLen
-	dekLen           = vaultfile.DEKLen
-	gcmNonceLen      = vaultfile.GCMNonceLen
-	gcmTagLen        = vaultfile.GCMTagLen
-	wrappedDEKLen    = vaultfile.WrappedDEKLen
-	headerPrefixSize = vaultfile.HeaderPrefixSize
-	maxSlotCount     = vaultfile.MaxSlotCount
-	passwordKDFSize  = vaultfile.PasswordKDFSize
 )
 
 var (
@@ -42,7 +28,9 @@ var (
 )
 
 // update applies fn to copies of Items and slots and commits them only after a successful save.
-func (v *Vault) update(fn func(items map[string]account.Entry, slots *[]Slot) error) error {
+func (v *Vault) update(
+	fn func(items map[string]account.Entry, slots *[]vaultfile.Slot) error,
+) error {
 	items, slots := maps.Clone(v.Items), slices.Clone(v.slots)
 	if items == nil {
 		items = make(map[string]account.Entry)
@@ -62,7 +50,7 @@ func (v *Vault) update(fn func(items map[string]account.Entry, slots *[]Slot) er
 }
 
 // save encrypts and writes items and slots to disk atomically under a file lock using dek.
-func (v *Vault) save(items map[string]account.Entry, slots []Slot, dek []byte) error {
+func (v *Vault) save(items map[string]account.Entry, slots []vaultfile.Slot, dek []byte) error {
 	const vaultDirMode = 0o700
 
 	dir := filepath.Dir(v.filePath)
@@ -152,11 +140,11 @@ func (v *Vault) checkRevision() error {
 
 func (v *Vault) seal(
 	items map[string]account.Entry,
-	slots []Slot,
+	slots []vaultfile.Slot,
 	dek []byte,
 	updatedAt time.Time,
 ) ([]byte, error) {
-	if len(dek) != dekLen || len(slots) == 0 {
+	if len(dek) != vaultfile.DEKLen || len(slots) == 0 {
 		return nil, errors.New("vault encryption key is not initialized")
 	}
 
@@ -174,7 +162,7 @@ func (v *Vault) seal(
 	}
 	defer clear(plaintext)
 
-	header := encodeHeader(v.fileID, slots)
+	header := vaultfile.EncodeHeader(v.fileID, slots)
 
 	out, err := vaultfile.Seal(header, plaintext, dek)
 	if err != nil {
@@ -202,7 +190,7 @@ func KeychainEnabled(path string, kc Keychain) (bool, error) {
 		return false, fmt.Errorf("failed to read vault file: %w", err)
 	}
 
-	_, fileID, slots, _, err := decodeHeader(raw)
+	_, fileID, slots, _, err := vaultfile.DecodeHeader(raw)
 	if err != nil {
 		return false, err
 	}
@@ -228,7 +216,7 @@ func OpenWithKeychain(path string, kc Keychain) (*Vault, error) {
 		return nil, fmt.Errorf("failed to read vault file: %w", err)
 	}
 
-	header, fileID, slots, ciphertext, err := decodeHeader(raw)
+	header, fileID, slots, ciphertext, err := vaultfile.DecodeHeader(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +229,11 @@ func OpenWithKeychain(path string, kc Keychain) (*Vault, error) {
 	return openWithDEK(path, raw, header, fileID, slots, ciphertext, dek)
 }
 
-func unwrapKeychainDEK(kc Keychain, fileID [idLen]byte, slots []Slot) ([]byte, error) {
+func unwrapKeychainDEK(
+	kc Keychain,
+	fileID [vaultfile.IDLen]byte,
+	slots []vaultfile.Slot,
+) ([]byte, error) {
 	if kc == nil {
 		return nil, ErrKeychainUnavailable
 	}
@@ -249,7 +241,7 @@ func unwrapKeychainDEK(kc Keychain, fileID [idLen]byte, slots []Slot) ([]byte, e
 	var lookupErr error
 
 	for i := range slots {
-		if slots[i].Type != SlotTypeKeychain {
+		if slots[i].Type != vaultfile.SlotTypeKeychain {
 			continue
 		}
 
@@ -278,47 +270,33 @@ func unwrapKeychainDEK(kc Keychain, fileID [idLen]byte, slots []Slot) ([]byte, e
 	return nil, ErrKeychainDisabled
 }
 
-func keychainDEK(kc Keychain, fileID [idLen]byte, slot *Slot) ([]byte, error) {
+func keychainDEK(kc Keychain, fileID [vaultfile.IDLen]byte, slot *vaultfile.Slot) ([]byte, error) {
 	kek, err := kc.Get(keychainAccount(fileID, slot.ID))
 	if err != nil {
 		return nil, err
 	}
 	defer clear(kek)
 
-	if len(kek) != dekLen {
+	if len(kek) != vaultfile.DEKLen {
 		return nil, errors.New("invalid key length in keychain")
 	}
 
-	return unwrapDEK(slot, fileID, kek)
-}
-
-// MarshalEncryptedBackup serializes entries into a v3 vault file with a single password slot.
-func MarshalEncryptedBackup(entries []account.Entry, password string) ([]byte, error) {
-	return vaultfile.MarshalEncryptedBackup(entries, password)
-}
-
-// UnmarshalEncryptedBackup decrypts a v3 encrypted backup file using passwordFn.
-func UnmarshalEncryptedBackup(
-	raw []byte,
-	passwordFn func() (string, error),
-) ([]account.Entry, int, error) {
-	entries, err := vaultfile.UnmarshalEncryptedBackup(raw, passwordFn)
-	return entries, 0, err
+	return vaultfile.UnwrapDEK(slot, fileID, kek)
 }
 
 func openBytesWithPassword(path string, raw []byte, password string) (*Vault, error) {
-	header, fileID, slots, ciphertext, err := decodeHeader(raw)
+	header, fileID, slots, ciphertext, err := vaultfile.DecodeHeader(raw)
 	if err != nil {
 		return nil, err
 	}
 
-	slot, err := findPasswordSlot(slots)
+	slot, err := vaultfile.FindPasswordSlot(slots)
 	if err != nil {
 		return nil, err
 	}
 
-	kek := deriveArgon2idKey(password, slot.Salt, slot.KDFParams)
-	dek, err := unwrapDEK(slot, fileID, kek)
+	kek := vaultfile.DeriveArgon2idKey(password, slot.Salt, slot.KDFParams)
+	dek, err := vaultfile.UnwrapDEK(slot, fileID, kek)
 	clear(kek)
 
 	if err != nil {
@@ -338,8 +316,8 @@ func openBytesWithPassword(path string, raw []byte, password string) (*Vault, er
 func openWithDEK(
 	path string,
 	raw, header []byte,
-	fileID [idLen]byte,
-	slots []Slot,
+	fileID [vaultfile.IDLen]byte,
+	slots []vaultfile.Slot,
 	ciphertext, dek []byte,
 ) (*Vault, error) {
 	plaintext, err := vaultfile.Open(header, ciphertext, dek)
@@ -385,19 +363,6 @@ func openWithDEK(
 	}, nil
 }
 
-var (
-	encodeHeader     = vaultfile.EncodeHeader
-	decodeHeader     = vaultfile.DecodeHeader
-	findPasswordSlot = vaultfile.FindPasswordSlot
-	newPasswordSlot  = vaultfile.NewPasswordSlot
-	wrapDEK          = vaultfile.WrapDEK
-	unwrapDEK        = vaultfile.UnwrapDEK
-)
-
-func encrypt(plaintext, key, aad []byte) ([]byte, error) {
-	return cryptox.Seal(key, plaintext, aad)
-}
-
-func keychainAccount(fileID, slotID [idLen]byte) string {
+func keychainAccount(fileID, slotID [vaultfile.IDLen]byte) string {
 	return "fob/" + hex.EncodeToString(fileID[:]) + "/" + hex.EncodeToString(slotID[:])
 }
