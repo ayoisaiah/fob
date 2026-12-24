@@ -155,4 +155,12 @@ func TestPrintImportSummary(t *testing.T) {
 	if out.String() != want {
 		t.Fatalf("got:\n%q\nwant:\n%q", out.String(), want)
 	}
+
+	out.Reset()
+	printImportSummary(&out, "Validated", 1, 2, nil, nil)
+
+	const wantDryRun = "Validated 1 account. 2 were repeated in the file.\n"
+	if out.String() != wantDryRun {
+		t.Fatalf("dry run got:\n%q\nwant:\n%q", out.String(), wantDryRun)
+	}
 }

@@ -127,23 +127,30 @@ func printImportSummary(
 	renamed []vault.RenamedEntry,
 	leftOut []vault.SkippedEntry,
 ) {
+	dupReason := "already in your vault"
+	if verb == "Validated" {
+		dupReason = "repeated in the file"
+	}
+
 	switch {
 	case duplicates == 1:
 		fmt.Fprintf(
 			w,
-			"%s %d %s. 1 was already in your vault.\n",
+			"%s %d %s. 1 was %s.\n",
 			verb,
 			count,
 			pluralAccount(count),
+			dupReason,
 		)
 	case duplicates > 1:
 		fmt.Fprintf(
 			w,
-			"%s %d %s. %d were already in your vault.\n",
+			"%s %d %s. %d were %s.\n",
 			verb,
 			count,
 			pluralAccount(count),
 			duplicates,
+			dupReason,
 		)
 	default:
 		fmt.Fprintf(w, "%s %d %s.\n", verb, count, pluralAccount(count))
