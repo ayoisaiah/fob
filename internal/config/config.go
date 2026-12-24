@@ -117,14 +117,11 @@ func loadPaths() (*AppPaths, error) {
 		return nil, errResolvePath.Wrap(err)
 	}
 
-	if err := ensureSecureDir(filepath.Dir(vaultPath)); err != nil {
+	if err := checkSecureDir(filepath.Dir(vaultPath)); err != nil {
 		return nil, err
 	}
 
-	configPath, err := xdg.ConfigFile(filepath.Join(AppName, ConfigFilename))
-	if err != nil {
-		return nil, errResolvePath.Wrap(err)
-	}
+	configPath := filepath.Join(xdg.ConfigHome, AppName, ConfigFilename)
 
 	return &AppPaths{
 		Vault:  vaultPath,

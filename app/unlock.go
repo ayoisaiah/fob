@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"charm.land/huh/v2"
@@ -257,6 +258,10 @@ func openVault(cmd *cli.Command, path string, usePassword bool) (*vault.Vault, e
 func openOrCreateVault(cmd *cli.Command, path string, usePassword bool) (*vault.Vault, error) {
 	if vault.Exists(path) {
 		return openVault(cmd, path, usePassword)
+	}
+
+	if err := config.EnsureVaultDir(filepath.Dir(path)); err != nil {
+		return nil, err
 	}
 
 	if pass, set, err := readPasswordFromFlags(cmd); err != nil {

@@ -43,6 +43,10 @@ func VaultNames() ([]string, error) {
 	}
 
 	entries, err := os.ReadDir(filepath.Dir(paths.Vault))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+
 	if err != nil {
 		return nil, err
 	}

@@ -144,3 +144,29 @@ defaults:
 		t.Fatalf("unexpected parsed config: %+v", parsed)
 	}
 }
+
+func TestLoadAndVaultNamesDoNotCreateDirs(t *testing.T) {
+	dataHome := t.TempDir()
+	cfgHome := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dataHome)
+	t.Setenv("XDG_CONFIG_HOME", cfgHome)
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+
+	if _, err := config.Load(""); err != nil {
+		t.Fatalf("Load without dirs: %v", err)
+	}
+
+	if names, err := config.VaultNames(); err != nil || len(names) != 0 {
+		t.Fatalf("VaultNames without dirs: names=%v err=%v", names, err)
+	}
+
+	for _, dir := range []string{
+		filepath.Join(dataHome, config.AppName),
+		filepath.Join(cfgHome, config.AppName),
+	} {
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatalf("expected %s not to be created, stat err=%v", dir, err)
+		}
+	}
+}
