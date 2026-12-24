@@ -10,6 +10,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/backup"
 	"github.com/ayoisaiah/fob/internal/config"
@@ -224,59 +225,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	}
 
 	if dryRun {
-		if compare {
-			return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
-				diff, err := v.CompareImport(entries)
-				if err != nil {
-					return err
-				}
-
-				leftOut = append(leftOut, diff.Skipped...)
-
-				if jsonOut {
-					return printImportDiffJSON(cmd.Writer, &diff, leftOut)
-				}
-
-				printImportDiff(cmd.ErrWriter, &diff, leftOut)
-
-				if strict && (len(diff.Renamed) > 0 || len(leftOut) > 0) {
-					return vault.ErrImportStrict
-				}
-
-				return nil
-			})
-		}
-
-		res, err := vault.PreviewImport(entries)
-		if err != nil {
-			return err
-		}
-
-		leftOut = append(leftOut, res.Skipped...)
-
-		if jsonOut {
-			return writeJSON(cmd.Writer, importDryRunJSON{
-				Validated:  res.Imported,
-				Duplicates: res.Duplicates,
-				Renamed:    res.Renamed,
-				LeftOut:    leftOut,
-			})
-		}
-
-		printImportSummary(
-			cmd.ErrWriter,
-			"Validated",
-			res.Imported,
-			res.Duplicates,
-			res.Renamed,
-			leftOut,
-		)
-
-		if strict && (len(res.Renamed) > 0 || len(leftOut) > 0) {
-			return vault.ErrImportStrict
-		}
-
-		return nil
+		return runImportDryRun(cmd, entries, leftOut, compare, jsonOut, strict)
 	}
 
 	if strict && len(leftOut) > 0 {
@@ -314,4 +263,69 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 
 		return nil
 	})
+}
+
+func runImportDryRun(
+	cmd *cli.Command,
+	entries []account.Entry,
+	leftOut []vault.SkippedEntry,
+	compare, jsonOut, strict bool,
+) error {
+	if compare {
+		return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+			diff, err := v.CompareImport(entries)
+			if err != nil {
+				return err
+			}
+
+			leftOut = append(leftOut, diff.Skipped...)
+
+			if jsonOut {
+				if err := printImportDiffJSON(cmd.Writer, &diff, leftOut); err != nil {
+					return err
+				}
+			} else {
+				printImportDiff(cmd.ErrWriter, &diff, leftOut)
+			}
+
+			if strict && (len(diff.Renamed) > 0 || len(leftOut) > 0) {
+				return vault.ErrImportStrict
+			}
+
+			return nil
+		})
+	}
+
+	res, err := vault.PreviewImport(entries)
+	if err != nil {
+		return err
+	}
+
+	leftOut = append(leftOut, res.Skipped...)
+
+	if jsonOut {
+		if err := writeJSON(cmd.Writer, importDryRunJSON{
+			Validated:  res.Imported,
+			Duplicates: res.Duplicates,
+			Renamed:    res.Renamed,
+			LeftOut:    leftOut,
+		}); err != nil {
+			return err
+		}
+	} else {
+		printImportSummary(
+			cmd.ErrWriter,
+			"Validated",
+			res.Imported,
+			res.Duplicates,
+			res.Renamed,
+			leftOut,
+		)
+	}
+
+	if strict && (len(res.Renamed) > 0 || len(leftOut) > 0) {
+		return vault.ErrImportStrict
+	}
+
+	return nil
 }
