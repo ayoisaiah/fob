@@ -1,25 +1,35 @@
 # Changelog
 
-## 0.5.0 (Unreleased)
+## 0.5.0 (2026-12-24)
 
-This release fixes Yandex.Key code generation for full 26-byte secrets, aligns Bitwarden export and import with Bitwarden's Steam format, tightens HOTP counter validation and countdown handling, and keeps imports running past invalid entries with clear reporting.
+This release adds encrypted Stratum / Authenticator Pro backup support, fixes encrypted Ente Auth compatibility, fixes Yandex.Key code generation for full 26-byte secrets, aligns Bitwarden export and import with Bitwarden's Steam format, and keeps imports running past invalid entries with clearer reporting.
 
 ### Breaking changes
 
 - Removed `--skip-duplicates` from `fob import`; skipping duplicate secrets is now the default.
 - `fob import` now succeeds when some entries are left out as invalid, reporting each one instead of aborting the whole import (use `--strict` to abort if any entry would be left out or renamed).
 
-### Fixes and improvements
+### Features
 
+- Added encrypted Stratum / Authenticator Pro backup support for import and export, including importing older encrypted Authenticator Pro backups.
+- Added `--strict` to `fob import` to abort without modifying the vault if any entry would be left out or renamed.
+- Renamed colliding account names with different secrets during import (`GitHub:ayo (2)` or `GitHub:2`) and included `renamed` and `left_out` details in `--json` output.
+
+### Security and fixes
+
+- Fixed encrypted Ente Auth backup import and export to work with Ente Auth, including backups encrypted with higher Argon2id memory limits.
+- Skipped entries in the KeePassXC XML Recycle Bin and reported unsupported OTP fields instead of silently dropping them.
 - Fixed Yandex.Key code generation to use the first 16 bytes of a 26-byte enrollment secret and reject other lengths. Saved 26-byte secrets are shortened in memory when a vault opens.
 - Limited Bitwarden export to TOTP and default Steam Guard (written as `steam://SECRET`), imported `steam://` entries from Bitwarden, and kept reading legacy `otpauth://steam/...` exports.
 - Rejected `otpauth://hotp` links without an explicit `counter` parameter and skipped counter-based accounts in the TUI countdown.
-- Renamed colliding account names with different secrets during import (`GitHub:ayo (2)` or `GitHub:2`) and included `renamed` and `left_out` details in `--json` output.
-- Added `--strict` to `fob import` to abort without modifying the vault if any entry would be left out or renamed.
+- Refused to overwrite existing export files without `--force`, and checked export destinations before prompting for a password.
 - Raised issuer and account length limits to 256 characters and truncated long names only on screen.
 - Rotated the vault data encryption key and replaced this machine's keychain credential on `fob vault passwd`. All other keychain slots are removed, so other machines need to run `fob vault keychain enable` again.
-- Added a 30-second timeout with slow-keychain notices, read-back verification after saving, and Linux `$XDG_RUNTIME_DIR/bus` fallback for OS keychain commands.
-- Added a 5-second non-blocking retry timeout to vault file locking so locked vaults return exit code `8` instead of hanging.
+- Added a 30-second timeout with slow-keychain notices, read-back verification after saving, cleanup after interrupted writes, and Linux `$XDG_RUNTIME_DIR/bus` fallback for OS keychain commands.
+- Added a 5-second timeout to vault file locking so locked vaults return exit code `8` instead of hanging.
+- Stopped read-only commands from creating directories, and rejected symlinks and non-directories for the vault directory.
+- Fixed TUI search box resizing while dialogs are open, required confirmation in the account picker, and ignored unrelated clipboard images.
+- Reported stdin read errors in `fob new`.
 
 ## 0.4.0 (2026-12-21)
 
