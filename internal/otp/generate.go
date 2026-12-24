@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/base32"
 	"encoding/binary"
-	"errors"
 	"hash"
 	"strconv"
 	"strings"
@@ -24,15 +23,6 @@ const (
 	YandexFullKeySize = 26
 
 	steamAlphabet = "23456789BCDFGHJKMNPQRTVWXY"
-)
-
-var (
-	ErrEmptySecret   = errors.New("secret cannot be empty")
-	ErrInvalidSecret = errors.New("invalid base32 secret")
-	ErrInvalidPIN    = errors.New("PIN cannot be empty")
-	ErrInvalidPeriod = errors.New("period must be greater than 0")
-	ErrInvalidDigits = errors.New("invalid digits count")
-	ErrInvalidTime   = errors.New("timestamp must not be negative")
 )
 
 // NormalizeSecret standardizes a Base32 secret by removing all whitespace,

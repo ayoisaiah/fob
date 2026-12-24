@@ -13,19 +13,13 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
-var errNoEditor = errors.New("no editor configured; set VISUAL or EDITOR")
-
 func checkNoConfigArgs(cmd *cli.Command) error {
 	if cmd.Args().Present() {
-		return apperr.WithExitCode(
-			exitUsage,
-			fmt.Errorf("config %s takes no arguments", cmd.Name),
-		)
+		return errConfigCmdArgs.Fmt(cmd.Name)
 	}
 
 	return nil
@@ -148,12 +142,12 @@ func configEditAction(ctx context.Context, cmd *cli.Command) error {
 
 	editor := strings.TrimSpace(cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR")))
 	if editor == "" {
-		return fmt.Errorf("%w (config path: %s)", errNoEditor, cfg.Paths.Config)
+		return errNoEditor.Wrap(errNoEditorWithPath.Fmt(cfg.Paths.Config))
 	}
 
 	parts := strings.Fields(editor)
 	if len(parts) == 0 {
-		return fmt.Errorf("%w (config path: %s)", errNoEditor, cfg.Paths.Config)
+		return errNoEditor.Wrap(errNoEditorWithPath.Fmt(cfg.Paths.Config))
 	}
 
 	parts = append(parts, cfg.Paths.Config)
@@ -165,12 +159,12 @@ func configEditAction(ctx context.Context, cmd *cli.Command) error {
 	c.Stderr = cmd.ErrWriter
 
 	if err := c.Run(); err != nil {
-		return fmt.Errorf("run editor: %w", err)
+		return errRunEditor.Wrap(err)
 	}
 
 	// Re-validate after editing so typos are caught right away.
 	if _, err := config.Load(""); err != nil {
-		return fmt.Errorf("invalid config after edit: %w", err)
+		return errInvalidCfgAfter.Wrap(err)
 	}
 
 	return nil

@@ -2,24 +2,14 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/account"
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/vault"
-)
-
-var (
-	errRemoveUsage = apperr.WithExitCode(
-		exitUsage,
-		errors.New("specify an authenticator to remove (e.g. 'fob rm github:work')"),
-	)
-	errRemoveCancelled = errors.New("removal cancelled")
 )
 
 func newRmCmd() *cli.Command {
@@ -54,19 +44,14 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 				fmt.Sprintf("Remove authenticator '%s'?", target.Label()),
 				"This cannot be undone.",
 				"Remove",
-				apperr.WithExitCode(
-					exitUsage,
-					errors.New(
-						"refusing to remove without confirmation in non-interactive mode (use --yes)",
-					),
-				),
+				errRemoveNonInteractive,
 			)
 			if err != nil {
 				return err
 			}
 
 			if !confirmed {
-				return apperr.WithExitCode(exitCancelled, errRemoveCancelled)
+				return errRemoveCancelled
 			}
 		}
 

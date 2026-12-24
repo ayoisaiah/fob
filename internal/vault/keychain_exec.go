@@ -102,7 +102,7 @@ func (r cmdRunner) run(bin, stdin string, args ...string) (stdout, stderr []byte
 func decodeKeychainHex(raw []byte) ([]byte, error) {
 	key, err := hex.DecodeString(strings.TrimSpace(string(raw)))
 	if err != nil {
-		return nil, errors.New("invalid key format in keychain")
+		return nil, errInvalidKeychainFmt
 	}
 
 	return key, nil

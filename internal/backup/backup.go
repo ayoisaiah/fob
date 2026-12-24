@@ -89,7 +89,7 @@ func Lookup(raw string, allowAuto bool) (Format, error) {
 			return Format{Name: FormatAuto}, nil
 		}
 
-		return Format{}, fmt.Errorf("backup format is required (one of: %s)", FormatList(false))
+		return Format{}, errFormatRequired.Fmt(FormatList(false))
 	}
 
 	for _, f := range formats {
@@ -98,8 +98,7 @@ func Lookup(raw string, allowAuto bool) (Format, error) {
 		}
 	}
 
-	return Format{}, fmt.Errorf(
-		"unsupported backup format %q (supported: %s)",
+	return Format{}, errUnsupportedFormat.Fmt(
 		raw,
 		FormatList(false),
 	)
@@ -133,7 +132,7 @@ func Parse(
 	}
 
 	if len(data) == 0 {
-		return nil, nil, errors.New("no OTP accounts found in plaintext backup")
+		return nil, nil, errNoPlaintextAccounts
 	}
 
 	if formatName == "" || formatName == FormatAuto {
@@ -196,17 +195,14 @@ func (f *Format) checkTypes(entries []account.Entry) error {
 		if err := f.checkEntry(e); err != nil {
 			label := e.Label()
 			if label == "" {
-				return fmt.Errorf(
-					"%s export entry %d (%s): %w",
+				return errExportEntryIdx.Fmt(
 					f.Name,
 					i+1,
 					e.EffectiveType(),
-					err,
-				)
+				).Wrap(err)
 			}
 
-			return fmt.Errorf(
-				"%s export %q (%s): %w (pass queries to 'fob export' to select specific accounts)",
+			return errExportEntryLabel.Fmt(
 				f.Name,
 				label,
 				e.EffectiveType(),
@@ -221,11 +217,11 @@ func (f *Format) checkTypes(entries []account.Entry) error {
 func (f *Format) checkEntry(e *account.Entry) error {
 	typ := e.EffectiveType()
 	if !f.SupportsType(typ) {
-		return errors.New(unsupportedOTPType)
+		return errUnsupportedType
 	}
 
 	if typ == account.TypeHOTP && f.MaxCounter > 0 && e.Counter > f.MaxCounter {
-		return errors.New("counter out of range")
+		return errCounterOutOfRange
 	}
 
 	if f.checkExport != nil {
@@ -245,7 +241,7 @@ func checkYandexExport(e *account.Entry) error {
 	clear(key)
 
 	if err != nil || len(key) != otp.YandexKeySize {
-		return errors.New("invalid Yandex key length")
+		return errInvalidYandexKeyLen
 	}
 
 	return checkDefaultSettings(e)
@@ -254,7 +250,7 @@ func checkYandexExport(e *account.Entry) error {
 func checkDefaultSettings(e *account.Entry) error {
 	scheme := account.SchemeFor(e.EffectiveType())
 	if e.Period != scheme.DefaultPeriod || e.Digits != scheme.DefaultDigits {
-		return errors.New("cannot preserve custom OTP settings")
+		return errCannotPreserveOpts
 	}
 
 	return nil
@@ -327,7 +323,7 @@ func exportCounter(e *account.Entry) *uint64 {
 func Write(entries []account.Entry, formatName string) ([]byte, error) {
 	f, err := Lookup(formatName, false)
 	if err != nil {
-		return nil, fmt.Errorf("unsupported export format %q", formatName)
+		return nil, errUnsupportedExport.Fmt(formatName)
 	}
 
 	if err := f.checkTypes(entries); err != nil {
@@ -341,7 +337,7 @@ func Write(entries []account.Entry, formatName string) ([]byte, error) {
 func Encrypt(entries []account.Entry, formatName, password string) ([]byte, error) {
 	f, err := Lookup(formatName, false)
 	if err != nil || f.Encrypt == nil {
-		return nil, fmt.Errorf("encryption is not supported for %s format", formatName)
+		return nil, errEncryptUnsupported.Fmt(formatName)
 	}
 
 	if err := f.checkTypes(entries); err != nil {
@@ -390,7 +386,7 @@ func validateEntries(
 
 	if len(valid) == 0 {
 		if len(skipped) == 0 {
-			return nil, nil, errors.New("no OTP accounts found in backup")
+			return nil, nil, errNoOTPAccounts
 		}
 
 		var b strings.Builder
@@ -400,7 +396,7 @@ func validateEntries(
 			fmt.Fprintf(&b, "\n  %s: %s", s.Name, s.Reason)
 		}
 
-		return nil, skipped, errors.New(b.String())
+		return nil, skipped, errAllSkipped.Fmt(b.String())
 	}
 
 	return valid, skipped, nil
@@ -442,7 +438,7 @@ func detectFormat(data []byte) (string, error) {
 		Version           int            `json:"version"`
 	}
 	if unmarshalBackupJSON(data, &probe) != nil {
-		return "", errors.New("invalid JSON backup")
+		return "", errInvalidJSONBackup
 	}
 
 	switch {
@@ -463,7 +459,7 @@ func detectFormat(data []byte) (string, error) {
 	case len(probe.Items) > 0:
 		return FormatBitwarden, nil
 	default:
-		return "", errors.New("unrecognized JSON backup format")
+		return "", errUnrecognizedJSON
 	}
 }
 

@@ -3,7 +3,6 @@
 package app
 
 import (
-	"fmt"
 	"os"
 
 	"golang.org/x/sys/windows"
@@ -13,7 +12,7 @@ import (
 
 func checkPasswordFilePermissions(path string, info os.FileInfo) error {
 	if info.IsDir() {
-		return fmt.Errorf("password file %q is a directory", path)
+		return errPassFileIsDir.Fmt(path)
 	}
 
 	sd, err := windows.GetNamedSecurityInfo(
@@ -22,11 +21,11 @@ func checkPasswordFilePermissions(path string, info os.FileInfo) error {
 		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION,
 	)
 	if err != nil {
-		return fmt.Errorf("check password file permissions: %w", err)
+		return errCheckPassFilePerms.Wrap(err)
 	}
 
 	if err := winacl.Check(sd); err != nil {
-		return fmt.Errorf("password file %q has insecure permissions: %w", path, err)
+		return errPassFilePermsWin.Fmt(path).Wrap(err)
 	}
 
 	return nil

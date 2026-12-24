@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -13,22 +12,10 @@ import (
 	"github.com/makiuchi-d/gozxing"
 	"github.com/urfave/cli/v3"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 	"github.com/ayoisaiah/fob/internal/vault"
-)
-
-var (
-	errQRUsage = apperr.WithExitCode(
-		exitUsage,
-		errors.New("specify an authenticator to display (e.g. 'fob qr github:work')"),
-	)
-	errQRNotTTY = apperr.WithExitCode(
-		exitUsage,
-		errors.New("refusing to write QR code secret to a non-terminal output (use --force)"),
-	)
 )
 
 func newQRCmd() *cli.Command {

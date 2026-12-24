@@ -5,8 +5,6 @@ import (
 	"encoding/base32"
 	"encoding/base64"
 	"encoding/binary"
-	"errors"
-	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -53,11 +51,6 @@ const (
 	googleFixed64Length = 8
 	googleWireTypeMask  = 0x07
 	googleFieldNumShift = 3
-)
-
-var (
-	errInvalidMigrationURI     = errors.New("invalid Google Authenticator migration URI")
-	errInvalidMigrationPayload = errors.New("invalid Google Authenticator migration payload")
 )
 
 var googleFormat = Format{
@@ -220,7 +213,7 @@ func decodeMigrationPayload(
 		}
 
 		if batch.size != size || batch.seen[index] {
-			return nil, nil, errors.New("inconsistent or duplicate Google migration batch")
+			return nil, nil, errInconsistentMigration
 		}
 
 		batch.seen[index] = true
@@ -454,7 +447,7 @@ func encodeGoogleMigration(entries []account.Entry) ([]byte, error) {
 func encodeOtpParameters(entry *account.Entry) ([]byte, error) {
 	secretBytes, err := otp.DecodeSecret(entry.Secret)
 	if err != nil {
-		return nil, fmt.Errorf("account %q: %w", entry.Label(), err)
+		return nil, errGoogleAccount.Fmt(entry.Label()).Wrap(err)
 	}
 
 	var algoVal uint64
@@ -467,8 +460,7 @@ func encodeOtpParameters(entry *account.Entry) ([]byte, error) {
 	case account.AlgoSHA512:
 		algoVal = googleAlgoSHA512
 	default:
-		return nil, fmt.Errorf(
-			"account %q: unsupported algorithm %q",
+		return nil, errGoogleUnsupportedAlgo.Fmt(
 			entry.Label(),
 			entry.Algorithm,
 		)
@@ -482,16 +474,14 @@ func encodeOtpParameters(entry *account.Entry) ([]byte, error) {
 	case otp.MaxDigits:
 		digitsVal = googleDigitsEight
 	default:
-		return nil, fmt.Errorf(
-			"Google Authenticator migration only supports 6 or 8 digits (account %q has %d)",
+		return nil, errGoogleDigits.Fmt(
 			entry.Label(),
 			entry.Digits,
 		)
 	}
 
 	if entry.Period != 0 && entry.Period != account.DefaultPeriod {
-		return nil, fmt.Errorf(
-			"Google Authenticator migration only supports a 30-second period (account %q has %d)",
+		return nil, errGooglePeriod.Fmt(
 			entry.Label(),
 			entry.Period,
 		)

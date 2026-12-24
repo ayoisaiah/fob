@@ -16,7 +16,6 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/account"
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
@@ -42,10 +41,7 @@ func editAction(_ context.Context, cmd *cli.Command) error {
 			[]string{"type", "counter", "pin", "digits", "period", "algo"},
 			cmd.IsSet,
 		) {
-		return apperr.WithExitCode(
-			exitUsage,
-			errors.New("specify one authenticator and at least one OTP setting"),
-		)
+		return errEditUsage
 	}
 
 	return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
@@ -68,14 +64,14 @@ func editAction(_ context.Context, cmd *cli.Command) error {
 				"Change OTP settings for "+item.Label()+"?",
 				localize.T("tui.edit.otp_warning"),
 				"Save",
-				apperr.WithExitCode(exitUsage, errors.New("non-interactive edits require --yes")),
+				errEditNonInteractive,
 			)
 			if err != nil {
 				return err
 			}
 
 			if !ok {
-				return apperr.WithExitCode(exitCancelled, errors.New("edit cancelled"))
+				return errEditCancelled
 			}
 		}
 
@@ -358,7 +354,7 @@ func (e *editState) candidate() (account.Entry, error) {
 	if !e.scheme.TimeBased {
 		counter, err := strconv.ParseUint(strings.TrimSpace(e.period.Value()), 10, 64)
 		if err != nil {
-			return item, errors.New("invalid HOTP counter")
+			return item, errInvalidHOTPCounter
 		}
 
 		item.Counter = counter

@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -15,8 +14,6 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/account"
 )
-
-var errInteractiveSelectTTY = errors.New("interactive selection requires a terminal")
 
 type importSelectItem struct {
 	sortLabel string

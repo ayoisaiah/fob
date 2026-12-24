@@ -5,8 +5,6 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
-	"errors"
-	"fmt"
 	"hash"
 	"strings"
 	"time"
@@ -21,11 +19,6 @@ const (
 	MaxAccountLength = 256
 	DefaultDigits    = 6
 	DefaultPeriod    = 30
-)
-
-var (
-	errUnsupportedAlgorithm = errors.New("unsupported hashing algorithm")
-	errUnsupportedType      = errors.New("unsupported OTP type")
 )
 
 // Type identifies the OTP algorithm family for an account entry.
@@ -146,11 +139,11 @@ func (e Entry) IsPinned() bool {
 // ValidateLabelLength counts Unicode characters, not UTF-8 bytes.
 func ValidateLabelLength(issuer, account string) error {
 	if utf8.RuneCountInString(issuer) > MaxIssuerLength {
-		return fmt.Errorf("issuer cannot exceed %d characters", MaxIssuerLength)
+		return errIssuerTooLong.Fmt(MaxIssuerLength)
 	}
 
 	if utf8.RuneCountInString(account) > MaxAccountLength {
-		return fmt.Errorf("account cannot exceed %d characters", MaxAccountLength)
+		return errAccountTooLong.Fmt(MaxAccountLength)
 	}
 
 	return nil
@@ -164,7 +157,7 @@ func (e *Entry) Normalize() error {
 	e.PIN = strings.TrimSpace(e.PIN)
 
 	if e.Issuer == "" {
-		return errors.New("issuer cannot be empty")
+		return errEmptyIssuer
 	}
 
 	if err := ValidateLabelLength(e.Issuer, e.Account); err != nil {
@@ -172,7 +165,7 @@ func (e *Entry) Normalize() error {
 	}
 
 	if strings.IndexFunc(e.Label(), unicode.IsControl) >= 0 {
-		return errors.New("invalid label")
+		return errInvalidLabel
 	}
 
 	typ, err := ParseType(string(e.Type))

@@ -2,7 +2,6 @@ package backup
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -64,7 +63,7 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntr
 
 			batch, batchSkipped, err := parseGoogleMigrationURI(string(line), batches)
 			if err != nil {
-				return nil, nil, fmt.Errorf("line %d: %w", lineNum, err)
+				return nil, nil, errBackupLine.Fmt(lineNum).Wrap(err)
 			}
 
 			entries = append(entries, batch...)
@@ -74,7 +73,7 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntr
 		}
 
 		if format == FormatGoogle {
-			return nil, nil, fmt.Errorf("line %d: %w", lineNum, errInvalidMigrationURI)
+			return nil, nil, errBackupLine.Fmt(lineNum).Wrap(errInvalidMigrationURI)
 		}
 
 		o, err := parseBackupURI(string(line))
@@ -92,8 +91,7 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntr
 
 	for _, batch := range batches {
 		if uint64(len(batch.seen)) != batch.size {
-			return nil, nil, fmt.Errorf(
-				"incomplete Google migration batch: received %d of %d parts",
+			return nil, nil, errIncompleteMigration.Fmt(
 				len(batch.seen),
 				batch.size,
 			)
@@ -101,7 +99,7 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntr
 	}
 
 	if len(entries) == 0 && len(skipped) > 0 {
-		return nil, skipped, errors.New("no valid OTP accounts found in backup")
+		return nil, skipped, errNoValidAccounts
 	}
 
 	return entries, skipped, nil

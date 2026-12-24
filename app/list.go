@@ -2,12 +2,10 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
@@ -32,7 +30,7 @@ func newListCmd() *cli.Command {
 
 func listAction(_ context.Context, cmd *cli.Command) error {
 	if cmd.Args().Present() {
-		return apperr.WithExitCode(exitUsage, errors.New("ls takes no arguments"))
+		return errListArgs
 	}
 
 	cfg, err := commandConfig(cmd)
@@ -101,7 +99,7 @@ func newVaultCmd() *cli.Command {
 
 func vaultListAction(_ context.Context, cmd *cli.Command) error {
 	if cmd.Args().Present() {
-		return apperr.WithExitCode(exitUsage, errors.New("vault ls takes no arguments"))
+		return errVaultListArgs
 	}
 
 	names, err := config.VaultNames()

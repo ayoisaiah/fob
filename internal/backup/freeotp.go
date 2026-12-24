@@ -3,8 +3,6 @@ package backup
 import (
 	"cmp"
 	"encoding/base32"
-	"errors"
-	"fmt"
 	"math"
 	"strings"
 
@@ -40,11 +38,11 @@ func parseFreeOTPBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 		} `json:"tokens"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil {
-		return nil, nil, errors.New("invalid FreeOTP+ JSON backup")
+		return nil, nil, errInvalidFreeOTPJSON
 	}
 
 	if backup.Tokens == nil {
-		return nil, nil, errors.New("invalid FreeOTP+ JSON backup")
+		return nil, nil, errInvalidFreeOTPJSON
 	}
 
 	var (
@@ -121,7 +119,7 @@ func formatFreeOTPBackup(entries []account.Entry) ([]byte, error) {
 
 		decoded, err := freeOTPBase32.DecodeString(strings.ToUpper(e.Secret))
 		if err != nil {
-			return nil, fmt.Errorf("entry %d: encode FreeOTP+ secret: %w", i+1, err)
+			return nil, errFreeOTPEncodeSec.Fmt(i + 1).Wrap(err)
 		}
 
 		signed := make([]int8, len(decoded))

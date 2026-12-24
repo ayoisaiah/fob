@@ -2,8 +2,6 @@ package backup
 
 import (
 	"cmp"
-	"errors"
-	"fmt"
 	"math"
 	"strings"
 
@@ -18,7 +16,7 @@ var twoFASFormat = Format{
 	MaxCounter: math.MaxInt32,
 	checkExport: func(e *account.Entry) error {
 		if e.EffectiveType() == account.TypeSteam && e.Digits != otp.SteamDigits {
-			return fmt.Errorf("%s uses %d Steam characters", Format2FAS, otp.SteamDigits)
+			return errTwoFASSteamDigits.Fmt(Format2FAS, otp.SteamDigits)
 		}
 
 		return nil
@@ -48,15 +46,15 @@ func parse2FASBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 		} `json:"services"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil {
-		return nil, nil, errors.New("invalid 2FAS JSON backup")
+		return nil, nil, errInvalid2FASJSON
 	}
 
 	if backup.ServicesEncrypted != "" {
-		return nil, nil, errors.New("encrypted 2FAS backups are not supported")
+		return nil, nil, errEnc2FASUnsup
 	}
 
 	if backup.Services == nil {
-		return nil, nil, errors.New("invalid 2FAS JSON backup")
+		return nil, nil, errInvalid2FASJSON
 	}
 
 	var (

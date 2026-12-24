@@ -15,21 +15,6 @@ import (
 	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
-var (
-	ErrItemNotFound = errors.New("authenticator not found in vault")
-	ErrImportStrict = errors.New(
-		"strict import aborted because entries would be left out or renamed",
-	)
-)
-
-func errDuplicateSecret(label string) error {
-	return fmt.Errorf("an authenticator with this secret key already exists: %s", label)
-}
-
-func errDuplicateAuth(label string) error {
-	return fmt.Errorf("authenticator '%s' already exists; use --force to overwrite", label)
-}
-
 const renameReason = "same name, different secret"
 
 // RenamedEntry records an entry imported under a new label because its
@@ -450,11 +435,11 @@ func (v *Vault) RemoveBatch(labels []string) error {
 		seen := make(map[string]struct{}, len(labels))
 		for _, label := range labels {
 			if _, dup := seen[label]; dup {
-				return fmt.Errorf("duplicate authenticator in batch removal: %s", label)
+				return errDuplicateBatchRemove.Fmt(label)
 			}
 
 			if _, exists := items[label]; !exists {
-				return fmt.Errorf("%w: %s", ErrItemNotFound, label)
+				return ErrItemNotFound.Wrap(labelErr(label))
 			}
 
 			seen[label] = struct{}{}
@@ -478,7 +463,7 @@ func (v *Vault) Update(oldKey string, updated account.Entry) (account.Entry, err
 	err := v.update(func(items map[string]account.Entry, _ *[]vaultfile.Slot) error {
 		oldItem, ok := items[oldKey]
 		if !ok {
-			return fmt.Errorf("%w: %s", ErrItemNotFound, oldKey)
+			return ErrItemNotFound.Wrap(labelErr(oldKey))
 		}
 
 		if err := updated.Normalize(); err != nil {
@@ -490,7 +475,7 @@ func (v *Vault) Update(oldKey string, updated account.Entry) (account.Entry, err
 		newKey := updated.Label()
 		if newKey != oldKey {
 			if _, exists := items[newKey]; exists {
-				return fmt.Errorf("authenticator '%s' already exists", newKey)
+				return errAuthAlreadyExists.Fmt(newKey)
 			}
 		}
 
@@ -536,17 +521,17 @@ func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeR
 	var res PasswordChangeResult
 
 	if len(v.dek) != vaultfile.DEKLen || len(v.slots) == 0 {
-		return res, errors.New("vault encryption key is not initialized")
+		return res, errDEKNotInitialized
 	}
 
 	if newPassword == "" {
-		return res, errors.New("password cannot be empty")
+		return res, errEmptyPassword
 	}
 
 	if !v.unlockedWithPassword || slices.IndexFunc(v.slots, func(s vaultfile.Slot) bool {
 		return s.Type == vaultfile.SlotTypePassword
 	}) < 0 {
-		return res, errors.New("unlock with the current password before changing it")
+		return res, errUnlockWithPass
 	}
 
 	totalKCSlots := 0
@@ -568,7 +553,7 @@ func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeR
 
 		localKeys, err = v.localKeys(kc)
 		if err != nil {
-			warnErr = fmt.Errorf("could not reach keychain: %w", err)
+			warnErr = errKeychainUnreachable.Wrap(err)
 			localKeys = nil
 		}
 	}
@@ -598,7 +583,7 @@ func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeR
 	if len(localKeys) > 0 {
 		kcSlot, acct, err := createKeychainSlot(kc, v.fileID, newDEK)
 		if err != nil {
-			warnErr = errors.Join(warnErr, fmt.Errorf("could not update keychain: %w", err))
+			warnErr = errors.Join(warnErr, errKeychainUpdate.Wrap(err))
 		} else {
 			newSlots = append(newSlots, kcSlot)
 			newKCAccount = acct
@@ -646,11 +631,11 @@ func (v *Vault) IncrementCounter(key string) (account.Entry, error) {
 	err := v.update(func(items map[string]account.Entry, _ *[]vaultfile.Slot) error {
 		item, ok := items[key]
 		if !ok {
-			return fmt.Errorf("%w: %s", ErrItemNotFound, key)
+			return ErrItemNotFound.Wrap(labelErr(key))
 		}
 
 		if item.EffectiveType() != account.TypeHOTP {
-			return fmt.Errorf("authenticator '%s' is not an HOTP entry", key)
+			return errNotHOTPEntry.Fmt(key)
 		}
 
 		item.Counter++
@@ -727,7 +712,7 @@ func (v *Vault) SetPins(orderedLabels []string) error {
 		seen := make(map[string]struct{}, len(orderedLabels))
 		for _, label := range orderedLabels {
 			if _, ok := items[label]; !ok {
-				return fmt.Errorf("%w: %s", ErrItemNotFound, label)
+				return ErrItemNotFound.Wrap(labelErr(label))
 			}
 
 			seen[label] = struct{}{}

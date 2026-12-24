@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/binary"
-	"errors"
-	"fmt"
 	"io"
 
 	"golang.org/x/crypto/argon2"
@@ -46,12 +44,6 @@ const (
 
 	minSaltLen = 16
 	maxSaltLen = 64
-)
-
-var (
-	ErrCorruptVault = errors.New("corrupt vault file")
-	ErrUnlockFailed = errors.New("failed to decrypt vault (wrong password or tampered file)")
-	ErrNotFobVault  = errors.New("not a fob vault")
 )
 
 // SlotType identifies how a key slot wraps the vault data key.
@@ -100,15 +92,15 @@ func DefaultArgon2Params() Argon2Params {
 // ValidateArgon2Params validates Argon2id parameters for local vault files.
 func ValidateArgon2Params(p Argon2Params) error {
 	if p.Time < minArgonTime || p.Time > maxArgonTime {
-		return fmt.Errorf("%w: invalid kdf time parameter", ErrCorruptVault)
+		return ErrCorruptVault.Wrap(errInvalidKDFTime)
 	}
 
 	if p.Memory < minArgonMemory || p.Memory > maxArgonMemory {
-		return fmt.Errorf("%w: invalid kdf memory parameter", ErrCorruptVault)
+		return ErrCorruptVault.Wrap(errInvalidKDFMemory)
 	}
 
 	if p.Threads < minArgonThreads || p.Threads > maxArgonThreads {
-		return fmt.Errorf("%w: invalid kdf threads parameter", ErrCorruptVault)
+		return ErrCorruptVault.Wrap(errInvalidKDFThreads)
 	}
 
 	return nil
@@ -121,7 +113,7 @@ func ValidateBackupArgon2Params(p Argon2Params) error {
 	}
 
 	if p.Time > MaxBackupArgonTime || p.Memory > MaxBackupArgonMemory {
-		return fmt.Errorf("%w: encrypted backup kdf parameters exceed safe limit", ErrCorruptVault)
+		return ErrCorruptVault.Wrap(errBackupKDFExceedsLimit)
 	}
 
 	return nil
@@ -136,7 +128,7 @@ func GenerateSalt() ([]byte, error) {
 func GenerateRandomBytes(n int, label string) ([]byte, error) {
 	buf := make([]byte, n)
 	if _, err := io.ReadFull(rand.Reader, buf); err != nil {
-		return nil, fmt.Errorf("failed to generate %s: %w", label, err)
+		return nil, errGenerateRandom.Fmt(label).Wrap(err)
 	}
 
 	return buf, nil
@@ -146,7 +138,7 @@ func GenerateRandomBytes(n int, label string) ([]byte, error) {
 func GenerateID(label string) ([IDLen]byte, error) {
 	var id [IDLen]byte
 	if _, err := io.ReadFull(rand.Reader, id[:]); err != nil {
-		return [IDLen]byte{}, fmt.Errorf("failed to generate %s: %w", label, err)
+		return [IDLen]byte{}, errGenerateRandom.Fmt(label).Wrap(err)
 	}
 
 	return id, nil
@@ -220,14 +212,14 @@ func DecodeHeader(
 	}
 
 	if len(raw) < HeaderPrefixSize {
-		return nil, [IDLen]byte{}, nil, nil, fmt.Errorf("%w: truncated header", ErrCorruptVault)
+		return nil, [IDLen]byte{}, nil, nil, ErrCorruptVault.Wrap(errTruncatedHeader)
 	}
 
 	copy(fileID[:], raw[5:5+IDLen])
 
 	slotCount := int(raw[5+IDLen])
 	if slotCount == 0 || slotCount > MaxSlotCount {
-		return nil, [IDLen]byte{}, nil, nil, fmt.Errorf("%w: invalid slot count", ErrCorruptVault)
+		return nil, [IDLen]byte{}, nil, nil, ErrCorruptVault.Wrap(errInvalidSlotCount)
 	}
 
 	offset := HeaderPrefixSize
@@ -244,18 +236,12 @@ func DecodeHeader(
 		if slot.Type == SlotTypePassword {
 			passwordSlots++
 			if passwordSlots > 1 {
-				return nil, [IDLen]byte{}, nil, nil, fmt.Errorf(
-					"%w: multiple password slots",
-					ErrCorruptVault,
-				)
+				return nil, [IDLen]byte{}, nil, nil, ErrCorruptVault.Wrap(errMultiplePasswordSlots)
 			}
 		}
 
 		if _, dup := seenIDs[slot.ID]; dup {
-			return nil, [IDLen]byte{}, nil, nil, fmt.Errorf(
-				"%w: duplicate slot id",
-				ErrCorruptVault,
-			)
+			return nil, [IDLen]byte{}, nil, nil, ErrCorruptVault.Wrap(errDuplicateSlotID)
 		}
 
 		seenIDs[slot.ID] = struct{}{}
@@ -264,14 +250,11 @@ func DecodeHeader(
 	}
 
 	if passwordSlots != 1 {
-		return nil, [IDLen]byte{}, nil, nil, fmt.Errorf(
-			"%w: expected exactly one password slot",
-			ErrCorruptVault,
-		)
+		return nil, [IDLen]byte{}, nil, nil, ErrCorruptVault.Wrap(errExpectedOnePasswordSlt)
 	}
 
 	if len(raw)-offset < GCMNonceLen+GCMTagLen {
-		return nil, [IDLen]byte{}, nil, nil, fmt.Errorf("%w: ciphertext too short", ErrCorruptVault)
+		return nil, [IDLen]byte{}, nil, nil, ErrCorruptVault.Wrap(errCiphertextTooShort)
 	}
 
 	return raw[:offset], fileID, slots, raw[offset:], nil
@@ -279,7 +262,7 @@ func DecodeHeader(
 
 func decodeSlot(raw []byte, offset int) (Slot, int, error) {
 	if len(raw)-offset < 1+IDLen {
-		return Slot{}, 0, fmt.Errorf("%w: truncated slot", ErrCorruptVault)
+		return Slot{}, 0, ErrCorruptVault.Wrap(errTruncatedSlot)
 	}
 
 	slot := Slot{
@@ -292,11 +275,11 @@ func decodeSlot(raw []byte, offset int) (Slot, int, error) {
 	switch slot.Type {
 	case SlotTypePassword:
 		if len(raw)-offset < PasswordKDFSize {
-			return Slot{}, 0, fmt.Errorf("%w: truncated kdf params", ErrCorruptVault)
+			return Slot{}, 0, ErrCorruptVault.Wrap(errTruncatedKDFParams)
 		}
 
 		if raw[offset] != kdfArgon2id {
-			return Slot{}, 0, fmt.Errorf("%w: unsupported kdf %d", ErrCorruptVault, raw[offset])
+			return Slot{}, 0, ErrCorruptVault.Wrap(errUnsupportedKDF.Fmt(raw[offset]))
 		}
 
 		offset++
@@ -314,7 +297,7 @@ func decodeSlot(raw []byte, offset int) (Slot, int, error) {
 		offset += 10
 
 		if saltLen < minSaltLen || saltLen > maxSaltLen || len(raw)-offset < saltLen {
-			return Slot{}, 0, fmt.Errorf("%w: invalid salt", ErrCorruptVault)
+			return Slot{}, 0, ErrCorruptVault.Wrap(errInvalidSalt)
 		}
 
 		slot.KDFParams = params
@@ -322,11 +305,11 @@ func decodeSlot(raw []byte, offset int) (Slot, int, error) {
 		offset += saltLen
 	case SlotTypeKeychain:
 	default:
-		return Slot{}, 0, fmt.Errorf("%w: unsupported slot type %d", ErrCorruptVault, slot.Type)
+		return Slot{}, 0, ErrCorruptVault.Wrap(errUnsupportedSlotType.Fmt(slot.Type))
 	}
 
 	if len(raw)-offset < GCMNonceLen+WrappedDEKLen {
-		return Slot{}, 0, fmt.Errorf("%w: truncated wrapped key", ErrCorruptVault)
+		return Slot{}, 0, ErrCorruptVault.Wrap(errTruncatedWrappedKey)
 	}
 
 	slot.Nonce = bytes.Clone(raw[offset : offset+GCMNonceLen])
@@ -409,7 +392,7 @@ func WrapDEK(
 // UnwrapDEK decrypts a slot's wrapped DEK using kek bound to the slot's AAD.
 func UnwrapDEK(slot *Slot, fileID [IDLen]byte, kek []byte) ([]byte, error) {
 	if len(slot.Nonce) != GCMNonceLen {
-		return nil, fmt.Errorf("%w: invalid slot nonce", ErrCorruptVault)
+		return nil, ErrCorruptVault.Wrap(errInvalidSlotNonce)
 	}
 
 	return cryptox.OpenDetached(
@@ -437,7 +420,7 @@ func Seal(header, plaintext, key []byte) ([]byte, error) {
 // Open decrypts ciphertext produced by Seal using key and header as AAD.
 func Open(header, ciphertext, key []byte) ([]byte, error) {
 	if len(ciphertext) < GCMNonceLen {
-		return nil, fmt.Errorf("%w: ciphertext too short", ErrCorruptVault)
+		return nil, ErrCorruptVault.Wrap(errCiphertextTooShort)
 	}
 
 	return cryptox.Open(key, ciphertext, header)

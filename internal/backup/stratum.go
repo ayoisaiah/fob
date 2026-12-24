@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"errors"
 	"math"
 	"slices"
 	"strings"
@@ -32,7 +31,7 @@ var stratumFormat = Format{
 		}
 
 		if e.EffectiveType() == account.TypeYandex && (len(e.PIN) < minPIN || len(e.PIN) > maxPIN) {
-			return errors.New("invalid Yandex PIN length")
+			return errInvalidYandexPINLen
 		}
 
 		return checkYandexExport(e)
@@ -58,7 +57,7 @@ func parseStratumBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 		}
 	}
 	if unmarshalBackupJSON(data, &backup) != nil || backup.Authenticators == nil {
-		return nil, nil, errors.New("invalid Authenticator Pro JSON backup")
+		return nil, nil, errInvalidStratumJSON
 	}
 
 	algorithms := [...]account.Algorithm{account.AlgoSHA1, account.AlgoSHA256, account.AlgoSHA512}

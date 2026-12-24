@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -15,16 +14,6 @@ import (
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vaultfile"
-)
-
-var (
-	ErrVaultChanged = errors.New(
-		"vault changed on disk by another process; close and reopen fob (or re-run the command) and retry",
-	)
-	ErrVaultBusy    = errors.New("vault is busy")
-	ErrCorruptVault = vaultfile.ErrCorruptVault
-	ErrUnlockFailed = vaultfile.ErrUnlockFailed
-	ErrNotFobVault  = vaultfile.ErrNotFobVault
 )
 
 // update applies fn to copies of Items and slots and commits them only after a successful save.
@@ -55,7 +44,7 @@ func (v *Vault) save(items map[string]account.Entry, slots []vaultfile.Slot, dek
 
 	dir := filepath.Dir(v.filePath)
 	if err := os.MkdirAll(dir, vaultDirMode); err != nil {
-		return fmt.Errorf("failed to create directory: %w", err)
+		return errCreateDir.Wrap(err)
 	}
 
 	unlock, err := acquireFileLock(v.filePath + ".lock")
@@ -78,7 +67,7 @@ func (v *Vault) save(items map[string]account.Entry, slots []vaultfile.Slot, dek
 
 	tmpFile, err := os.CreateTemp(dir, "fob-save-*.tmp")
 	if err != nil {
-		return fmt.Errorf("failed to create temp file: %w", err)
+		return errCreateTempFile.Wrap(err)
 	}
 
 	tmpName := tmpFile.Name()
@@ -86,20 +75,20 @@ func (v *Vault) save(items map[string]account.Entry, slots []vaultfile.Slot, dek
 
 	if _, err := tmpFile.Write(payload); err != nil {
 		_ = tmpFile.Close()
-		return fmt.Errorf("failed to write data: %w", err)
+		return errWriteData.Wrap(err)
 	}
 
 	if err := tmpFile.Sync(); err != nil {
 		_ = tmpFile.Close()
-		return fmt.Errorf("failed to sync data: %w", err)
+		return errSyncData.Wrap(err)
 	}
 
 	if err := tmpFile.Close(); err != nil {
-		return fmt.Errorf("failed to close temp file: %w", err)
+		return errCloseTempFile.Wrap(err)
 	}
 
 	if err := os.Rename(tmpName, v.filePath); err != nil {
-		return fmt.Errorf("failed to rename file: %w", err)
+		return errRenameFile.Wrap(err)
 	}
 
 	v.revision = sha256.Sum256(payload)
@@ -123,7 +112,7 @@ func (v *Vault) CheckFresh() error {
 func (v *Vault) checkRevision() error {
 	current, err := os.ReadFile(v.filePath)
 	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("failed to check vault revision: %w", err)
+		return errCheckVaultRev.Wrap(err)
 	}
 
 	var revision [sha256.Size]byte
@@ -145,7 +134,7 @@ func (v *Vault) seal(
 	updatedAt time.Time,
 ) ([]byte, error) {
 	if len(dek) != vaultfile.DEKLen || len(slots) == 0 {
-		return nil, errors.New("vault encryption key is not initialized")
+		return nil, errDEKNotInitialized
 	}
 
 	snapshot := struct {
@@ -158,7 +147,7 @@ func (v *Vault) seal(
 
 	plaintext, err := json.Marshal(snapshot)
 	if err != nil {
-		return nil, fmt.Errorf("json marshal error: %w", err)
+		return nil, errJSONMarshal.Wrap(err)
 	}
 	defer clear(plaintext)
 
@@ -166,7 +155,7 @@ func (v *Vault) seal(
 
 	out, err := vaultfile.Seal(header, plaintext, dek)
 	if err != nil {
-		return nil, fmt.Errorf("encryption error: %w", err)
+		return nil, errEncryption.Wrap(err)
 	}
 
 	return out, nil
@@ -176,7 +165,7 @@ func (v *Vault) seal(
 func OpenExisting(path, password string) (*Vault, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read vault file: %w", err)
+		return nil, errReadVaultFile.Wrap(err)
 	}
 
 	return openBytesWithPassword(path, raw, password)
@@ -187,7 +176,7 @@ func OpenExisting(path, password string) (*Vault, error) {
 func KeychainEnabled(path string, kc Keychain) (bool, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return false, fmt.Errorf("failed to read vault file: %w", err)
+		return false, errReadVaultFile.Wrap(err)
 	}
 
 	_, fileID, slots, _, err := vaultfile.DecodeHeader(raw)
@@ -213,7 +202,7 @@ func KeychainEnabled(path string, kc Keychain) (bool, error) {
 func OpenWithKeychain(path string, kc Keychain) (*Vault, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read vault file: %w", err)
+		return nil, errReadVaultFile.Wrap(err)
 	}
 
 	header, fileID, slots, ciphertext, err := vaultfile.DecodeHeader(raw)
@@ -278,7 +267,7 @@ func keychainDEK(kc Keychain, fileID [vaultfile.IDLen]byte, slot *vaultfile.Slot
 	defer clear(kek)
 
 	if len(kek) != vaultfile.DEKLen {
-		return nil, errors.New("invalid key length in keychain")
+		return nil, errInvalidKeychainLen
 	}
 
 	return vaultfile.UnwrapDEK(slot, fileID, kek)
@@ -333,7 +322,7 @@ func openWithDEK(
 	}
 	if err := json.Unmarshal(plaintext, &decoded); err != nil {
 		clear(dek)
-		return nil, fmt.Errorf("%w: %w", ErrCorruptVault, err)
+		return nil, ErrCorruptVault.Wrap(err)
 	}
 
 	if decoded.Items == nil {

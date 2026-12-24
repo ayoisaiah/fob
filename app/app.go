@@ -11,7 +11,6 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 )
 
@@ -123,7 +122,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 		UseShortOptionHandling:    true,
 		DisableSliceFlagSeparator: true,
 		OnUsageError: func(_ context.Context, _ *cli.Command, err error, _ bool) error {
-			return apperr.WithExitCode(exitUsage, err)
+			return wrapExitCode(exitUsage, err)
 		},
 		Writer:    w,
 		ErrWriter: errW,
@@ -140,10 +139,7 @@ func attachSubcommandUsageHandlers(cmd *cli.Command) {
 		if len(sub.Commands) > 0 && sub.Action == nil {
 			sub.Action = func(_ context.Context, c *cli.Command) error {
 				if unknown := c.Args().First(); unknown != "" {
-					return apperr.WithExitCode(
-						exitUsage,
-						fmt.Errorf("unknown command %q for %q", unknown, c.FullName()),
-					)
+					return errUnknownSubCmd.Fmt(unknown, c.FullName())
 				}
 
 				return cli.ShowSubcommandHelp(c)

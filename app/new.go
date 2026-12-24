@@ -15,25 +15,8 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ayoisaiah/fob/internal/account"
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/otpauth"
-)
-
-var (
-	errEnrollmentCancelled = errors.New("enrollment cancelled")
-	errSecretAsArg         = apperr.WithExitCode(
-		exitUsage,
-		errors.New(
-			"passing secrets as command arguments is not allowed; pipe the secret via stdin instead (e.g. 'echo <secret> | fob new github:work')",
-		),
-	)
-	errNewNonInteractive = apperr.WithExitCode(
-		exitUsage,
-		errors.New(
-			"issuer and secret are required in non-interactive mode (e.g. 'echo <secret> | fob new github:work')",
-		),
-	)
 )
 
 func newNewCmd() *cli.Command {
@@ -136,19 +119,14 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 				entry.Algorithm,
 			),
 			"Save",
-			apperr.WithExitCode(
-				exitUsage,
-				errors.New(
-					"refusing to save imported authenticator without confirmation in non-interactive mode (use --yes)",
-				),
-			),
+			errSaveImportNonInteractive,
 		)
 		if confirmErr != nil {
 			return confirmErr
 		}
 
 		if !ok {
-			return apperr.WithExitCode(exitCancelled, errEnrollmentCancelled)
+			return errEnrollmentCancelled
 		}
 	}
 
@@ -164,7 +142,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 
 	item, ok := v.Get(entry.Label())
 	if !ok {
-		return fmt.Errorf("item '%s' missing immediately after save", entry.Label())
+		return errMissingAfterSave.Fmt(entry.Label())
 	}
 
 	code, err := item.GenerateAt(nowFunc())
@@ -255,10 +233,7 @@ func readNewEntry(
 		return account.Entry{}, false, "", errSecretAsArg
 	} else if entry.Secret == "" {
 		if cmd.Bool("password-stdin") {
-			return account.Entry{}, false, "", apperr.WithExitCode(
-				exitUsage,
-				errors.New("--password-stdin cannot be used when reading the secret from stdin"),
-			)
+			return account.Entry{}, false, "", errNewPassStdin
 		}
 
 		if stat, err := os.Stdin.Stat(); err == nil && (stat.Mode()&os.ModeCharDevice) == 0 {
@@ -268,7 +243,7 @@ func readNewEntry(
 			}
 
 			if err := scanner.Err(); err != nil {
-				return account.Entry{}, false, "", fmt.Errorf("read secret from stdin: %w", err)
+				return account.Entry{}, false, "", errReadSecretStdin.Wrap(err)
 			}
 		}
 	}
@@ -308,7 +283,7 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 
 	if cmd.IsSet("counter") {
 		if entry.EffectiveType() != account.TypeHOTP {
-			return errors.New("--counter requires HOTP")
+			return errCounterNeedsHOTP
 		}
 
 		entry.Counter = cmd.Uint64("counter")
@@ -316,7 +291,7 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 
 	if cmd.IsSet("pin") {
 		if !account.SchemeFor(entry.Type).NeedsPIN {
-			return errors.New("--pin requires Yandex")
+			return errPINNeedsYandex
 		}
 
 		entry.PIN = cmd.String("pin")
@@ -325,18 +300,18 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 	if cmd.IsSet("digits") {
 		entry.Digits = cmd.Int("digits")
 		if entry.Digits <= 0 {
-			return errors.New("digits must be positive")
+			return errDigitsPositive
 		}
 	}
 
 	if cmd.IsSet("period") {
 		if !entry.IsTimeBased() {
-			return errors.New("HOTP has no period")
+			return errHOTPNoPeriod
 		}
 
 		entry.Period = cmd.Int("period")
 		if entry.Period <= 0 {
-			return errors.New("period must be positive")
+			return errPeriodPositive
 		}
 	}
 
@@ -347,7 +322,7 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 		}
 
 		if account.SchemeFor(entry.EffectiveType()).FixedAlgo != "" {
-			return errors.New("--algo requires HOTP or TOTP")
+			return errAlgoNeedsHOTP
 		}
 
 		entry.Algorithm = algo
@@ -364,7 +339,7 @@ func promptNewEntry(entry *account.Entry) error {
 			Title("Issuer (e.g: google)").
 			Validate(func(s string) error {
 				if s == "" {
-					return errors.New("Issuer is required")
+					return errIssuerRequired
 				}
 
 				return account.ValidateLabelLength(s, "")
@@ -386,7 +361,7 @@ func promptNewEntry(entry *account.Entry) error {
 			Title("Secret Key").
 			Validate(func(s string) error {
 				if s == "" {
-					return errors.New("Secret Key is required")
+					return errSecretRequired
 				}
 
 				return nil

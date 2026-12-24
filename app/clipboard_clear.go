@@ -54,7 +54,7 @@ func clearClipboardAction(ctx context.Context, cmd *cli.Command) error {
 
 	data, err := io.ReadAll(io.LimitReader(r, maxClipboardClearBytes))
 	if err != nil {
-		return fmt.Errorf("read expected clipboard value: %w", err)
+		return errReadExpectedClipboard.Wrap(err)
 	}
 
 	code := strings.TrimSpace(string(data))
@@ -87,7 +87,7 @@ func defaultScheduleClipboardClear(code string, delay time.Duration) error {
 
 	exe, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("locate executable for clipboard clear: %w", err)
+		return errLocateExecutable.Wrap(err)
 	}
 
 	cmd := exec.Command(exe, clearClipboardCmdName, "--delay", delay.String())
@@ -97,12 +97,12 @@ func defaultScheduleClipboardClear(code string, delay time.Duration) error {
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return fmt.Errorf("open stdin pipe for clipboard clear: %w", err)
+		return errOpenClipboardPipe.Wrap(err)
 	}
 
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
-		return fmt.Errorf("start clipboard clearer: %w", err)
+		return errStartClipboardClearer.Wrap(err)
 	}
 
 	_, writeErr := io.WriteString(stdin, code)
@@ -112,7 +112,7 @@ func defaultScheduleClipboardClear(code string, delay time.Duration) error {
 		_ = cmd.Process.Kill()
 		_, _ = cmd.Process.Wait()
 
-		return fmt.Errorf("send code to clipboard clearer: %w", cmp.Or(writeErr, closeErr))
+		return errSendClipboardClearer.Wrap(cmp.Or(writeErr, closeErr))
 	}
 
 	_ = cmd.Process.Release()

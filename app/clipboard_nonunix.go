@@ -4,14 +4,13 @@ package app
 
 import (
 	"context"
-	"fmt"
 
 	"golang.design/x/clipboard"
 )
 
 func writePlatformClipboard(text string) error {
 	if err := clipboard.Init(); err != nil {
-		return fmt.Errorf("%w: %w", errClipboardWrite, err)
+		return errClipboardWrite.Wrap(err)
 	}
 
 	if _, err := clipboard.Write(
@@ -19,7 +18,7 @@ func writePlatformClipboard(text string) error {
 		clipboard.FmtText,
 		[]byte(text),
 	); err != nil {
-		return fmt.Errorf("%w: %w", errClipboardWrite, err)
+		return errClipboardWrite.Wrap(err)
 	}
 
 	return nil

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
-	"fmt"
 	"math"
 
 	"golang.org/x/crypto/argon2"
@@ -65,15 +63,15 @@ func parseEnteBackup(
 
 	var export enteEncryptedExport
 	if unmarshalBackupJSON(data, &export) != nil {
-		return nil, nil, errors.New("invalid Ente Auth JSON backup")
+		return nil, nil, errInvalidEnteJSON
 	}
 
 	if export.KDFParams == nil || export.EncryptedData == "" || export.EncryptionNonce == "" {
-		return nil, nil, errors.New("invalid encrypted Ente Auth JSON backup")
+		return nil, nil, errInvalidEncEnteJSON
 	}
 
 	if passwordFn == nil {
-		return nil, nil, errors.New("encrypted Ente Auth backups are not supported")
+		return nil, nil, errEncEnteUnsup
 	}
 
 	plaintext, err := decryptEnteExport(&export, passwordFn)
@@ -92,22 +90,22 @@ func decryptEnteExport(
 	params := export.KDFParams
 	if params.MemLimit < enteMinMemLimit || params.MemLimit > enteMaxMemLimit ||
 		params.OpsLimit <= 0 || params.OpsLimit > enteMaxOpsLimit {
-		return nil, errors.New("Ente Auth backup exceeds Argon2id resource limits")
+		return nil, errEnteArgon2Limits
 	}
 
 	salt, err := base64.StdEncoding.DecodeString(params.Salt)
 	if err != nil || len(salt) == 0 || len(salt) > 64 {
-		return nil, errors.New("invalid encrypted Ente Auth JSON backup")
+		return nil, errInvalidEncEnteJSON
 	}
 
 	nonce, err := base64.StdEncoding.DecodeString(export.EncryptionNonce)
 	if err != nil || len(nonce) != chacha20poly1305.NonceSizeX {
-		return nil, errors.New("invalid encrypted Ente Auth JSON backup")
+		return nil, errInvalidEncEnteJSON
 	}
 
 	ciphertext, err := base64.StdEncoding.DecodeString(export.EncryptedData)
 	if err != nil || len(ciphertext) == 0 {
-		return nil, errors.New("invalid encrypted Ente Auth JSON backup")
+		return nil, errInvalidEncEnteJSON
 	}
 
 	password, err := passwordFn()
@@ -116,7 +114,7 @@ func decryptEnteExport(
 	}
 
 	if password == "" {
-		return nil, errors.New("backup password cannot be empty")
+		return nil, errBackupPasswordEmpty
 	}
 
 	// Ente stores memLimit in bytes (libsodium convention); argon2.IDKey expects KiB.
@@ -134,14 +132,12 @@ func decryptEnteExport(
 
 	aead, err := chacha20poly1305.NewX(key)
 	if err != nil {
-		return nil, fmt.Errorf("initialize XChaCha20-Poly1305: %w", err)
+		return nil, errEnteInitXChaCha.Wrap(err)
 	}
 
 	plaintext, err := aead.Open(nil, nonce, ciphertext, nil)
 	if err != nil {
-		return nil, errors.New(
-			"failed to decrypt Ente Auth backup: invalid password or corrupted data",
-		)
+		return nil, errEnteDecryptFailed
 	}
 
 	return plaintext, nil
@@ -149,7 +145,7 @@ func decryptEnteExport(
 
 func encryptEnteBackup(entries []account.Entry, password string) ([]byte, error) {
 	if password == "" {
-		return nil, errors.New("backup password cannot be empty")
+		return nil, errBackupPasswordEmpty
 	}
 
 	plaintext := formatOTPAuthBackup(entries)
@@ -157,7 +153,7 @@ func encryptEnteBackup(entries []account.Entry, password string) ([]byte, error)
 
 	salt := make([]byte, enteSaltLen)
 	if _, err := rand.Read(salt); err != nil {
-		return nil, fmt.Errorf("generate Ente Auth salt: %w", err)
+		return nil, errEnteGenSalt.Wrap(err)
 	}
 
 	key := argon2.IDKey(
@@ -172,12 +168,12 @@ func encryptEnteBackup(entries []account.Entry, password string) ([]byte, error)
 
 	aead, err := chacha20poly1305.NewX(key)
 	if err != nil {
-		return nil, fmt.Errorf("initialize XChaCha20-Poly1305: %w", err)
+		return nil, errEnteInitXChaCha.Wrap(err)
 	}
 
 	nonce := make([]byte, chacha20poly1305.NonceSizeX)
 	if _, err := rand.Read(nonce); err != nil {
-		return nil, fmt.Errorf("generate Ente Auth nonce: %w", err)
+		return nil, errEnteGenNonce.Wrap(err)
 	}
 
 	ciphertext := aead.Seal(nil, nonce, plaintext, nil)

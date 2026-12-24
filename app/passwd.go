@@ -2,11 +2,9 @@ package app
 
 import (
 	"context"
-	"errors"
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
@@ -20,10 +18,7 @@ func newPasswdCmd() *cli.Command {
 
 func passwdAction(_ context.Context, cmd *cli.Command) error {
 	if cmd.Args().Present() {
-		return apperr.WithExitCode(
-			exitUsage,
-			errors.New("passwd takes no arguments (use --vault <name> to select a vault)"),
-		)
+		return errPasswdArgs
 	}
 
 	cfg, err := commandConfig(cmd)

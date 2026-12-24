@@ -4,7 +4,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
-	"fmt"
 	"io"
 )
 
@@ -57,7 +56,7 @@ func Open(key, ciphertext, aad []byte) ([]byte, error) {
 
 	nonceSize := gcm.NonceSize()
 	if len(ciphertext) < nonceSize {
-		return nil, fmt.Errorf("ciphertext too short")
+		return nil, errCiphertextTooShort
 	}
 
 	nonce, body := ciphertext[:nonceSize], ciphertext[nonceSize:]
@@ -73,7 +72,7 @@ func OpenDetached(key, nonce, ciphertext, aad []byte) ([]byte, error) {
 	}
 
 	if len(nonce) != gcm.NonceSize() {
-		return nil, fmt.Errorf("invalid nonce length")
+		return nil, errInvalidNonceLength
 	}
 
 	return gcm.Open(nil, nonce, ciphertext, aad)

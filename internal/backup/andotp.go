@@ -2,24 +2,22 @@ package backup
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha1"
 	"encoding/binary"
-	"errors"
-	"fmt"
 	"math"
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/cryptox"
 )
 
 const (
 	andOTPIterationsLen = 4
 	andOTPSaltLen       = 12
 	andOTPIVLen         = 12
+	andOTPTagLen        = 16
 	andOTPHeaderLen     = andOTPIterationsLen + andOTPSaltLen + andOTPIVLen
 	andOTPKeyLen        = 32
 	andOTPDefaultIter   = 100000
@@ -48,7 +46,7 @@ var andOTPFormat = Format{
 
 func isEncryptedAndOTP(data []byte) bool {
 	// The binary header is followed by ciphertext and a 16-byte GCM tag.
-	if len(data) < andOTPHeaderLen+16 {
+	if len(data) < andOTPHeaderLen+andOTPTagLen {
 		return false
 	}
 
@@ -65,7 +63,7 @@ func parseAndOTPBackup(
 
 	if !bytes.HasPrefix(data, []byte("[")) {
 		if passwordFn == nil {
-			return nil, nil, errors.New("encrypted andOTP backups are not supported")
+			return nil, nil, errEncAndOTPUnsupport
 		}
 
 		var err error
@@ -79,7 +77,7 @@ func parseAndOTPBackup(
 
 	var raw []andOTPEntry
 	if unmarshalBackupJSON(jsonData, &raw) != nil {
-		return nil, nil, errors.New("invalid andOTP JSON backup")
+		return nil, nil, errInvalidAndOTPJSON
 	}
 
 	var (
@@ -156,12 +154,12 @@ func formatAndOTPBackup(entries []account.Entry) ([]byte, error) {
 
 func decryptAndOTPBackup(data []byte, passwordFn PasswordFunc) ([]byte, error) {
 	if len(data) <= andOTPHeaderLen {
-		return nil, errors.New("invalid encrypted andOTP backup")
+		return nil, errInvalidEncAndOTP
 	}
 
 	iterations := binary.BigEndian.Uint32(data[:andOTPIterationsLen])
 	if iterations == 0 || iterations > andOTPMaxIterations {
-		return nil, errors.New("andOTP backup exceeds PBKDF2 iteration limit")
+		return nil, errAndOTPPBKDF2Limit
 	}
 
 	salt := data[andOTPIterationsLen : andOTPIterationsLen+andOTPSaltLen]
@@ -174,34 +172,22 @@ func decryptAndOTPBackup(data []byte, passwordFn PasswordFunc) ([]byte, error) {
 	}
 
 	if password == "" {
-		return nil, errors.New("backup password cannot be empty")
+		return nil, errBackupPasswordEmpty
 	}
 
 	key, err := pbkdf2.Key(sha1.New, password, salt, int(iterations), andOTPKeyLen)
 	if err != nil {
-		return nil, fmt.Errorf("derive andOTP key: %w", err)
+		return nil, errAndOTPDeriveKey.Wrap(err)
 	}
 	defer clear(key)
 
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, fmt.Errorf("initialize AES cipher: %w", err)
+	if len(ciphertext) < andOTPTagLen {
+		return nil, errInvalidEncAndOTP
 	}
 
-	gcm, err := cipher.NewGCM(block)
+	plaintext, err := cryptox.OpenDetached(key, iv, ciphertext, nil)
 	if err != nil {
-		return nil, fmt.Errorf("initialize AES-GCM: %w", err)
-	}
-
-	if len(ciphertext) < gcm.Overhead() {
-		return nil, errors.New("invalid encrypted andOTP backup")
-	}
-
-	plaintext, err := gcm.Open(nil, iv, ciphertext, nil)
-	if err != nil {
-		return nil, errors.New(
-			"failed to decrypt andOTP backup: invalid password or corrupted data",
-		)
+		return nil, errAndOTPDecryptFailed
 	}
 
 	return plaintext, nil
@@ -209,7 +195,7 @@ func decryptAndOTPBackup(data []byte, passwordFn PasswordFunc) ([]byte, error) {
 
 func encryptAndOTPBackup(entries []account.Entry, password string) ([]byte, error) {
 	if password == "" {
-		return nil, errors.New("backup password cannot be empty")
+		return nil, errBackupPasswordEmpty
 	}
 
 	plaintext, err := formatAndOTPBackup(entries)
@@ -220,34 +206,24 @@ func encryptAndOTPBackup(entries []account.Entry, password string) ([]byte, erro
 
 	salt := make([]byte, andOTPSaltLen)
 	if _, err := rand.Read(salt); err != nil {
-		return nil, fmt.Errorf("generate andOTP salt: %w", err)
-	}
-
-	iv := make([]byte, andOTPIVLen)
-	if _, err := rand.Read(iv); err != nil {
-		return nil, fmt.Errorf("generate andOTP IV: %w", err)
+		return nil, errAndOTPGenSalt.Wrap(err)
 	}
 
 	key, err := pbkdf2.Key(sha1.New, password, salt, andOTPDefaultIter, andOTPKeyLen)
 	if err != nil {
-		return nil, fmt.Errorf("derive andOTP key: %w", err)
+		return nil, errAndOTPDeriveKey.Wrap(err)
 	}
 	defer clear(key)
 
-	block, err := aes.NewCipher(key)
+	iv, ciphertext, err := cryptox.SealDetached(key, plaintext, nil)
 	if err != nil {
-		return nil, fmt.Errorf("initialize AES cipher: %w", err)
+		return nil, errAndOTPEncrypt.Wrap(err)
 	}
 
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, fmt.Errorf("initialize AES-GCM: %w", err)
-	}
-
-	out := make([]byte, andOTPHeaderLen, andOTPHeaderLen+len(plaintext)+gcm.Overhead())
+	out := make([]byte, andOTPHeaderLen, andOTPHeaderLen+len(ciphertext))
 	binary.BigEndian.PutUint32(out[:andOTPIterationsLen], andOTPDefaultIter)
 	copy(out[andOTPIterationsLen:andOTPIterationsLen+andOTPSaltLen], salt)
 	copy(out[andOTPIterationsLen+andOTPSaltLen:andOTPHeaderLen], iv)
 
-	return gcm.Seal(out, iv, plaintext, nil), nil
+	return append(out, ciphertext...), nil
 }

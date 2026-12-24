@@ -3,7 +3,6 @@ package vault
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"os"
 	"slices"
 
@@ -18,7 +17,7 @@ func (v *Vault) localKeys(kc Keychain) (map[[vaultfile.IDLen]byte]string, error)
 	}
 
 	if len(v.dek) != vaultfile.DEKLen {
-		return nil, errors.New("vault encryption key is not initialized")
+		return nil, errDEKNotInitialized
 	}
 
 	keys := make(map[[vaultfile.IDLen]byte]string)
@@ -35,7 +34,7 @@ func (v *Vault) localKeys(kc Keychain) (map[[vaultfile.IDLen]byte]string, error)
 		}
 
 		if err != nil {
-			return nil, fmt.Errorf("checking keychain credential: %w", err)
+			return nil, errCheckKeychainCred.Wrap(err)
 		}
 
 		match := bytes.Equal(dek, v.dek)
@@ -85,7 +84,7 @@ func createKeychainSlot(
 	kcAccount = keychainAccount(fileID, slotID)
 	if err := kc.Set(kcAccount, kek); err != nil {
 		// A timed-out command may already have stored the new credential.
-		storeErr := fmt.Errorf("failed to store vault key in keychain: %w", err)
+		storeErr := errStoreKeychainKey.Wrap(err)
 		if errors.Is(err, ErrKeychainTimeout) {
 			return vaultfile.Slot{}, "", errors.Join(storeErr, deleteKeychainKey(kc, kcAccount))
 		}
@@ -96,7 +95,7 @@ func createKeychainSlot(
 	got, err := kc.Get(kcAccount)
 	if err != nil {
 		return vaultfile.Slot{}, "", errors.Join(
-			fmt.Errorf("failed to verify vault key in keychain: %w", err),
+			errVerifyKeychainKey.Wrap(err),
 			deleteKeychainKey(kc, kcAccount),
 		)
 	}
@@ -106,7 +105,7 @@ func createKeychainSlot(
 
 	if !match {
 		return vaultfile.Slot{}, "", errors.Join(
-			errors.New("stored keychain credential did not match"),
+			errKeychainCredMismatch,
 			deleteKeychainKey(kc, kcAccount),
 		)
 	}
@@ -121,7 +120,7 @@ func createKeychainSlot(
 
 func (v *Vault) addKeychainSlot(kc Keychain) error {
 	if len(v.slots) >= vaultfile.MaxSlotCount {
-		return errors.New("vault has reached its limit for unlock methods")
+		return errUnlockMethodLimit
 	}
 
 	slot, kcAccount, err := createKeychainSlot(kc, v.fileID, v.dek)
@@ -144,9 +143,7 @@ func (v *Vault) addKeychainSlot(kc Keychain) error {
 // an error means the vault was updated but OS credential cleanup failed.
 func (v *Vault) DisableKeychain(kc Keychain) (bool, error) {
 	if !v.unlockedWithPassword {
-		return false, errors.New(
-			"unlock with the current password before disabling keychain unlock",
-		)
+		return false, errDisableKeychainUnlock
 	}
 
 	keys, err := v.localKeys(kc)
@@ -176,7 +173,7 @@ func (v *Vault) DisableKeychain(kc Keychain) (bool, error) {
 
 func deleteKeychainKey(kc Keychain, kcAccount string) error {
 	if err := kc.Delete(kcAccount); err != nil {
-		return fmt.Errorf("keychain cleanup failed: %w. Remove %s manually", err, kcAccount)
+		return errKeychainCleanup.Fmt(kcAccount).Wrap(err)
 	}
 
 	return nil

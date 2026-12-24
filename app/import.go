@@ -11,14 +11,11 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/account"
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/backup"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
-
-var errImportCancelled = errors.New("import cancelled")
 
 func newImportCmd() *cli.Command {
 	return &cli.Command{
@@ -70,7 +67,7 @@ func readBounded(r io.Reader, limit int64) ([]byte, error) {
 
 	if int64(len(data)) > limit {
 		clear(data)
-		return nil, fmt.Errorf("input exceeds maximum size of %d bytes", limit)
+		return nil, errInputTooLarge.Fmt(limit)
 	}
 
 	return data, nil
@@ -89,10 +86,7 @@ func readBoundedFile(path string, limit int64) ([]byte, error) {
 func readImportData(cmd *cli.Command) ([]byte, error) {
 	args := cmd.Args().Slice()
 	if len(args) == 0 {
-		return nil, apperr.WithExitCode(
-			exitUsage,
-			errors.New("expected one or more backup files or - for stdin"),
-		)
+		return nil, errImportUsage
 	}
 
 	if len(args) == 1 {
@@ -103,12 +97,7 @@ func readImportData(cmd *cli.Command) ([]byte, error) {
 
 		if args[0] == "-" {
 			if cmd.Bool("password-stdin") {
-				return nil, apperr.WithExitCode(
-					exitUsage,
-					errors.New(
-						"--password-stdin cannot be used when reading import data from stdin (-)",
-					),
-				)
+				return nil, errImportPassStdinConflict
 			}
 
 			data, err = readBounded(cmd.Root().Reader, maxImportBytes)
@@ -137,7 +126,7 @@ func readImportData(cmd *cli.Command) ([]byte, error) {
 	lines := make([]string, 0, len(args))
 	for _, path := range args {
 		if path == "-" {
-			return nil, errors.New("stdin (-) cannot be combined with multiple files")
+			return nil, errImportStdinMulti
 		}
 
 		data, err := readBoundedFile(path, maxImportBytes)
@@ -147,14 +136,14 @@ func readImportData(cmd *cli.Command) ([]byte, error) {
 
 		if !otpauth.IsImageData(data) {
 			clear(data)
-			return nil, fmt.Errorf("multiple files are only supported for QR code images: %s", path)
+			return nil, errImportMultiNonQR.Fmt(path)
 		}
 
 		text, err := otpauth.DecodeQRText(data)
 		clear(data)
 
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, errImportPathPrefix.Fmt(path).Wrap(err)
 		}
 
 		lines = append(lines, text)
@@ -169,10 +158,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	jsonOut := cmd.Bool("json")
 
 	if jsonOut && !dryRun {
-		return apperr.WithExitCode(
-			exitUsage,
-			errors.New("--json is only supported with --dry-run or --compare"),
-		)
+		return errImportJSONFlag
 	}
 
 	format, err := backup.Lookup(cmd.String("format"), true)
@@ -192,7 +178,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	entries, parseSkipped, err := backup.Parse(data, format.Name, password)
 	if err != nil {
 		if args := cmd.Args().Slice(); len(args) == 1 && args[0] != "-" {
-			return fmt.Errorf("%w: %s", err, args[0])
+			return errImportPathSuffix.Fmt(err, args[0])
 		}
 
 		return err
@@ -219,7 +205,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		}
 
 		if cancelled {
-			return apperr.WithExitCode(exitCancelled, errImportCancelled)
+			return errImportCancelled
 		}
 
 		if len(entries) == 0 {

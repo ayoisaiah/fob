@@ -4,7 +4,6 @@ package vault
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"unsafe"
 
@@ -68,7 +67,7 @@ func (osKeychain) Set(account string, key []byte) error {
 
 	r1, _, callErr := procCredWriteW.Call(uintptr(unsafe.Pointer(&cred)), 0)
 	if r1 == 0 {
-		return fmt.Errorf("%w: %w", ErrKeychainUnavailable, callErr)
+		return ErrKeychainUnavailable.Wrap(callErr)
 	}
 
 	return nil

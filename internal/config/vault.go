@@ -29,9 +29,7 @@ func VaultPath(dir, name string) string {
 func normalizeVaultName(name string) (string, error) {
 	name = strings.ToLower(name)
 	if !validVaultName.MatchString(name) {
-		return "", errors.New(
-			"vault names must start with a letter or digit and contain up to 64 ASCII letters, digits, underscores or hyphens",
-		)
+		return "", errInvalidVaultName
 	}
 
 	return name, nil

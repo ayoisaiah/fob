@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"os"
 
 	"charm.land/huh/v2"
@@ -10,7 +9,6 @@ import (
 )
 
 // ErrNoTTY indicates a password prompt was required without a controlling terminal.
-var ErrNoTTY = errors.New("no controlling terminal")
 
 // getMasterPassword retrieves the vault password from FOB_PASS or an
 // interactive prompt. When creating is true, the user is asked to confirm
@@ -74,12 +72,7 @@ func getBackupPassword(creating bool) (string, error) {
 
 func promptPassword(title, confirmTitle, hint, subject string, confirm bool) (string, error) {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		return "", fmt.Errorf(
-			"%w: cannot prompt for a %s without a controlling terminal. Run interactively or use %s",
-			ErrNoTTY,
-			subject,
-			hint,
-		)
+		return "", ErrNoTTY.Wrap(errNoTTYPrompt.Fmt(subject, hint))
 	}
 
 	var password string
@@ -92,7 +85,7 @@ func promptPassword(title, confirmTitle, hint, subject string, confirm bool) (st
 			EchoMode(huh.EchoModePassword).
 			Validate(func(str string) error {
 				if str == "" {
-					return errors.New("password cannot be empty")
+					return errEmptyPassword
 				}
 
 				return nil
@@ -108,7 +101,7 @@ func promptPassword(title, confirmTitle, hint, subject string, confirm bool) (st
 			EchoMode(huh.EchoModePassword).
 			Validate(func(str string) error {
 				if str != password {
-					return errors.New("passwords do not match")
+					return errPasswordsMismatch
 				}
 
 				return nil
@@ -119,15 +112,10 @@ func promptPassword(title, confirmTitle, hint, subject string, confirm bool) (st
 	form := huh.NewForm(huh.NewGroup(fields...))
 	if err := form.Run(); err != nil {
 		if pathErr, ok := errors.AsType[*os.PathError](err); ok && pathErr.Path == "/dev/tty" {
-			return "", fmt.Errorf(
-				"%w: cannot prompt for a %s without a controlling terminal. Run interactively or use %s",
-				ErrNoTTY,
-				subject,
-				hint,
-			)
+			return "", ErrNoTTY.Wrap(errNoTTYPrompt.Fmt(subject, hint))
 		}
 
-		return "", fmt.Errorf("failed to read password: %w", err)
+		return "", errReadPassword.Wrap(err)
 	}
 
 	return password, nil

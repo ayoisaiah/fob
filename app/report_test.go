@@ -65,7 +65,7 @@ func TestFatalRedirected(t *testing.T) {
 
 func TestFatalExitCode(t *testing.T) {
 	if os.Getenv("FOB_TEST_FATAL_CODE") == "1" {
-		Fatal(apperr.WithExitCode(2, errors.New("missing github")))
+		Fatal((&apperr.Error{Message: "missing github", ExitCode: 2}))
 	}
 
 	t.Setenv("FOB_TEST_FATAL_CODE", "1")

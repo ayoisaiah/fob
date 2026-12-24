@@ -1,8 +1,6 @@
 package account
 
 import (
-	"fmt"
-
 	"github.com/ayoisaiah/fob/internal/otp"
 )
 
@@ -67,12 +65,7 @@ func SchemeFor(typ Type) Scheme {
 // ValidateDigits reports an error wrapping otp.ErrInvalidDigits when digits is outside s's range.
 func (s Scheme) ValidateDigits(digits int) error {
 	if digits < s.MinDigits || digits > s.MaxDigits {
-		return fmt.Errorf(
-			"%w: must be between %d and %d",
-			otp.ErrInvalidDigits,
-			s.MinDigits,
-			s.MaxDigits,
-		)
+		return otp.ErrInvalidDigits.Wrap(errDigitsRange.Fmt(s.MinDigits, s.MaxDigits))
 	}
 
 	return nil

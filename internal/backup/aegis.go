@@ -2,21 +2,18 @@ package backup
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
-	"fmt"
 	"math"
 	"uuid"
 
 	"golang.org/x/crypto/scrypt"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/cryptox"
 )
 
 const (
@@ -27,6 +24,7 @@ const (
 	aegisKeyLen           = 32
 	aegisSaltLen          = 32
 	aegisNonceLen         = 12
+	aegisTagLen           = 16
 	aegisMaxScryptN       = 1 << 20
 	aegisMaxScryptR       = 64
 	aegisMaxScryptP       = 16
@@ -78,18 +76,18 @@ type aegisExportDB struct {
 
 func encryptAegisBackup(dbJSON []byte, password string) ([]byte, error) {
 	if password == "" {
-		return nil, errors.New("backup password cannot be empty")
+		return nil, errBackupPasswordEmpty
 	}
 
 	masterKey := make([]byte, aegisKeyLen)
 	if _, err := rand.Read(masterKey); err != nil {
-		return nil, fmt.Errorf("generate Aegis master key: %w", err)
+		return nil, errAegisGenMasterKey.Wrap(err)
 	}
 	defer clear(masterKey)
 
 	salt := make([]byte, aegisSaltLen)
 	if _, err := rand.Read(salt); err != nil {
-		return nil, fmt.Errorf("generate Aegis salt: %w", err)
+		return nil, errAegisGenSalt.Wrap(err)
 	}
 
 	kek, err := scrypt.Key(
@@ -101,18 +99,18 @@ func encryptAegisBackup(dbJSON []byte, password string) ([]byte, error) {
 		aegisKeyLen,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("derive Aegis key: %w", err)
+		return nil, errAegisDeriveKey.Wrap(err)
 	}
 	defer clear(kek)
 
 	keyCiphertext, keyParams, err := sealAegisGCM(kek, masterKey)
 	if err != nil {
-		return nil, fmt.Errorf("encrypt Aegis master key: %w", err)
+		return nil, errAegisEncryptMasterKey.Wrap(err)
 	}
 
 	dbCiphertext, dbParams, err := sealAegisGCM(masterKey, dbJSON)
 	if err != nil {
-		return nil, fmt.Errorf("encrypt Aegis database: %w", err)
+		return nil, errAegisEncryptDB.Wrap(err)
 	}
 
 	out := struct {
@@ -150,21 +148,21 @@ func decryptAegisBackup(
 	passwordFn func() (string, error),
 ) ([]byte, error) {
 	if passwordFn == nil {
-		return nil, errors.New("encrypted Aegis backups are not supported")
+		return nil, errEncAegisUnsupported
 	}
 
 	if params == nil {
-		return nil, errors.New("invalid encrypted Aegis JSON backup")
+		return nil, errInvalidEncAegisJSON
 	}
 
 	var encodedDB string
 	if unmarshalBackupJSON(rawDB, &encodedDB) != nil || encodedDB == "" {
-		return nil, errors.New("invalid encrypted Aegis JSON backup")
+		return nil, errInvalidEncAegisJSON
 	}
 
 	dbCiphertext, err := base64.StdEncoding.DecodeString(encodedDB)
 	if err != nil {
-		return nil, errors.New("invalid encrypted Aegis JSON backup")
+		return nil, errInvalidEncAegisJSON
 	}
 
 	passwordSlots, err := aegisPasswordSlots(slots)
@@ -178,7 +176,7 @@ func decryptAegisBackup(
 	}
 
 	if password == "" {
-		return nil, errors.New("backup password cannot be empty")
+		return nil, errBackupPasswordEmpty
 	}
 
 	masterKey, err := unlockAegisMasterKey(passwordSlots, password)
@@ -189,7 +187,7 @@ func decryptAegisBackup(
 
 	dbJSON, err := openAegisGCM(masterKey, dbCiphertext, *params)
 	if err != nil {
-		return nil, errors.New("failed to decrypt Aegis backup: invalid password or corrupted data")
+		return nil, errAegisDecryptFailed
 	}
 
 	return dbJSON, nil
@@ -218,14 +216,14 @@ func aegisPasswordSlots(slots []aegisSlot) ([]aegisSlot, error) {
 		// PBKDF2 hashes the supplied salt repeatedly before the memory-hard step.
 		if len(slot.Salt) > hex.EncodedLen(aegisSaltLen) || len(valid) >= aegisMaxPasswordSlots ||
 			blocks > aegisMaxScryptBlocks || work > aegisMaxScryptWork {
-			return nil, errors.New("Aegis backup exceeds scrypt resource limits")
+			return nil, errAegisScryptLimits
 		}
 
 		valid = append(valid, slot)
 	}
 
 	if len(valid) == 0 {
-		return nil, errors.New("encrypted Aegis backup has no password slot")
+		return nil, errAegisNoPasswordSlot
 	}
 
 	return valid, nil
@@ -256,27 +254,16 @@ func unlockAegisMasterKey(slots []aegisSlot, password string) ([]byte, error) {
 		}
 	}
 
-	return nil, errors.New("failed to decrypt Aegis backup: invalid password or corrupted data")
+	return nil, errAegisDecryptFailed
 }
 
 func sealAegisGCM(key, plaintext []byte) ([]byte, aegisGCMParams, error) {
-	block, err := aes.NewCipher(key)
+	nonce, sealed, err := cryptox.SealDetached(key, plaintext, nil)
 	if err != nil {
 		return nil, aegisGCMParams{}, err
 	}
 
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, aegisGCMParams{}, err
-	}
-
-	nonce := make([]byte, aegisNonceLen)
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, aegisGCMParams{}, err
-	}
-
-	sealed := gcm.Seal(nil, nonce, plaintext, nil)
-	tagStart := len(sealed) - gcm.Overhead()
+	tagStart := len(sealed) - aegisTagLen
 
 	return sealed[:tagStart], aegisGCMParams{
 		Nonce: hex.EncodeToString(nonce),
@@ -295,25 +282,15 @@ func openAegisGCM(key, ciphertext []byte, params aegisGCMParams) ([]byte, error)
 		return nil, err
 	}
 
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(nonce) != gcm.NonceSize() || len(tag) != gcm.Overhead() {
-		return nil, errors.New("invalid Aegis GCM parameters")
+	if len(nonce) != aegisNonceLen || len(tag) != aegisTagLen {
+		return nil, errAegisInvalidGCMParams
 	}
 
 	combined := make([]byte, 0, len(ciphertext)+len(tag))
 	combined = append(combined, ciphertext...)
 	combined = append(combined, tag...)
 
-	return gcm.Open(nil, nonce, combined, nil)
+	return cryptox.OpenDetached(key, nonce, combined, nil)
 }
 
 var aegisFormat = Format{
@@ -423,7 +400,7 @@ func parseAegisBackup(
 		Version int            `json:"version"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil {
-		return nil, nil, errors.New("invalid Aegis JSON backup")
+		return nil, nil, errInvalidAegisJSON
 	}
 
 	dbBytes := bytes.TrimSpace(backup.DB)
@@ -440,7 +417,7 @@ func parseAegisBackup(
 		rawSlots := bytes.TrimSpace(backup.Header.Slots)
 		if len(rawSlots) > 0 && !bytes.Equal(rawSlots, []byte("null")) {
 			if unmarshalBackupJSON(rawSlots, &slots) != nil {
-				return nil, nil, errors.New("invalid Aegis JSON backup")
+				return nil, nil, errInvalidAegisJSON
 			}
 
 			encrypted = len(slots) > 0
@@ -463,7 +440,7 @@ func parseAegisBackup(
 
 	var db aegisDB
 	if len(dbBytes) == 0 || unmarshalBackupJSON(dbBytes, &db) != nil || db.Entries == nil {
-		return nil, nil, errors.New("invalid Aegis JSON backup")
+		return nil, nil, errInvalidAegisJSON
 	}
 
 	var (

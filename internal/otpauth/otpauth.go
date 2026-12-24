@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"image"
 	_ "image/gif"  // Register the GIF decoder for QR image files.
 	_ "image/jpeg" // Register the JPEG decoder for QR image files.
@@ -26,26 +25,6 @@ const (
 	maxQRImagePixels = 16 * 1024 * 1024 // 16 megapixels (~64 MiB RGBA)
 )
 
-var (
-	ErrClipboardInit  = errors.New("clipboard unavailable")
-	ErrClipboardEmpty = errors.New("clipboard is empty or does not contain a valid QR code/URI")
-	ErrDecodeImage    = errors.New("failed to decode image")
-	ErrImageTooLarge  = errors.New("image dimensions exceed maximum supported size")
-	ErrScanImage      = errors.New("failed to convert image for scanning")
-	ErrNoQRFound      = errors.New("no readable QR code found in image")
-	ErrInvalidURI     = errors.New("invalid URI")
-	ErrInvalidScheme  = errors.New("invalid scheme: must be otpauth://")
-	ErrMigrationURI   = errors.New(
-		"Google Authenticator migration QR code detected; use 'fob import' instead",
-	)
-	ErrMissingSecret   = errors.New("missing secret in QR code")
-	ErrMissingCounter  = errors.New("missing counter for HOTP account")
-	ErrParseInt        = errors.New("failed to parse integer parameter")
-	ErrUnsupportedType = errors.New(
-		"unsupported OTP type (supported: totp, hotp, steam, yandex)",
-	)
-)
-
 // ReadClipboard attempts to read a QR code image or otpauth:// URI from the clipboard.
 func ReadClipboard(ctx context.Context, initClipboard func() error) (*account.Entry, error) {
 	if err := initClipboard(); err != nil {
@@ -56,7 +35,7 @@ func ReadClipboard(ctx context.Context, initClipboard func() error) (*account.En
 		data, err := clipboard.Read(ctx, format)
 		if err != nil && !errors.Is(err, clipboard.ErrNoData) &&
 			!errors.Is(err, clipboard.ErrUnsupported) {
-			return nil, fmt.Errorf("%w: %w", ErrClipboardInit, err)
+			return nil, ErrClipboardInit.Wrap(err)
 		}
 
 		if len(data) > 0 {
@@ -103,23 +82,23 @@ func IsImageData(data []byte) bool {
 func DecodeQRText(data []byte) (string, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrDecodeImage, err)
+		return "", ErrDecodeImage.Wrap(err)
 	}
 
 	if cfg.Width <= 0 || cfg.Height <= 0 ||
 		cfg.Width > maxQRImageDim || cfg.Height > maxQRImageDim ||
 		int64(cfg.Width)*int64(cfg.Height) > maxQRImagePixels {
-		return "", fmt.Errorf("%w: %w", ErrDecodeImage, ErrImageTooLarge)
+		return "", ErrDecodeImage.Wrap(ErrImageTooLarge)
 	}
 
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrDecodeImage, err)
+		return "", ErrDecodeImage.Wrap(err)
 	}
 
 	bmp, err := gozxing.NewBinaryBitmapFromImage(img)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrScanImage, err)
+		return "", ErrScanImage.Wrap(err)
 	}
 
 	hints := map[gozxing.DecodeHintType]any{
@@ -128,7 +107,7 @@ func DecodeQRText(data []byte) (string, error) {
 
 	result, err := qrcode.NewQRCodeReader().Decode(bmp, hints)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrNoQRFound, err)
+		return "", ErrNoQRFound.Wrap(err)
 	}
 
 	return strings.TrimSpace(result.String()), nil
@@ -162,7 +141,7 @@ func EncodeQRMatrix(content string) (*gozxing.BitMatrix, error) {
 		hints,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("encode QR code: %w", err)
+		return nil, errEncodeQR.Wrap(err)
 	}
 
 	return matrix, nil

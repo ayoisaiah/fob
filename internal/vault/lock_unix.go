@@ -4,7 +4,6 @@ package vault
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"syscall"
 	"time"
@@ -15,11 +14,7 @@ func acquireFileLock(lockPath string) (func(), error) {
 
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, lockMode)
 	if err != nil {
-		return nil, fmt.Errorf(
-			"failed to open vault lock file %s (check permissions on the vault directory): %w",
-			lockPath,
-			err,
-		)
+		return nil, errOpenLockFile.Fmt(lockPath).Wrap(err)
 	}
 
 	deadline := time.Now().Add(lockTimeout)
@@ -38,18 +33,15 @@ func acquireFileLock(lockPath string) (func(), error) {
 
 		if !isBusy && !isInterrupted {
 			_ = f.Close()
-			return nil, fmt.Errorf("failed to lock vault file %s: %w", lockPath, err)
+			return nil, errLockVaultFile.Fmt(lockPath).Wrap(err)
 		}
 
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			_ = f.Close()
 
-			return nil, fmt.Errorf(
-				"%w (%s): wait for other fob processes to finish and retry: %w",
-				ErrVaultBusy,
-				lockPath,
-				err,
+			return nil, ErrVaultBusy.Wrap(
+				errVaultBusyPath.Wrap(err),
 			)
 		}
 

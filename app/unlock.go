@@ -3,7 +3,6 @@ package app
 import (
 	"bufio"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"charm.land/huh/v2"
 	"github.com/urfave/cli/v3"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
@@ -26,7 +24,7 @@ func wrapUnlockError(err error) error {
 	if errors.Is(err, vault.ErrUnlockFailed) ||
 		errors.Is(err, vault.ErrKeychainUnavailable) ||
 		errors.Is(err, vault.ErrKeychainTimeout) {
-		return apperr.WithExitCode(exitUnlockFailed, err)
+		return wrapExitCode(exitUnlockFailed, err)
 	}
 
 	return err
@@ -42,10 +40,7 @@ func readPasswordFromFlags(cmd *cli.Command) (pass string, set bool, err error) 
 	fromStdin := cmd.Bool("password-stdin")
 
 	if fromFile && fromStdin {
-		return "", false, apperr.WithExitCode(
-			exitUsage,
-			errors.New("--password-file and --password-stdin cannot be used together"),
-		)
+		return "", false, errPassFileConflict
 	}
 
 	if fromFile {
@@ -70,13 +65,13 @@ func readPasswordFromFlags(cmd *cli.Command) (pass string, set bool, err error) 
 func readPasswordFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "", fmt.Errorf("open password file: %w", err)
+		return "", errOpenPassFile.Wrap(err)
 	}
 	defer func() { _ = f.Close() }()
 
 	info, err := f.Stat()
 	if err != nil {
-		return "", fmt.Errorf("stat password file: %w", err)
+		return "", errStatPassFile.Wrap(err)
 	}
 
 	if err := checkPasswordFilePermissions(path, info); err != nil {
@@ -90,20 +85,20 @@ func readPasswordLine(r io.Reader, source string) (string, error) {
 	scanner := bufio.NewScanner(r)
 	if !scanner.Scan() {
 		if err := scanner.Err(); err != nil {
-			return "", fmt.Errorf("read password from %s: %w", source, err)
+			return "", errReadPassFrom.Fmt(source).Wrap(err)
 		}
 
-		return "", fmt.Errorf("password from %s is empty", source)
+		return "", errPassFromEmpty.Fmt(source)
 	}
 
 	line := scanner.Text()
 	if len(line) > maxPasswordFileBytes {
-		return "", fmt.Errorf("password from %s exceeds maximum length", source)
+		return "", errPassFromTooLong.Fmt(source)
 	}
 
 	line = strings.TrimRight(line, "\r\n")
 	if line == "" {
-		return "", fmt.Errorf("password from %s is empty", source)
+		return "", errPassFromEmpty.Fmt(source)
 	}
 
 	return line, nil
@@ -189,8 +184,6 @@ func confirm(
 
 	return confirmed, nil
 }
-
-var errNeedPassword = errors.New("password required")
 
 // tryNonInteractiveUnlock tries FOB_PASS and then keychain (unless usePassword is true).
 // It returns errNeedPassword when interactive password entry is needed.

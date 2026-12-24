@@ -35,7 +35,7 @@ func TestExitCodeOf(t *testing.T) {
 		{name: "ambiguous", err: errAmbiguousMatch("x", "a, b"), want: 3},
 		{
 			name: "cancelled",
-			err:  apperr.WithExitCode(exitCancelled, errEnrollmentCancelled),
+			err:  errEnrollmentCancelled,
 			want: 4,
 		},
 		{name: "unlock failed", err: vault.ErrUnlockFailed, want: 5},

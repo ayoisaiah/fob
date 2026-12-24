@@ -6,7 +6,6 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
@@ -44,13 +43,7 @@ func newKeychainCmd() *cli.Command {
 
 func keychainAction(_ context.Context, cmd *cli.Command) error {
 	if cmd.Args().Present() {
-		return apperr.WithExitCode(
-			exitUsage,
-			fmt.Errorf(
-				"keychain %s takes no arguments (use --vault <name> to select a vault)",
-				cmd.Name,
-			),
-		)
+		return errKeychainCmdArgs.Fmt(cmd.Name)
 	}
 
 	cfg, err := commandConfig(cmd)

@@ -48,7 +48,7 @@ func (k osKeychain) Set(account string, key []byte) error {
 	}
 
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrKeychainUnavailable, err)
+		return ErrKeychainUnavailable.Wrap(err)
 	}
 
 	if len(stderr) > 0 {

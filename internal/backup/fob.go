@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"errors"
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
@@ -28,11 +27,11 @@ func parseFobBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 		Encrypted bool `json:"encrypted"`
 	}
 	if unmarshalBackupJSON(data, &envelope) != nil {
-		return nil, nil, errors.New("invalid fob JSON backup")
+		return nil, nil, errInvalidFobJSON
 	}
 
 	if envelope.Encrypted {
-		return nil, nil, errors.New("unsupported encrypted fob JSON backup")
+		return nil, nil, errEncFobJSONUnsup
 	}
 
 	var backup struct {
@@ -44,7 +43,7 @@ func parseFobBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 		Version int `json:"version"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil || backup.Version != 1 || backup.Items == nil {
-		return nil, nil, errors.New("invalid fob JSON backup")
+		return nil, nil, errInvalidFobJSON
 	}
 
 	entries := make([]account.Entry, len(backup.Items))

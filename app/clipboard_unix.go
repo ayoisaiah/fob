@@ -4,7 +4,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -146,7 +145,7 @@ func writePlatformClipboard(text string) error {
 		err = writeErr
 	}
 
-	return fmt.Errorf("%w: %w", errClipboardWrite, err)
+	return errClipboardWrite.Wrap(err)
 }
 
 func readPlatformClipboard() string {

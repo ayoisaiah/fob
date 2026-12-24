@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
 	"github.com/ayoisaiah/fob/internal/otp"
@@ -29,42 +27,6 @@ const (
 	exitVaultBusy    = 8
 	exitInterrupted  = 130
 )
-
-var (
-	errJSONWithRaw = apperr.WithExitCode(
-		exitUsage,
-		errors.New("--json and --raw cannot be used together"),
-	)
-	errClipboardWrite     = errors.New("clipboard unavailable")
-	errInvalidMinValidity = apperr.WithExitCode(
-		exitUsage,
-		errors.New("min-validity must be a non-negative duration"),
-	)
-)
-
-func errNoVault(vaultName string) error {
-	return apperr.WithExitCode(
-		exitNoVault,
-		fmt.Errorf(
-			"vault does not exist yet. Run '%s' to add an authenticator",
-			enrollmentCommand(vaultName),
-		),
-	)
-}
-
-func errServiceNotFound(query string) error {
-	return apperr.WithExitCode(
-		exitNoMatch,
-		fmt.Errorf("no matching authenticator found for '%s'", query),
-	)
-}
-
-func errAmbiguousMatch(query, labels string) error {
-	return apperr.WithExitCode(
-		exitAmbiguous,
-		fmt.Errorf("ambiguous match for '%s': %s (specify issuer:account)", query, labels),
-	)
-}
 
 var (
 	nowFunc   = time.Now
@@ -144,10 +106,7 @@ func codeAction(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if cmd.Args().Len() != 1 || serviceName == "" {
-		return apperr.WithExitCode(
-			exitUsage,
-			errors.New("expected exactly one account query (e.g. 'fob code github')"),
-		)
+		return errCodeUsage
 	}
 
 	return lookupCode(ctx, cmd, serviceName, opts)
@@ -156,14 +115,7 @@ func codeAction(ctx context.Context, cmd *cli.Command) error {
 // defaultAction launches the interactive TUI when invoked with no command.
 func defaultAction(_ context.Context, cmd *cli.Command) error {
 	if unknown := strings.TrimSpace(cmd.Args().First()); unknown != "" {
-		return apperr.WithExitCode(
-			exitUsage,
-			fmt.Errorf(
-				"unknown command %q (use 'fob code %s' to look up a code)",
-				unknown,
-				unknown,
-			),
-		)
+		return errUnknownRootCmd.Fmt(unknown, unknown)
 	}
 
 	cfg, err := commandConfig(cmd)
@@ -288,10 +240,7 @@ func copyCode(v *vault.Vault, item *account.Entry, code string, next bool) error
 	if err := writeClipboard(code); err != nil {
 		// Update checks the saved revision so rollback cannot overwrite another writer.
 		if _, restoreErr := v.Update(label, *item); restoreErr != nil {
-			return fmt.Errorf(
-				"clipboard unavailable and HOTP counter could not be restored: %w",
-				restoreErr,
-			)
+			return errClipboardHOTPRestore.Wrap(restoreErr)
 		}
 
 		return err
@@ -335,7 +284,7 @@ func waitForMinValidity(
 		}
 
 		if now.Add(wait).After(deadline) {
-			return now, errors.New("no shared code window meets min-validity within one rotation")
+			return now, errNoSharedWindow
 		}
 
 		if errW != nil {
@@ -362,7 +311,7 @@ func validityDelay(
 	}
 
 	if minimum > time.Duration(item.Period)*time.Second {
-		return 0, fmt.Errorf("min-validity (%s) exceeds account period (%ds)", minimum, item.Period)
+		return 0, errMinValidityExceeds.Fmt(minimum, item.Period)
 	}
 
 	if remaining := otp.RemainingDuration(item.Period, now); remaining < minimum {

@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -76,7 +75,7 @@ func (k osKeychain) Set(account string, key []byte) error {
 	}
 
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrKeychainUnavailable, err)
+		return ErrKeychainUnavailable.Wrap(err)
 	}
 
 	return nil

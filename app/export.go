@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/ayoisaiah/fob/internal/account"
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 
 	"github.com/urfave/cli/v3"
@@ -20,8 +19,6 @@ import (
 	"github.com/ayoisaiah/fob/internal/backup"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
-
-var errExportCancelled = errors.New("export cancelled")
 
 func newExportCmd() *cli.Command {
 	return &cli.Command{
@@ -79,11 +76,11 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		if toFile {
 			reserved, err := cfg.IsVaultPath(outPath)
 			if err != nil {
-				return fmt.Errorf("check export destination: %w", err)
+				return errCheckExportDest.Wrap(err)
 			}
 
 			if reserved {
-				return errors.New("refusing to export to a vault file")
+				return errExportToVaultFile
 			}
 		}
 
@@ -93,7 +90,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		}
 
 		if len(items) == 0 {
-			return errors.New("vault contains no accounts to export")
+			return errVaultEmptyExport
 		}
 
 		force := cmd.Bool(flagForceName)
@@ -108,7 +105,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			}
 
 			if err == nil && info.IsDir() {
-				return fmt.Errorf("export destination %q is a directory", outPath)
+				return errExportDestIsDir.Fmt(outPath)
 			}
 
 			overwrite = err == nil
@@ -132,7 +129,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 			}
 
 			if !confirmed {
-				return apperr.WithExitCode(exitCancelled, errExportCancelled)
+				return errExportCancelled
 			}
 		}
 
@@ -235,19 +232,11 @@ func validateExportTerminal(cmd *cli.Command, format *backup.Format, encrypt boo
 	}
 
 	if encrypt && (format.Name == backup.FormatFob || format.Name == backup.FormatAndOTP) {
-		return fmt.Errorf(
-			"refusing to write binary encrypted %s export to a terminal; pass --output <file> or redirect stdout",
-			format.Name,
-		)
+		return errBinaryExportTTY.Fmt(format.Name)
 	}
 
 	if !encrypt && !cmd.Bool(flagForceName) {
-		return apperr.WithExitCode(
-			exitUsage,
-			errors.New(
-				"refusing to write plaintext secrets to a terminal; pass --output <file>, redirect stdout, or use --force",
-			),
-		)
+		return errPlaintextExportTTY
 	}
 
 	return nil
@@ -279,30 +268,13 @@ func confirmExport(
 ) (bool, error) {
 	title := fmt.Sprintf("Export %d unencrypted OTP secrets as %s?", count, format.Name)
 	desc := reportTheme().warn.Render("⚠ Anyone with this output can generate your 2FA codes.")
-	nonInteractiveErr := apperr.WithExitCode(
-		exitUsage,
-		errors.New(
-			"refusing to export plaintext secrets without confirmation in non-interactive mode (use --yes)",
-		),
-	)
+	nonInteractiveErr := errExportNonInteractive
 
 	if overwrite {
 		if needPlaintext {
-			nonInteractiveErr = apperr.WithExitCode(
-				exitUsage,
-				fmt.Errorf(
-					"refusing to overwrite %q with unencrypted secrets without confirmation (use --yes --force)",
-					outPath,
-				),
-			)
+			nonInteractiveErr = errOverwritePlaintext.Fmt(outPath)
 		} else {
-			nonInteractiveErr = apperr.WithExitCode(
-				exitUsage,
-				fmt.Errorf(
-					"refusing to overwrite %q without confirmation (use --force)",
-					outPath,
-				),
-			)
+			nonInteractiveErr = errOverwriteConfirm.Fmt(outPath)
 		}
 
 		if encrypt {

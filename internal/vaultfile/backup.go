@@ -2,8 +2,6 @@ package vaultfile
 
 import (
 	"encoding/json/v2"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -14,7 +12,7 @@ import (
 // MarshalEncryptedBackup serializes entries into a v3 vault file with a single password slot.
 func MarshalEncryptedBackup(entries []account.Entry, password string) ([]byte, error) {
 	if password == "" {
-		return nil, errors.New("backup password cannot be empty")
+		return nil, errBackupPasswordEmpty
 	}
 
 	fileID, err := GenerateID("file id")
@@ -37,12 +35,12 @@ func MarshalEncryptedBackup(entries []account.Entry, password string) ([]byte, e
 	for i := range entries {
 		entry := entries[i]
 		if err := entry.Normalize(); err != nil {
-			return nil, fmt.Errorf("OTP entry %d: %w", i+1, err)
+			return nil, errOTPEntry.Fmt(i + 1).Wrap(err)
 		}
 
 		label := entry.Label()
 		if _, dup := items[label]; dup {
-			return nil, fmt.Errorf("OTP entry %d: duplicate account label", i+1)
+			return nil, errOTPEntry.Fmt(i + 1).Wrap(errDuplicateAccountLabel)
 		}
 
 		items[label] = entry
@@ -58,7 +56,7 @@ func MarshalEncryptedBackup(entries []account.Entry, password string) ([]byte, e
 
 	plaintext, err := json.Marshal(snapshot)
 	if err != nil {
-		return nil, fmt.Errorf("json marshal error: %w", err)
+		return nil, errJSONMarshal.Wrap(err)
 	}
 	defer clear(plaintext)
 
@@ -87,7 +85,7 @@ func UnmarshalEncryptedBackup(
 	}
 
 	if passwordFn == nil {
-		return nil, errors.New("encrypted fob backup requires a password")
+		return nil, errBackupPasswordRequired
 	}
 
 	password, err := passwordFn()
@@ -96,7 +94,7 @@ func UnmarshalEncryptedBackup(
 	}
 
 	if password == "" {
-		return nil, errors.New("backup password cannot be empty")
+		return nil, errBackupPasswordEmpty
 	}
 
 	kek := DeriveArgon2idKey(password, pwSlot.Salt, pwSlot.KDFParams)
@@ -120,7 +118,7 @@ func UnmarshalEncryptedBackup(
 		Items     map[string]account.Entry `json:"items"`
 	}
 	if err := json.Unmarshal(plaintext, &decoded); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCorruptVault, err)
+		return nil, ErrCorruptVault.Wrap(err)
 	}
 
 	items := make([]account.Entry, 0, len(decoded.Items))
@@ -129,12 +127,12 @@ func UnmarshalEncryptedBackup(
 	}
 
 	if len(items) == 0 {
-		return nil, errors.New("no OTP accounts found in encrypted backup")
+		return nil, errBackupEmpty
 	}
 
 	for i := range items {
 		if err := items[i].Normalize(); err != nil {
-			return nil, fmt.Errorf("OTP entry %d: %w", i+1, err)
+			return nil, errOTPEntry.Fmt(i + 1).Wrap(err)
 		}
 	}
 

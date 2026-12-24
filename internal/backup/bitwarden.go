@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"errors"
 	"strings"
 	"uuid"
 
@@ -40,15 +39,15 @@ func parseBitwardenBackup(data []byte) ([]account.Entry, []SkippedEntry, error) 
 		Encrypted bool `json:"encrypted"`
 	}
 	if unmarshalBackupJSON(data, &backup) != nil {
-		return nil, nil, errors.New("invalid Bitwarden JSON backup")
+		return nil, nil, errInvalidBitwardenJSON
 	}
 
 	if backup.Encrypted {
-		return nil, nil, errors.New("encrypted Bitwarden backups are not supported")
+		return nil, nil, errEncBitwardenUnsup
 	}
 
 	if backup.Items == nil {
-		return nil, nil, errors.New("invalid Bitwarden JSON backup")
+		return nil, nil, errInvalidBitwardenJSON
 	}
 
 	const bitwardenLoginType = 1

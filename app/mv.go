@@ -12,28 +12,8 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/account"
-	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/vault"
-)
-
-var (
-	errRenameUsage = apperr.WithExitCode(
-		exitUsage,
-		errors.New(
-			"specify the current and new authenticator names (e.g. 'fob mv github:work github:personal')",
-		),
-	)
-	errMoveVaultUsage = apperr.WithExitCode(
-		exitUsage,
-		errors.New("specify an authenticator to move (e.g. 'fob mv github:work --to-vault work')"),
-	)
-	errSameVault = apperr.WithExitCode(
-		exitUsage,
-		errors.New("source and destination vaults are the same"),
-	)
-	errEmptyIssuer   = apperr.WithExitCode(exitUsage, errors.New("issuer cannot be empty"))
-	errMoveCancelled = errors.New("move cancelled")
 )
 
 func newMvCmd() *cli.Command {
@@ -145,7 +125,7 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 		if cmd.Args().Len() == 0 {
 			items := src.List()
 			if len(items) == 0 {
-				return errors.New("vault contains no accounts to move")
+				return errVaultEmptyMove
 			}
 
 			var cancelled bool
@@ -161,7 +141,7 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 			}
 
 			if cancelled {
-				return apperr.WithExitCode(exitCancelled, errMoveCancelled)
+				return errMoveCancelled
 			}
 
 			if len(targets) == 0 {
@@ -211,7 +191,7 @@ func sameVaultFile(srcName, srcPath, dstName, dstPath string) (bool, error) {
 			return false, nil
 		}
 
-		return false, fmt.Errorf("stat source vault: %w", srcErr)
+		return false, errStatSrcVault.Wrap(srcErr)
 	}
 
 	dstInfo, dstErr := os.Stat(dstPath)
@@ -220,7 +200,7 @@ func sameVaultFile(srcName, srcPath, dstName, dstPath string) (bool, error) {
 			return false, nil
 		}
 
-		return false, fmt.Errorf("stat destination vault: %w", dstErr)
+		return false, errStatDstVault.Wrap(dstErr)
 	}
 
 	return os.SameFile(srcInfo, dstInfo), nil
@@ -249,15 +229,7 @@ func executeMove(
 	}
 
 	if err := src.RemoveBatch(labels); err != nil {
-		return fmt.Errorf(
-			"saved %d account(s) to vault '%s', but failed to remove from '%s'; "+
-				"moved secrets now exist in both vaults until removed from '%s': %w",
-			len(labels),
-			dstName,
-			srcName,
-			srcName,
-			err,
-		)
+		return errMovePartial.Fmt(len(labels), dstName, srcName, srcName).Wrap(err)
 	}
 
 	for _, label := range labels {
