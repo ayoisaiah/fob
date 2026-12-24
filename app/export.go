@@ -307,7 +307,7 @@ func confirmExport(
 
 		if encrypt {
 			title = fmt.Sprintf(
-				"Overwrite %q with %d encrypted TOTP secrets (%s)?",
+				"Overwrite %q with %d encrypted OTP secrets (%s)?",
 				outPath,
 				count,
 				format.Name,

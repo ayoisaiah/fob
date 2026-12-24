@@ -41,7 +41,7 @@ func newNewCmd() *cli.Command {
 		Name:      "new",
 		Aliases:   []string{"add"},
 		Category:  categoryAccounts,
-		Usage:     "Add a new TOTP authenticator",
+		Usage:     "Add a new OTP authenticator",
 		ArgsUsage: "[<issuer>[:<account>] | <qr-image>]",
 		Description: "Examples:\n" +
 			"  fob new\n" +

@@ -87,7 +87,7 @@ func newCodeCmd() *cli.Command {
 	return &cli.Command{
 		Name:      "code",
 		Category:  categoryAccounts,
-		Usage:     "Generate the current TOTP code for an authenticator",
+		Usage:     "Generate the current OTP code for an authenticator",
 		ArgsUsage: "<query>",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{

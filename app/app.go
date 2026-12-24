@@ -68,7 +68,7 @@ func CreateCLIApp(r io.Reader, w, errW io.Writer) *cli.Command {
 				Address: "ayo@freshman.tech",
 			},
 		},
-		Usage:                 "TOTP authenticator for the terminal",
+		Usage:                 "OTP authenticator for the terminal",
 		Version:               VersionString,
 		EnableShellCompletion: true,
 		ConfigureShellCompletionCommand: func(c *cli.Command) {
