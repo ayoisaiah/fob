@@ -1,4 +1,4 @@
-//nolint:testpackage // Exercise private header and migration helpers.
+//nolint:testpackage // Exercise private header helpers.
 package vault
 
 import (
@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/vaultfile"
@@ -330,82 +329,6 @@ func TestVault_ChangePassword(t *testing.T) {
 
 	if _, ok := stillIntact.Get("github:work"); !ok {
 		t.Fatal("locked ChangePassword erased vault accounts on disk")
-	}
-}
-
-func TestVault_ShortensYandexSecretOnOpen(t *testing.T) {
-	t.Parallel()
-
-	const (
-		fullSecret = "6SB2IKNM6OBZPAVBVTOHDKS4FAAAAAAADFUTQMBTRY"
-		shortKey   = "6SB2IKNM6OBZPAVBVTOHDKS4FA"
-		oddSecret  = "JBSWY3DPEHPK3PXP"
-		pin        = "5239"
-	)
-
-	dir := t.TempDir()
-	vaultPath := filepath.Join(dir, "vault.enc")
-
-	v, err := NewVault(vaultPath, "correct-horse-battery")
-	if err != nil {
-		t.Fatalf("NewVault: %v", err)
-	}
-
-	// Bypass Add/Normalize to simulate a vault written before 26-byte shortening.
-	items := map[string]account.Entry{
-		"yandex:full": {
-			Issuer:  "yandex",
-			Account: "full",
-			Secret:  fullSecret,
-			Type:    account.TypeYandex,
-			PIN:     pin,
-			Digits:  8,
-			Period:  30,
-		},
-		"yandex:odd": {
-			Issuer:  "yandex",
-			Account: "odd",
-			Secret:  oddSecret,
-			Type:    account.TypeYandex,
-			PIN:     pin,
-			Digits:  8,
-			Period:  30,
-		},
-	}
-	if err := v.save(items, v.slots, v.dek); err != nil {
-		t.Fatalf("save: %v", err)
-	}
-
-	loaded, err := OpenExisting(vaultPath, "correct-horse-battery")
-	if err != nil {
-		t.Fatalf("OpenExisting: %v", err)
-	}
-
-	full, ok := loaded.Get("yandex:full")
-	if !ok {
-		t.Fatal("missing yandex:full")
-	}
-
-	if full.Secret != shortKey {
-		t.Fatalf("Secret = %q, want %q", full.Secret, shortKey)
-	}
-
-	code, err := full.GenerateAt(time.Unix(1641559648, 0))
-	if err != nil {
-		t.Fatalf("GenerateAt: %v", err)
-	}
-
-	if code != "umozdicq" {
-		t.Fatalf("code = %q, want %q", code, "umozdicq")
-	}
-
-	odd, ok := loaded.Get("yandex:odd")
-	if !ok {
-		t.Fatal("missing yandex:odd")
-	}
-
-	if odd.Secret != oddSecret {
-		t.Fatalf("odd secret changed from %q to %q", oddSecret, odd.Secret)
 	}
 }
 

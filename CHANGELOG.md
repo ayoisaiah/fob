@@ -25,8 +25,8 @@ This release adds encrypted Stratum / Authenticator Pro backup support, fixes en
 - Fixed encrypted Ente Auth backup import and export to work with Ente Auth, including backups encrypted with higher Argon2id memory limits.
 - `fob mv --to-vault` keeps moved pins in order after the destination vault's existing pins.
 - Skipped entries in the KeePassXC XML Recycle Bin and reported unsupported OTP fields instead of silently dropping them.
-- Fixed Yandex.Key code generation to use the first 16 bytes of a 26-byte enrollment secret and reject other lengths. Saved 26-byte secrets are shortened in memory when a vault opens.
-- Wrote default Steam Guard accounts as `steam://SECRET` in Bitwarden exports, imported `steam://` entries from Bitwarden, and kept reading legacy `otpauth://steam/...` exports.
+- Yandex.Key code generation accepts 16-byte keys and uses the first 16 bytes of 26-byte enrollment secrets. It rejects other lengths.
+- Bitwarden exports now use `steam://SECRET` for default Steam Guard accounts, and imports recognize `steam://` entries.
 - Skipped counter-based accounts in the TUI countdown.
 - Refused to overwrite existing export files without `--force`, and checked export destinations before prompting for a password.
 - Raised issuer and account length limits to 256 characters and truncated long names only on screen.

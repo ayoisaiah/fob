@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
-	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
 
@@ -327,18 +326,6 @@ func openWithDEK(
 
 	if decoded.Items == nil {
 		decoded.Items = make(map[string]account.Entry)
-	}
-
-	for label := range decoded.Items {
-		entry := decoded.Items[label]
-		if entry.EffectiveType() != account.TypeYandex {
-			continue
-		}
-
-		if shortened := otp.ShortenYandexSecret(entry.Secret); shortened != entry.Secret {
-			entry.Secret = shortened
-			decoded.Items[label] = entry
-		}
 	}
 
 	return &Vault{

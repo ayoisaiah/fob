@@ -246,15 +246,6 @@ func TestBitwardenSteamAndRefusal(t *testing.T) {
 			}
 		}
 	}
-
-	// Exports produced by v0.4.0 with otpauth://steam/... still import.
-	legacy := `{"encrypted":false,"items":[{"type":1,"name":"Steam","login":{"username":"gaben","totp":"otpauth://steam/Steam:gaben?secret=` + testSecondSecret + `&issuer=Steam&algorithm=SHA1&digits=5&period=30"}}]}`
-
-	gotLegacy, _, err := backup.Parse([]byte(legacy), backup.FormatBitwarden, nil)
-	if err != nil || len(gotLegacy) != 1 || gotLegacy[0].Type != account.TypeSteam ||
-		gotLegacy[0].Secret != testSecondSecret {
-		t.Fatalf("legacy Bitwarden otpauth://steam import failed: got=%+v err=%v", gotLegacy, err)
-	}
 }
 
 func TestYandexExportRestrictions(t *testing.T) {
