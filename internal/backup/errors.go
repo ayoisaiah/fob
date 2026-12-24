@@ -121,6 +121,16 @@ var (
 
 	// Stratum errors.
 	errInvalidStratumJSON = &apperr.Error{Message: "invalid Authenticator Pro JSON backup"}
+	errEncStratumUnsup    = &apperr.Error{
+		Message: "encrypted Authenticator Pro backups are not supported",
+	}
+	errInvalidEncStratum    = &apperr.Error{Message: "invalid encrypted Authenticator Pro backup"}
+	errStratumDecryptFailed = &apperr.Error{
+		Message: "failed to decrypt Authenticator Pro backup: invalid password or corrupted data",
+	}
+	errStratumGenSalt   = &apperr.Error{Message: "generate Authenticator Pro salt"}
+	errStratumDeriveKey = &apperr.Error{Message: "derive Authenticator Pro key"}
+	errStratumEncrypt   = &apperr.Error{Message: "encrypt Authenticator Pro backup"}
 
 	// 2FAS errors.
 	errInvalid2FASJSON   = &apperr.Error{Message: "invalid 2FAS JSON backup"}

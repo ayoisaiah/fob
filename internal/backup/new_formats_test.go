@@ -1,6 +1,11 @@
 package backup_test
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/pbkdf2"
+	"crypto/sha1"
 	"encoding/base64"
 	"strings"
 	"testing"
@@ -8,6 +13,174 @@ import (
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/backup"
 )
+
+const wrongPassword = "wrong"
+
+func TestStratumEncryptedBackupRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	entries := []account.Entry{
+		{
+			Issuer:    testGitHubIssuer,
+			Account:   testWorkEmail,
+			Secret:    testBackupSecret,
+			Algorithm: account.AlgoSHA1,
+			Digits:    6,
+			Period:    30,
+		},
+		{
+			Issuer:    testCloudflareIssuer,
+			Account:   testOpsEmail,
+			Secret:    testSecondSecret,
+			Algorithm: account.AlgoSHA256,
+			Digits:    8,
+			Period:    60,
+		},
+	}
+
+	const password = "stratum-test-password"
+
+	data, err := backup.Encrypt(entries, backup.FormatStratum, password)
+	if err != nil {
+		t.Fatalf("Encrypt(stratum) failed: %v", err)
+	}
+
+	if !bytes.HasPrefix(data, []byte("AUTHENTICATORPRO")) {
+		t.Fatalf("encrypted stratum backup missing AUTHENTICATORPRO header")
+	}
+
+	for _, format := range []string{backup.FormatAuto, backup.FormatStratum} {
+		parsed, skipped, err := backup.Parse(
+			data,
+			format,
+			func() (string, error) { return password, nil },
+		)
+		if err != nil {
+			t.Fatalf("Parse(stratum %s) failed: %v", format, err)
+		}
+
+		if len(skipped) != 0 || len(parsed) != len(entries) {
+			t.Fatalf(
+				"Parse(stratum %s) got %d (skipped %d), want %d",
+				format,
+				len(parsed),
+				len(skipped),
+				len(entries),
+			)
+		}
+
+		for i, want := range entries {
+			got := parsed[i]
+			if got.Issuer != want.Issuer || got.Account != want.Account ||
+				got.Secret != want.Secret || got.Algorithm != want.Algorithm ||
+				got.Digits != want.Digits || got.Period != want.Period {
+				t.Errorf("entry %d mismatch: got %+v, want %+v", i, got, want)
+			}
+		}
+	}
+
+	t.Run("rejects wrong password", func(t *testing.T) {
+		t.Parallel()
+
+		if _, _, err := backup.Parse(data, backup.FormatStratum, func() (string, error) { return wrongPassword, nil }); err == nil {
+			t.Fatal("expected error for wrong password")
+		}
+	})
+
+	t.Run("rejects empty password", func(t *testing.T) {
+		t.Parallel()
+
+		if _, err := backup.Encrypt(entries, backup.FormatStratum, ""); err == nil {
+			t.Fatal("expected error for empty encrypt password")
+		}
+
+		if _, _, err := backup.Parse(data, backup.FormatStratum, func() (string, error) { return "", nil }); err == nil {
+			t.Fatal("expected error for empty decrypt password")
+		}
+	})
+
+	t.Run("rejects missing password callback", func(t *testing.T) {
+		t.Parallel()
+
+		if _, _, err := backup.Parse(data, backup.FormatStratum, nil); err == nil {
+			t.Fatal("expected error when password callback is nil")
+		}
+	})
+
+	t.Run("rejects truncated backup", func(t *testing.T) {
+		t.Parallel()
+
+		truncated := append([]byte("AUTHENTICATORPRO"), make([]byte, 10)...)
+		if _, _, err := backup.Parse(truncated, backup.FormatStratum, func() (string, error) { return password, nil }); err == nil {
+			t.Fatal("expected error for truncated encrypted backup")
+		}
+	})
+
+	t.Run("decrypts legacy AuthenticatorPro CBC backup", func(t *testing.T) {
+		t.Parallel()
+
+		plain, err := backup.Write(entries, backup.FormatStratum)
+		if err != nil {
+			t.Fatalf("Write(stratum) failed: %v", err)
+		}
+
+		salt := bytes.Repeat([]byte{0x11}, 20)
+		iv := bytes.Repeat([]byte{0x22}, 16)
+
+		key, err := pbkdf2.Key(sha1.New, password, salt, 64_000, 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		block, err := aes.NewCipher(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		padLen := aes.BlockSize - (len(plain) % aes.BlockSize)
+		padded := make([]byte, len(plain)+padLen)
+		copy(padded, plain)
+
+		for i := len(plain); i < len(padded); i++ {
+			padded[i] = byte(padLen)
+		}
+
+		ct := make([]byte, len(padded))
+		cipher.NewCBCEncrypter(block, iv).CryptBlocks(ct, padded)
+
+		const legacyHeader = "AuthenticatorPro"
+
+		legacy := make([]byte, 0, len(legacyHeader)+len(salt)+len(iv)+len(ct))
+		legacy = append(legacy, legacyHeader...)
+		legacy = append(legacy, salt...)
+		legacy = append(legacy, iv...)
+		legacy = append(legacy, ct...)
+
+		for _, format := range []string{backup.FormatAuto, backup.FormatStratum} {
+			parsed, skipped, err := backup.Parse(
+				legacy,
+				format,
+				func() (string, error) { return password, nil },
+			)
+			if err != nil {
+				t.Fatalf("Parse(legacy stratum %s) failed: %v", format, err)
+			}
+
+			if len(skipped) != 0 || len(parsed) != len(entries) {
+				t.Fatalf(
+					"got %d entries (skipped %d), want %d",
+					len(parsed),
+					len(skipped),
+					len(entries),
+				)
+			}
+		}
+
+		if _, _, err := backup.Parse(legacy, backup.FormatStratum, func() (string, error) { return wrongPassword, nil }); err == nil {
+			t.Fatal("expected error for wrong password on legacy backup")
+		}
+	})
+}
 
 func TestEnteEncryptedBackupRoundTrip(t *testing.T) {
 	t.Parallel()
@@ -71,7 +244,7 @@ func TestEnteEncryptedBackupRoundTrip(t *testing.T) {
 	t.Run("rejects wrong password", func(t *testing.T) {
 		t.Parallel()
 
-		if _, _, err := backup.Parse(data, backup.FormatEnte, func() (string, error) { return "wrong", nil }); err == nil {
+		if _, _, err := backup.Parse(data, backup.FormatEnte, func() (string, error) { return wrongPassword, nil }); err == nil {
 			t.Fatal("expected error for wrong password")
 		}
 	})
@@ -221,7 +394,7 @@ func TestAndOTPEncryptedAndFiltering(t *testing.T) {
 	t.Run("rejects wrong password", func(t *testing.T) {
 		t.Parallel()
 
-		if _, _, err := backup.Parse(enc, backup.FormatAndOTP, func() (string, error) { return "wrong", nil }); err == nil {
+		if _, _, err := backup.Parse(enc, backup.FormatAndOTP, func() (string, error) { return wrongPassword, nil }); err == nil {
 			t.Fatal("expected error for wrong password")
 		}
 	})

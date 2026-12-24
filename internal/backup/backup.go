@@ -407,6 +407,10 @@ func detectFormat(data []byte) (string, error) {
 		return FormatFob, nil
 	}
 
+	if isEncryptedStratum(data) {
+		return FormatStratum, nil
+	}
+
 	if isEncryptedAndOTP(data) || bytes.HasPrefix(data, []byte("[")) {
 		return FormatAndOTP, nil
 	}

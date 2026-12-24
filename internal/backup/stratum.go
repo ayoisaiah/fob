@@ -1,11 +1,37 @@
 package backup
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha1"
 	"math"
 	"slices"
 	"strings"
 
+	"golang.org/x/crypto/argon2"
+
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/cryptox"
+)
+
+const (
+	stratumHeaderStrong = "AUTHENTICATORPRO"
+	stratumHeaderLegacy = "AuthenticatorPro"
+	stratumHeaderLen    = 16
+	stratumSaltLen      = 16
+	stratumIVLen        = 12
+	stratumTagLen       = 16
+	stratumKeyLen       = 32
+	stratumArgon2MemKiB = 64 << 10 // 64 MiB
+	stratumArgon2Time   = 3
+	stratumArgon2Thread = 4
+
+	stratumLegacySaltLen = 20
+	stratumLegacyIVLen   = 16
+	stratumLegacyIter    = 64_000
 )
 
 // Stratum uses numeric OTP type IDs starting at one (index 3 is unused mOTP).
@@ -36,13 +62,44 @@ var stratumFormat = Format{
 
 		return checkYandexExport(e)
 	},
-	Parse: func(data []byte, _ PasswordFunc) ([]account.Entry, []SkippedEntry, error) {
-		return parseStratumBackup(data)
-	},
-	Write: formatStratumBackup,
+	Parse:   parseStratumBackup,
+	Write:   formatStratumBackup,
+	Encrypt: encryptStratumBackup,
 }
 
-func parseStratumBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
+func isEncryptedStratum(data []byte) bool {
+	if bytes.HasPrefix(data, []byte(stratumHeaderStrong)) {
+		return len(data) >= stratumHeaderLen+stratumSaltLen+stratumIVLen+stratumTagLen
+	}
+
+	if bytes.HasPrefix(data, []byte(stratumHeaderLegacy)) {
+		return len(data) >= stratumHeaderLen+stratumLegacySaltLen+stratumLegacyIVLen+aes.BlockSize
+	}
+
+	return false
+}
+
+func parseStratumBackup(
+	data []byte,
+	passwordFn PasswordFunc,
+) ([]account.Entry, []SkippedEntry, error) {
+	jsonData := data
+
+	if bytes.HasPrefix(data, []byte(stratumHeaderStrong)) ||
+		bytes.HasPrefix(data, []byte(stratumHeaderLegacy)) {
+		if passwordFn == nil {
+			return nil, nil, errEncStratumUnsup
+		}
+
+		var err error
+
+		jsonData, err = decryptStratumBackup(data, passwordFn)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer clear(jsonData)
+	}
+
 	var backup struct {
 		Authenticators []struct {
 			Counter   *uint64
@@ -56,7 +113,7 @@ func parseStratumBackup(data []byte) ([]account.Entry, []SkippedEntry, error) {
 			Algorithm int
 		}
 	}
-	if unmarshalBackupJSON(data, &backup) != nil || backup.Authenticators == nil {
+	if unmarshalBackupJSON(jsonData, &backup) != nil || backup.Authenticators == nil {
 		return nil, nil, errInvalidStratumJSON
 	}
 
@@ -162,4 +219,156 @@ func formatStratumBackup(entries []account.Entry) ([]byte, error) {
 	}
 
 	return marshalIndentedJSON(out)
+}
+
+func decryptStratumBackup(data []byte, passwordFn PasswordFunc) ([]byte, error) {
+	isStrong := bytes.HasPrefix(data, []byte(stratumHeaderStrong))
+	if isStrong {
+		if len(data) < stratumHeaderLen+stratumSaltLen+stratumIVLen+stratumTagLen {
+			return nil, errInvalidEncStratum
+		}
+	} else {
+		minLen := stratumHeaderLen + stratumLegacySaltLen + stratumLegacyIVLen + aes.BlockSize
+		if len(data) < minLen {
+			return nil, errInvalidEncStratum
+		}
+	}
+
+	password, err := passwordFn()
+	if err != nil {
+		return nil, err
+	}
+
+	if password == "" {
+		return nil, errBackupPasswordEmpty
+	}
+
+	if isStrong {
+		return decryptStratumStrong(data, password)
+	}
+
+	return decryptStratumLegacy(data, password)
+}
+
+func decryptStratumStrong(data []byte, password string) ([]byte, error) {
+	saltEnd := stratumHeaderLen + stratumSaltLen
+	ivEnd := saltEnd + stratumIVLen
+	salt := data[stratumHeaderLen:saltEnd]
+	iv := data[saltEnd:ivEnd]
+	ciphertext := data[ivEnd:]
+
+	key := argon2.IDKey(
+		[]byte(password),
+		salt,
+		stratumArgon2Time,
+		stratumArgon2MemKiB,
+		stratumArgon2Thread,
+		stratumKeyLen,
+	)
+	defer clear(key)
+
+	plaintext, err := cryptox.OpenDetached(key, iv, ciphertext, nil)
+	if err != nil {
+		return nil, errStratumDecryptFailed
+	}
+
+	return plaintext, nil
+}
+
+func decryptStratumLegacy(data []byte, password string) ([]byte, error) {
+	saltEnd := stratumHeaderLen + stratumLegacySaltLen
+	ivEnd := saltEnd + stratumLegacyIVLen
+	salt := data[stratumHeaderLen:saltEnd]
+	iv := data[saltEnd:ivEnd]
+	ciphertext := data[ivEnd:]
+
+	if len(ciphertext)%aes.BlockSize != 0 {
+		return nil, errInvalidEncStratum
+	}
+
+	key, err := pbkdf2.Key(sha1.New, password, salt, stratumLegacyIter, stratumKeyLen)
+	if err != nil {
+		return nil, errStratumDeriveKey.Wrap(err)
+	}
+	defer clear(key)
+
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, errStratumDecryptFailed
+	}
+
+	plaintext := make([]byte, len(ciphertext))
+	cipher.NewCBCDecrypter(block, iv).CryptBlocks(plaintext, ciphertext)
+
+	unpadded, ok := pkcs7Unpad(plaintext, aes.BlockSize)
+	if !ok {
+		clear(plaintext)
+		return nil, errStratumDecryptFailed
+	}
+
+	return unpadded, nil
+}
+
+func encryptStratumBackup(entries []account.Entry, password string) ([]byte, error) {
+	if password == "" {
+		return nil, errBackupPasswordEmpty
+	}
+
+	plaintext, err := formatStratumBackup(entries)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(plaintext)
+
+	salt := make([]byte, stratumSaltLen)
+	if _, err := rand.Read(salt); err != nil {
+		return nil, errStratumGenSalt.Wrap(err)
+	}
+
+	key := argon2.IDKey(
+		[]byte(password),
+		salt,
+		stratumArgon2Time,
+		stratumArgon2MemKiB,
+		stratumArgon2Thread,
+		stratumKeyLen,
+	)
+	defer clear(key)
+
+	iv, ciphertext, err := cryptox.SealDetached(key, plaintext, nil)
+	if err != nil {
+		return nil, errStratumEncrypt.Wrap(err)
+	}
+
+	headerLen := stratumHeaderLen + stratumSaltLen + stratumIVLen
+	out := make([]byte, headerLen, headerLen+len(ciphertext))
+	copy(out[:stratumHeaderLen], stratumHeaderStrong)
+	copy(out[stratumHeaderLen:stratumHeaderLen+stratumSaltLen], salt)
+	copy(out[stratumHeaderLen+stratumSaltLen:headerLen], iv)
+
+	return append(out, ciphertext...), nil
+}
+
+func pkcs7Unpad(data []byte, blockSize int) ([]byte, bool) {
+	if len(data) == 0 || len(data)%blockSize != 0 {
+		return nil, false
+	}
+
+	padByte := data[len(data)-1]
+
+	padLen := int(padByte)
+	if padLen == 0 || padLen > blockSize || padLen > len(data) {
+		return nil, false
+	}
+
+	var bad byte
+	for _, b := range data[len(data)-padLen:] {
+		bad |= b ^ padByte
+	}
+
+	if bad != 0 {
+		return nil, false
+	}
+
+	return data[:len(data)-padLen], true
 }
