@@ -128,4 +128,19 @@ defaults:
 	if _, err := config.Load(""); err == nil {
 		t.Fatal("expected error for invalid theme")
 	}
+
+	// Bare 0 duration and mixed-case keys must still work.
+	zeroAndCase := "Auto_Lock: 0\nClipboard_Clear: \"0\"\nDEFAULTS:\n  DIGITS: 7\n"
+	if err := os.WriteFile(c.Paths.Config, []byte(zeroAndCase), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	parsed, err := config.Load("")
+	if err != nil {
+		t.Fatalf("Load bare 0 and mixed-case keys: %v", err)
+	}
+
+	if parsed.AutoLock != 0 || parsed.ClipboardClear != 0 || parsed.Defaults.Digits != 7 {
+		t.Fatalf("unexpected parsed config: %+v", parsed)
+	}
 }

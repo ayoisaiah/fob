@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/adrg/xdg"
-	"github.com/spf13/viper"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/ayoisaiah/fob/internal/account"
 )
@@ -43,17 +43,80 @@ type AppPaths struct {
 
 // Config holds application settings and resolved paths.
 type Config struct {
-	Paths            *AppPaths     `mapstructure:"-"`
-	VaultName        string        `mapstructure:"-"`
-	DefaultVaultName string        `mapstructure:"default_vault"`
-	Theme            string        `mapstructure:"theme"`
-	Defaults         account.Entry `mapstructure:"defaults"`
-	AutoLock         time.Duration `mapstructure:"auto_lock"`
-	ClipboardClear   time.Duration `mapstructure:"clipboard_clear"`
-	MinValidity      time.Duration `mapstructure:"min_validity"`
-	Icons            bool          `mapstructure:"icons"`
-	SearchOnStart    bool          `mapstructure:"search_on_start"`
-	PrivacyMode      bool          `mapstructure:"privacy_mode"`
+	Paths            *AppPaths
+	VaultName        string
+	DefaultVaultName string
+	Theme            string
+	Defaults         account.Entry
+	AutoLock         time.Duration
+	ClipboardClear   time.Duration
+	MinValidity      time.Duration
+	Icons            bool
+	SearchOnStart    bool
+	PrivacyMode      bool
+}
+
+type rawDefaults struct {
+	Algorithm string `yaml:"algorithm"`
+	Digits    int    `yaml:"digits"`
+	Period    int    `yaml:"period"`
+}
+
+//nolint:tagliatelle // Config file uses snake_case keys.
+type rawConfig struct {
+	DefaultVault   string       `yaml:"default_vault"`
+	Theme          string       `yaml:"theme"`
+	Defaults       rawDefaults  `yaml:"defaults"`
+	AutoLock       yamlDuration `yaml:"auto_lock"`
+	ClipboardClear yamlDuration `yaml:"clipboard_clear"`
+	MinValidity    yamlDuration `yaml:"min_validity"`
+	Icons          bool         `yaml:"icons"`
+	SearchOnStart  bool         `yaml:"search_on_start"`
+	PrivacyMode    bool         `yaml:"privacy_mode"`
+}
+
+type yamlDuration time.Duration
+
+func (d *yamlDuration) UnmarshalYAML(value *yaml.Node) error {
+	var raw string
+	if err := value.Decode(&raw); err != nil {
+		return err
+	}
+
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "0" {
+		*d = 0
+		return nil
+	}
+
+	parsed, err := time.ParseDuration(raw)
+	if err != nil {
+		return err
+	}
+
+	*d = yamlDuration(parsed)
+
+	return nil
+}
+
+// lowercaseMappingKeys preserves Viper's case-insensitive key matching.
+func lowercaseMappingKeys(node *yaml.Node) {
+	if node == nil {
+		return
+	}
+
+	if node.Kind == yaml.MappingNode {
+		for i := 0; i < len(node.Content); i += 2 {
+			node.Content[i].Value = strings.ToLower(node.Content[i].Value)
+			lowercaseMappingKeys(node.Content[i+1])
+		}
+
+		return
+	}
+
+	for _, child := range node.Content {
+		lowercaseMappingKeys(child)
+	}
 }
 
 func loadPaths() (*AppPaths, error) {
@@ -85,31 +148,55 @@ func Load(vaultName string) (*Config, error) {
 		return nil, err
 	}
 
-	c := &Config{
-		Paths:          paths,
-		VaultName:      DefaultVault,
+	raw := rawConfig{
+		DefaultVault:   DefaultVault,
 		Theme:          ThemeAuto,
-		AutoLock:       DefaultAutoLock,
-		ClipboardClear: DefaultClipboardClear,
-		MinValidity:    DefaultMinValidity,
-		Defaults: account.Entry{
-			Algorithm: account.AlgoSHA1,
+		Icons:          true,
+		AutoLock:       yamlDuration(DefaultAutoLock),
+		ClipboardClear: yamlDuration(DefaultClipboardClear),
+		MinValidity:    yamlDuration(DefaultMinValidity),
+		Defaults: rawDefaults{
+			Algorithm: string(account.AlgoSHA1),
 			Digits:    account.DefaultDigits,
 			Period:    account.DefaultPeriod,
 		},
 	}
 
-	v := viper.New()
-	v.SetConfigFile(paths.Config)
-	v.SetConfigType("yaml")
-	setupViper(v)
+	if data, err := os.ReadFile(paths.Config); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("%w: %w", errReadConfig, err)
+		}
+	} else if strings.TrimSpace(string(data)) != "" {
+		var doc yaml.Node
+		if err := yaml.Unmarshal(data, &doc); err != nil {
+			return nil, fmt.Errorf("%w: %w", errReadConfig, err)
+		}
 
-	if err := v.ReadInConfig(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%w: %w", errReadConfig, err)
+		if doc.Kind != 0 {
+			lowercaseMappingKeys(&doc)
+
+			if err := doc.Decode(&raw); err != nil {
+				return nil, fmt.Errorf("%w: %w", errReadConfig, err)
+			}
+		}
 	}
 
-	if err := v.Unmarshal(c); err != nil {
-		return nil, fmt.Errorf("%w: %w", errReadConfig, err)
+	c := &Config{
+		Paths:            paths,
+		VaultName:        DefaultVault,
+		DefaultVaultName: raw.DefaultVault,
+		Theme:            raw.Theme,
+		AutoLock:         time.Duration(raw.AutoLock),
+		ClipboardClear:   time.Duration(raw.ClipboardClear),
+		MinValidity:      time.Duration(raw.MinValidity),
+		Icons:            raw.Icons,
+		SearchOnStart:    raw.SearchOnStart,
+		PrivacyMode:      raw.PrivacyMode,
+		Defaults: account.Entry{
+			Algorithm: account.Algorithm(raw.Defaults.Algorithm),
+			Digits:    raw.Defaults.Digits,
+			Period:    raw.Defaults.Period,
+		},
 	}
 
 	if err := validateDurations(c); err != nil {
@@ -166,30 +253,36 @@ func EnsureConfigFile(path string) (bool, error) {
 		return false, fmt.Errorf("%w: %w", errWriteConfig, err)
 	}
 
-	v := viper.New()
-	v.SetConfigFile(path)
-	v.SetConfigType("yaml")
-	setupViper(v)
+	const defaultConfigFilePerm = 0o600
 
-	if err := v.WriteConfig(); err != nil {
+	defaultYAML := fmt.Sprintf(
+		"auto_lock: %s\n"+
+			"clipboard_clear: %s\n"+
+			"default_vault: %s\n"+
+			"defaults:\n"+
+			"  algorithm: %s\n"+
+			"  digits: %d\n"+
+			"  period: %d\n"+
+			"icons: true\n"+
+			"min_validity: %s\n"+
+			"privacy_mode: false\n"+
+			"search_on_start: false\n"+
+			"theme: %s\n",
+		DefaultAutoLock,
+		DefaultClipboardClear,
+		DefaultVault,
+		account.AlgoSHA1,
+		account.DefaultDigits,
+		account.DefaultPeriod,
+		DefaultMinValidity,
+		ThemeAuto,
+	)
+
+	if err := os.WriteFile(path, []byte(defaultYAML), defaultConfigFilePerm); err != nil {
 		return false, fmt.Errorf("%w: %w", errWriteConfig, err)
 	}
 
 	return true, nil
-}
-
-func setupViper(v *viper.Viper) {
-	v.SetDefault("default_vault", DefaultVault)
-	v.SetDefault("theme", ThemeAuto)
-	v.SetDefault("icons", true)
-	v.SetDefault("search_on_start", false)
-	v.SetDefault("privacy_mode", false)
-	v.SetDefault("auto_lock", DefaultAutoLock.String())
-	v.SetDefault("clipboard_clear", DefaultClipboardClear.String())
-	v.SetDefault("min_validity", DefaultMinValidity.String())
-	v.SetDefault("defaults.digits", account.DefaultDigits)
-	v.SetDefault("defaults.period", account.DefaultPeriod)
-	v.SetDefault("defaults.algorithm", account.AlgoSHA1)
 }
 
 func normalizeTheme(raw string) (string, error) {
