@@ -762,27 +762,25 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		if m.screen == screenLocked {
+
+		switch m.screen {
+		case screenLocked:
 			m.password.SetWidth(passwordWidth(m.width))
 			m.password.SetCursor(m.password.Position())
+		case screenSwitcher:
+			if m.switcher != nil {
+				m.switcher.scroll(m.height)
 
-			return m, nil
-		}
-
-		if m.screen == screenSwitcher && m.switcher != nil {
-			m.switcher.scroll(m.height)
-
-			if m.switcher.needsPassword {
-				m.switcher.password.SetWidth(passwordWidth(m.width))
-				m.switcher.password.SetCursor(m.switcher.password.Position())
+				if m.switcher.needsPassword {
+					m.switcher.password.SetWidth(passwordWidth(m.width))
+					m.switcher.password.SetCursor(m.switcher.password.Position())
+				}
 			}
-
-			return m, nil
-		}
-
-		if m.screen == screenEdit && m.edit != nil {
-			m.edit.resize(m.width)
-			return m, nil
+		case screenEdit:
+			if m.edit != nil {
+				m.edit.resize(m.width)
+			}
+		case screenList, screenDelete, screenQR:
 		}
 
 		queryPad := searchInputPadding

@@ -398,4 +398,11 @@ func TestTUIQROverlay(t *testing.T) {
 			m.qr,
 		)
 	}
+
+	// Resizing while locked must still update the search box width.
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+
+	if got, want := m.query.Width(), 120-searchInputPadding; got != want {
+		t.Fatalf("query width after resize while locked = %d, want %d", got, want)
+	}
 }
