@@ -4,19 +4,19 @@
 
 ## Supported formats
 
-| Format | Aliases | Encrypted Export |
-| --- | --- | --- |
-| `fob` | — | Yes (default) |
-| `aegis` | — | Yes (default) |
-| `andotp` | — | Yes (default) |
-| `ente` | `ente-auth` | Yes (default) |
-| `otpauth` | `uri` | No |
-| `stratum` | `authenticator-pro` | No |
-| `2fas` | `twofas` | No |
-| `bitwarden` | — | No |
-| `freeotp` | `freeotp+`, `freeotp-plus` | No |
-| `keepassxc` | `keepass` | No |
-| `google` | `otpauth-migration` | No |
+| Format | Aliases | Encrypted Export | Export types |
+| --- | --- | --- | --- |
+| `fob` | — | Yes (default) | TOTP, HOTP, Steam, Yandex |
+| `aegis` | — | Yes (default) | TOTP, HOTP, Steam, Yandex |
+| `andotp` | — | Yes (default) | TOTP, HOTP, Steam |
+| `ente` | `ente-auth` | Yes (default) | TOTP, HOTP, Steam |
+| `otpauth` | `uri` | No | TOTP, HOTP, Steam, Yandex |
+| `stratum` | `authenticator-pro` | No | TOTP, HOTP, Steam, Yandex |
+| `2fas` | `twofas` | No | TOTP, HOTP, Steam |
+| `bitwarden` | — | No | TOTP, Steam |
+| `freeotp` | `freeotp+`, `freeotp-plus` | No | TOTP, HOTP |
+| `keepassxc` | `keepass` | No | TOTP, Steam |
+| `google` | `otpauth-migration` | No | TOTP |
 
 Import supports automatic format detection (`--format auto`, the default). Export defaults to `fob`.
 
@@ -95,6 +95,8 @@ When importing or exporting an encrypted backup, `fob` prompts for a backup pass
 
 - Maximum import input size: **32 MiB** per file/stream.
 - Entries using an OTP type unsupported by the target format are refused on export with the account name, type, and a reminder that `fob export` accepts queries to select specific accounts.
+- Aegis and Stratum exports require a 16-byte Yandex key with default OTP settings; Stratum also requires default Steam settings and a 4–16 character Yandex PIN.
+- 2FAS export requires 5-character Steam codes.
 - Bitwarden export is limited to TOTP and default Steam Guard (5 characters, 30 seconds), writing Steam entries as `steam://SECRET`.
 - Maximum issuer and account length: **256** characters each (long names are truncated only for display).
 - `--password-stdin` cannot be used when reading import data from stdin (`-`).

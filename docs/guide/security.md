@@ -34,7 +34,7 @@ Every vault update acquires an exclusive lock file (`<vault>.lock`) and writes c
 
 `fob vault passwd` generates a new data encryption key (DEK), re-encrypts the vault with it, replaces this machine's keychain credential (if enabled), and removes all other keychain slots. Neither the old password nor any earlier keychain credential can open newer versions of the vault.
 
-**What a password change cannot do:** old copies of the vault file (such as backups or synced copies) still open with the old password. If a copy may have been stolen, change the vault password and set up 2FA again on the affected accounts.
+**What a password change cannot do:** old copies of the vault file (such as backups or synced copies) still open with the old password. For a lost machine or if a copy may have been stolen, change the vault password on a trusted machine to rotate the DEK and revoke other keychain slots, and set up 2FA again on the affected accounts.
 
 ## OS keychain trade-offs
 
