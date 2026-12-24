@@ -266,6 +266,10 @@ func readNewEntry(
 			if scanner.Scan() {
 				entry.Secret = strings.TrimSpace(scanner.Text())
 			}
+
+			if err := scanner.Err(); err != nil {
+				return account.Entry{}, false, "", fmt.Errorf("read secret from stdin: %w", err)
+			}
 		}
 	}
 
