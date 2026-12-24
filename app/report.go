@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"text/tabwriter"
 
 	"charm.land/huh/v2"
@@ -33,13 +34,16 @@ type matchOutput struct {
 	Counter   uint64 `json:"counter,omitzero"`
 }
 
-func reportTheme() theme {
-	isDark := true
-	if term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
-		isDark = lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
+var detectDarkBackground = sync.OnceValue(func() bool {
+	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
+		return true
 	}
 
-	return newTheme(isDark)
+	return lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
+})
+
+func reportTheme() theme {
+	return newTheme(detectDarkBackground())
 }
 
 func reportWriter(w io.Writer) *colorprofile.Writer {
