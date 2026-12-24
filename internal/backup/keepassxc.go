@@ -144,12 +144,16 @@ func parseKeePassXCCSV(data []byte) ([]account.Entry, []SkippedEntry, error) {
 }
 
 type keePassXMLFile struct {
+	Meta struct {
+		RecycleBinUUID string `xml:"RecycleBinUUID"`
+	} `xml:"Meta"`
 	Root struct {
 		Group keePassXMLGroup `xml:"Group"`
 	} `xml:"Root"`
 }
 
 type keePassXMLGroup struct {
+	UUID    string            `xml:"UUID"`
 	Entries []keePassXMLEntry `xml:"Entry"`
 	Groups  []keePassXMLGroup `xml:"Group"`
 }
@@ -172,16 +176,22 @@ func parseKeePassXCXML(data []byte) ([]account.Entry, []SkippedEntry, error) {
 		skipped []SkippedEntry
 	)
 
-	collectKeePassXMLGroup(&file.Root.Group, &entries, &skipped)
+	recycleBinUUID := strings.TrimSpace(file.Meta.RecycleBinUUID)
+	collectKeePassXMLGroup(&file.Root.Group, recycleBinUUID, &entries, &skipped)
 
 	return entries, skipped, nil
 }
 
 func collectKeePassXMLGroup(
 	group *keePassXMLGroup,
+	recycleBinUUID string,
 	entries *[]account.Entry,
 	skipped *[]SkippedEntry,
 ) {
+	if recycleBinUUID != "" && strings.TrimSpace(group.UUID) == recycleBinUUID {
+		return
+	}
+
 	for i := range group.Entries {
 		entry, ok, skipEntry, err := parseKeePassXMLEntry(&group.Entries[i], i+1)
 		if err != nil {
@@ -208,7 +218,7 @@ func collectKeePassXMLGroup(
 	}
 
 	for i := range group.Groups {
-		collectKeePassXMLGroup(&group.Groups[i], entries, skipped)
+		collectKeePassXMLGroup(&group.Groups[i], recycleBinUUID, entries, skipped)
 	}
 }
 
@@ -240,6 +250,20 @@ func parseKeePassXMLEntry(
 
 	secret := fields["TimeOtp-Secret-Base32"]
 	if secret == "" {
+		if fields["TimeOtp-Secret-Hex"] != "" {
+			return account.Entry{}, false, name, errors.New("unsupported hex secret encoding")
+		}
+
+		if fields["TimeOtp-Secret-Base64"] != "" {
+			return account.Entry{}, false, name, errors.New("unsupported Base64 secret encoding")
+		}
+
+		for k, v := range fields {
+			if strings.HasPrefix(k, "HmacOtp-") && v != "" {
+				return account.Entry{}, false, name, nil
+			}
+		}
+
 		return account.Entry{}, false, "", nil
 	}
 

@@ -373,3 +373,75 @@ Root,Steam,gamer,pw,,,steam://` + testBackupSecret + `
 		}
 	})
 }
+
+func TestKeePassXCRecycleBinAndUnsupportedFields(t *testing.T) {
+	t.Parallel()
+
+	xmlData := `<?xml version="1.0" encoding="utf-8"?>
+<KeePassFile>
+  <Meta>
+    <RecycleBinUUID>bin-uuid-1234==</RecycleBinUUID>
+  </Meta>
+  <Root>
+    <Group>
+      <UUID>root-uuid</UUID>
+      <Entry>
+        <String><Key>Title</Key><Value>Kept</Value></String>
+        <String><Key>TimeOtp-Secret-Base32</Key><Value>` + testBackupSecret + `</Value></String>
+      </Entry>
+      <Entry>
+        <String><Key>Title</Key><Value>HexEntry</Value></String>
+        <String><Key>TimeOtp-Secret-Hex</Key><Value>48656c6c6f</Value></String>
+      </Entry>
+      <Entry>
+        <String><Key>Title</Key><Value>B64Entry</Value></String>
+        <String><Key>TimeOtp-Secret-Base64</Key><Value>SGVsbG8=</Value></String>
+      </Entry>
+      <Entry>
+        <String><Key>Title</Key><Value>HotpEntry</Value></String>
+        <String><Key>HmacOtp-Secret-Base32</Key><Value>` + testSecondSecret + `</Value></String>
+        <String><Key>HmacOtp-Counter</Key><Value>1</Value></String>
+      </Entry>
+      <Group>
+        <UUID>bin-uuid-1234==</UUID>
+        <Entry>
+          <String><Key>Title</Key><Value>Deleted</Value></String>
+          <String><Key>TimeOtp-Secret-Base32</Key><Value>` + testSecondSecret + `</Value></String>
+        </Entry>
+      </Group>
+    </Group>
+  </Root>
+</KeePassFile>`
+
+	entries, skipped, err := backup.Parse([]byte(xmlData), backup.FormatAuto, nil)
+	if err != nil {
+		t.Fatalf("Parse(keepassxc xml) failed: %v", err)
+	}
+
+	if len(entries) != 1 || entries[0].Issuer != "Kept" {
+		t.Fatalf("got entries %+v, want only Kept", entries)
+	}
+
+	if len(skipped) != 3 {
+		t.Fatalf("got %d skipped entries (%+v), want 3", len(skipped), skipped)
+	}
+
+	wantNames := map[string]bool{
+		"HexEntry":  false,
+		"B64Entry":  false,
+		"HotpEntry": false,
+	}
+	for _, s := range skipped {
+		if _, ok := wantNames[s.Name]; !ok {
+			t.Errorf("unexpected skipped entry %+v", s)
+		}
+
+		wantNames[s.Name] = true
+	}
+
+	for name, seen := range wantNames {
+		if !seen {
+			t.Errorf("expected %s to be reported as skipped", name)
+		}
+	}
+}
