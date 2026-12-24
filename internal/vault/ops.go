@@ -253,13 +253,25 @@ func (v *Vault) Add(entry account.Entry, force bool) error {
 
 // AddBatch validates, normalizes, and stores every entry in one atomic vault update,
 // failing without modifying the vault if any label or secret already exists.
+// Pinned entries are numbered after the destination vault's existing pins,
+// preserving their relative order.
 func (v *Vault) AddBatch(entries []account.Entry) error {
 	return v.update(func(items map[string]account.Entry, _ *[]Slot) error {
+		nextPin := maxPinOrder(items)
+
+		var pins []string
+
 		for i := range entries {
 			if err := stageItem(items, &entries[i], false); err != nil {
 				return err
 			}
+
+			if entries[i].IsPinned() {
+				pins = append(pins, entries[i].Label())
+			}
 		}
+
+		renumberPins(items, pins, nextPin)
 
 		return nil
 	})
@@ -298,18 +310,37 @@ func (v *Vault) Import(entries []account.Entry, strict bool) (ImportResult, erro
 	return res, nil
 }
 
-func stageImport(
-	items map[string]account.Entry,
-	entries []account.Entry,
-) (ImportResult, error) {
-	idx := newBatchIndex(items, len(entries))
-
+func maxPinOrder(items map[string]account.Entry) int {
 	nextPin := 0
 	for k := range items {
 		if items[k].PinOrder > nextPin {
 			nextPin = items[k].PinOrder
 		}
 	}
+
+	return nextPin
+}
+
+// renumberPins preserves source positions independently of input order, breaking ties by input order.
+func renumberPins(items map[string]account.Entry, pins []string, nextPin int) {
+	slices.SortStableFunc(pins, func(a, b string) int {
+		return cmp.Compare(items[a].PinOrder, items[b].PinOrder)
+	})
+
+	for _, label := range pins {
+		nextPin++
+		entry := items[label]
+		entry.PinOrder = nextPin
+		items[label] = entry
+	}
+}
+
+func stageImport(
+	items map[string]account.Entry,
+	entries []account.Entry,
+) (ImportResult, error) {
+	idx := newBatchIndex(items, len(entries))
+	nextPin := maxPinOrder(items)
 
 	var (
 		res  ImportResult
@@ -361,17 +392,7 @@ func stageImport(
 		res.Imported++
 	}
 
-	// Preserve source positions independently of backup order, breaking ties by input order.
-	slices.SortStableFunc(pins, func(a, b string) int {
-		return cmp.Compare(items[a].PinOrder, items[b].PinOrder)
-	})
-
-	for _, label := range pins {
-		nextPin++
-		entry := items[label]
-		entry.PinOrder = nextPin
-		items[label] = entry
-	}
+	renumberPins(items, pins, nextPin)
 
 	return res, nil
 }

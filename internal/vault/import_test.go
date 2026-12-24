@@ -261,4 +261,49 @@ func TestSafeEntryNameStripsControlChars(t *testing.T) {
 	}
 }
 
+func TestAddBatchRenumbersPins(t *testing.T) {
+	t.Parallel()
+
+	v, err := NewVault(filepath.Join(t.TempDir(), "vault.enc"), "test-pass")
+	if err != nil {
+		t.Fatalf("NewVault: %v", err)
+	}
+
+	const (
+		keptLabel  = "Kept"
+		plainLabel = "Unpinned"
+	)
+
+	if err := v.Add(account.Entry{
+		Issuer:   keptLabel,
+		Secret:   testSecret,
+		Digits:   6,
+		Period:   30,
+		PinOrder: 2,
+	}, false); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+
+	batch := []account.Entry{
+		{Issuer: "MovedA", Secret: testSecret4, Digits: 6, Period: 30, PinOrder: 2},
+		{Issuer: "MovedB", Secret: testSecret2, Digits: 6, Period: 30, PinOrder: 1},
+		{Issuer: plainLabel, Secret: testSecret3, Digits: 6, Period: 30, PinOrder: 0},
+	}
+
+	if err := v.AddBatch(batch); err != nil {
+		t.Fatalf("AddBatch: %v", err)
+	}
+
+	for label, want := range map[string]int{
+		keptLabel:  2,
+		"MovedB":   3,
+		"MovedA":   4,
+		plainLabel: 0,
+	} {
+		if got := v.Items[label].PinOrder; got != want {
+			t.Errorf("%s PinOrder = %d, want %d", label, got, want)
+		}
+	}
+}
+
 // loadOrNew opens the vault at path, or returns a new unsaved one if it does not exist.
