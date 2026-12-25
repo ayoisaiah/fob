@@ -33,7 +33,7 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 		return errListArgs
 	}
 
-	cfg, err := commandConfig(cmd)
+	cfg, err := resolveConfig(cmd)
 	if err != nil {
 		return err
 	}

@@ -1,4 +1,4 @@
-//nolint:testpackage // Tests exercise unexported TUI state and commandConfig helper.
+//nolint:testpackage // Tests exercise unexported TUI state and selectedVaultName helper.
 package app
 
 import (
@@ -75,7 +75,7 @@ func TestVaultPrecedence(t *testing.T) {
 				&cli.StringFlag{Name: "vault", Value: config.DefaultVault},
 			},
 			Action: func(_ context.Context, c *cli.Command) error {
-				cfg, err := commandConfig(c)
+				cfg, err := config.Load(selectedVaultName(c))
 				if err != nil {
 					return err
 				}

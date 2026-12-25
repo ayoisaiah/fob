@@ -12,7 +12,7 @@ import (
 	"github.com/ayoisaiah/fob/internal/config"
 )
 
-func TestLoadAndEnsureConfigFile(t *testing.T) {
+func TestLoadCreatesConfigOnce(t *testing.T) {
 	dataHome := t.TempDir()
 	cfgHome := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", dataHome)
@@ -51,14 +51,13 @@ func TestLoadAndEnsureConfigFile(t *testing.T) {
 		t.Fatalf("unexpected entry defaults: %+v", c.Defaults)
 	}
 
-	created, err := config.EnsureConfigFile(c.Paths.Config)
-	if err != nil || !created {
-		t.Fatalf("EnsureConfigFile first call: created=%v err=%v", created, err)
+	if !c.Created {
+		t.Fatal("first Load should create config.yaml")
 	}
 
-	created, err = config.EnsureConfigFile(c.Paths.Config)
-	if err != nil || created {
-		t.Fatalf("EnsureConfigFile second call should be no-op: created=%v err=%v", created, err)
+	again, err := config.Load("")
+	if err != nil || again.Created {
+		t.Fatalf("second Load should reuse config.yaml: %v", err)
 	}
 
 	custom := `
@@ -145,7 +144,7 @@ defaults:
 	}
 }
 
-func TestLoadAndVaultNamesDoNotCreateDirs(t *testing.T) {
+func TestLoadAndVaultNamesDoNotCreateVaultDir(t *testing.T) {
 	dataHome := t.TempDir()
 	cfgHome := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", dataHome)
@@ -161,12 +160,8 @@ func TestLoadAndVaultNamesDoNotCreateDirs(t *testing.T) {
 		t.Fatalf("VaultNames without dirs: names=%v err=%v", names, err)
 	}
 
-	for _, dir := range []string{
-		filepath.Join(dataHome, config.AppName),
-		filepath.Join(cfgHome, config.AppName),
-	} {
-		if _, err := os.Stat(dir); !os.IsNotExist(err) {
-			t.Fatalf("expected %s not to be created, stat err=%v", dir, err)
-		}
+	dir := filepath.Join(dataHome, config.AppName)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("expected %s not to be created, stat err=%v", dir, err)
 	}
 }

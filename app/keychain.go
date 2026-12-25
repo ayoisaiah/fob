@@ -46,7 +46,24 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 		return errKeychainCmdArgs.Fmt(cmd.Name)
 	}
 
-	cfg, err := commandConfig(cmd)
+	if cmd.Name == keychainCmdEnable {
+		return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+			fmt.Fprintln(
+				cmd.ErrWriter,
+				"Note: any program running as you can read the keychain key while your session is unlocked.",
+			)
+
+			if err := v.EnableKeychain(newKeychain()); err != nil {
+				return err
+			}
+
+			fmt.Fprintln(cmd.ErrWriter, "Keychain unlock is enabled.")
+
+			return nil
+		})
+	}
+
+	cfg, err := resolveConfig(cmd)
 	if err != nil {
 		return err
 	}
@@ -77,22 +94,6 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 		}
 
 		fmt.Fprintln(cmd.Writer, "Keychain unlock is enabled.")
-
-	case keychainCmdEnable:
-		return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
-			fmt.Fprintln(
-				cmd.ErrWriter,
-				"Note: any program running as you can read the keychain key while your session is unlocked.",
-			)
-
-			if err := v.EnableKeychain(kc); err != nil {
-				return err
-			}
-
-			fmt.Fprintln(cmd.ErrWriter, "Keychain unlock is enabled.")
-
-			return nil
-		})
 
 	case keychainCmdDisable:
 		v, err := openVault(cmd, cfg.Paths.Vault, true)

@@ -115,16 +115,12 @@ func withVault(
 	create bool,
 	fn func(*config.Config, *vault.Vault) error,
 ) error {
-	cfg, err := commandConfig(cmd)
+	cfg, err := resolveConfig(cmd)
 	if err != nil {
 		return err
 	}
 
-	if create {
-		if _, err := config.EnsureConfigFile(cfg.Paths.Config); err != nil {
-			return err
-		}
-	} else if !vault.Exists(cfg.Paths.Vault) {
+	if !create && !vault.Exists(cfg.Paths.Vault) {
 		return errNoVault(cfg.VaultName)
 	}
 

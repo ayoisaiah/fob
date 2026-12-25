@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/adrg/xdg"
@@ -35,6 +36,7 @@ type AppPaths struct {
 
 // Config holds application settings and resolved paths.
 type Config struct {
+	CreationError    error // Non-fatal when a missing config cannot be created due to permissions.
 	Paths            *AppPaths
 	VaultName        string
 	DefaultVaultName string
@@ -43,6 +45,7 @@ type Config struct {
 	AutoLock         time.Duration
 	ClipboardClear   time.Duration
 	MinValidity      time.Duration
+	Created          bool
 	Icons            bool
 	SearchOnStart    bool
 	PrivacyMode      bool
@@ -129,8 +132,7 @@ func loadPaths() (*AppPaths, error) {
 	}, nil
 }
 
-// Load resolves paths, reads config.yaml if present, validates all settings,
-// and selects vaultName (or default_vault from config when vaultName is empty).
+// Load reads the configuration, creating config.yaml with defaults if missing.
 func Load(vaultName string) (*Config, error) {
 	paths, err := loadPaths()
 	if err != nil {
@@ -151,11 +153,33 @@ func Load(vaultName string) (*Config, error) {
 		},
 	}
 
-	if data, err := os.ReadFile(paths.Config); err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return nil, errReadConfig.Wrap(err)
+	var (
+		created     bool
+		creationErr error
+	)
+
+	data, err := os.ReadFile(paths.Config)
+	if errors.Is(err, os.ErrNotExist) {
+		created, creationErr = createConfigFile(paths.Config)
+		if creationErr != nil && !errors.Is(creationErr, os.ErrPermission) &&
+			!errors.Is(creationErr, syscall.EROFS) {
+			return nil, creationErr
 		}
-	} else if strings.TrimSpace(string(data)) != "" {
+
+		// Use defaults only if the file is still missing after the creation attempt.
+		data, err = os.ReadFile(paths.Config)
+		if creationErr != nil && errors.Is(err, os.ErrNotExist) {
+			err = nil
+		} else {
+			creationErr = nil
+		}
+	}
+
+	if err != nil {
+		return nil, errReadConfig.Wrap(err)
+	}
+
+	if strings.TrimSpace(string(data)) != "" {
 		var doc yaml.Node
 		if err := yaml.Unmarshal(data, &doc); err != nil {
 			return nil, errReadConfig.Wrap(err)
@@ -171,6 +195,8 @@ func Load(vaultName string) (*Config, error) {
 	}
 
 	c := &Config{
+		Created:          created,
+		CreationError:    creationErr,
 		Paths:            paths,
 		VaultName:        DefaultVault,
 		DefaultVaultName: raw.DefaultVault,
@@ -229,15 +255,7 @@ func Load(vaultName string) (*Config, error) {
 	return c, nil
 }
 
-// EnsureConfigFile creates a default config.yaml at path if it does not exist.
-// It returns true when a new file was written.
-func EnsureConfigFile(path string) (bool, error) {
-	if _, err := os.Stat(path); err == nil {
-		return false, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return false, errReadConfig.Wrap(err)
-	}
-
+func createConfigFile(path string) (bool, error) {
 	if err := os.MkdirAll(filepath.Dir(path), privateDirMode); err != nil {
 		return false, errWriteConfig.Wrap(err)
 	}
@@ -267,8 +285,19 @@ func EnsureConfigFile(path string) (bool, error) {
 		ThemeAuto,
 	)
 
-	if err := os.WriteFile(path, []byte(defaultYAML), defaultConfigFilePerm); err != nil {
+	// Another process may have created the file since Load checked it.
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, defaultConfigFilePerm)
+	if errors.Is(err, os.ErrExist) {
+		return false, nil
+	}
+
+	if err != nil {
 		return false, errWriteConfig.Wrap(err)
+	}
+
+	_, writeErr := file.WriteString(defaultYAML)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return false, errWriteConfig.Wrap(errors.Join(err, os.Remove(path)))
 	}
 
 	return true, nil

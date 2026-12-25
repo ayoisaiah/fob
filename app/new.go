@@ -15,7 +15,6 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ayoisaiah/fob/internal/account"
-	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 )
 
@@ -84,17 +83,13 @@ func otpFlags() []cli.Flag {
 }
 
 func newAction(ctx context.Context, cmd *cli.Command) error {
-	cfg, err := commandConfig(cmd)
+	cfg, err := resolveConfig(cmd)
 	if err != nil {
 		return err
 	}
 
 	entry, force, confirmPrompt, err := readNewEntry(ctx, cmd, &cfg.Defaults)
 	if err != nil {
-		return err
-	}
-
-	if _, err := config.EnsureConfigFile(cfg.Paths.Config); err != nil {
 		return err
 	}
 

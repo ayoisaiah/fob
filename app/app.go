@@ -150,17 +150,25 @@ func attachSubcommandUsageHandlers(cmd *cli.Command) {
 	}
 }
 
-func commandConfig(cmd *cli.Command) (*config.Config, error) {
-	var vaultName string
-
-	switch {
-	case cmd.IsSet("vault"):
-		vaultName = cmd.String("vault")
-	case os.Getenv("FOB_VAULT") != "":
-		vaultName = os.Getenv("FOB_VAULT")
+func resolveConfig(cmd *cli.Command) (*config.Config, error) {
+	cfg, err := config.Load(selectedVaultName(cmd))
+	if err != nil {
+		return nil, err
 	}
 
-	return config.Load(vaultName)
+	if cfg.CreationError != nil {
+		printConfigWarning(cmd.ErrWriter, cfg.CreationError)
+	}
+
+	return cfg, nil
+}
+
+func selectedVaultName(cmd *cli.Command) string {
+	if cmd.IsSet("vault") {
+		return cmd.String("vault")
+	}
+
+	return os.Getenv("FOB_VAULT")
 }
 
 func enrollmentCommand(name string) string {

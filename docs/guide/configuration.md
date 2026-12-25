@@ -1,6 +1,8 @@
 # Configuration
 
-`fob` reads optional YAML configuration from `$XDG_CONFIG_HOME/fob/config.yaml`. Read-only commands like `fob ls` do not create `config.yaml` automatically.
+The first command that loads configuration creates `$XDG_CONFIG_HOME/fob/config.yaml` with default settings if the file is missing. This includes `fob ls`, `fob config path`, and `fob config check`. Existing files are preserved.
+
+If permissions or a read-only filesystem prevent creation, fob warns on stderr and uses the built-in defaults. `fob config init` and `fob config edit` require a file and return an error instead. An unreadable or invalid existing file always causes an error.
 
 ## Managing `config.yaml`
 

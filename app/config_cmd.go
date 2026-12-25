@@ -3,7 +3,6 @@ package app
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -65,25 +64,24 @@ func configCheckAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if _, err := os.Stat(cfg.Paths.Config); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			fmt.Fprintf(
-				cmd.ErrWriter,
-				"No config file found (using defaults): %s\n",
-				cfg.Paths.Config,
-			)
-
-			return nil
-		}
-
-		return err
+	if cfg.CreationError != nil {
+		printConfigWarning(cmd.ErrWriter, cfg.CreationError)
+	} else {
+		t := reportTheme()
+		check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Config valid:")
+		fmt.Fprintf(reportWriter(cmd.ErrWriter), "%s %s\n", check, cfg.Paths.Config)
 	}
 
-	t := reportTheme()
-	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Config valid:")
-	fmt.Fprintf(reportWriter(cmd.ErrWriter), "%s %s\n", check, cfg.Paths.Config)
-
 	return nil
+}
+
+func requireConfigFile(vaultName string) (*config.Config, error) {
+	cfg, err := config.Load(vaultName)
+	if err != nil {
+		return nil, err
+	}
+
+	return cfg, cfg.CreationError
 }
 
 func configInitAction(_ context.Context, cmd *cli.Command) error {
@@ -91,17 +89,12 @@ func configInitAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	cfg, err := commandConfig(cmd)
+	cfg, err := requireConfigFile(selectedVaultName(cmd))
 	if err != nil {
 		return err
 	}
 
-	created, err := config.EnsureConfigFile(cfg.Paths.Config)
-	if err != nil {
-		return err
-	}
-
-	if created {
+	if cfg.Created {
 		fmt.Fprintf(cmd.ErrWriter, "Created config file: %s\n", cfg.Paths.Config)
 		return nil
 	}
@@ -116,7 +109,7 @@ func configPathAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	cfg, err := commandConfig(cmd)
+	cfg, err := resolveConfig(cmd)
 	if err != nil {
 		return err
 	}
@@ -131,12 +124,8 @@ func configEditAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	cfg, err := commandConfig(cmd)
+	cfg, err := requireConfigFile(selectedVaultName(cmd))
 	if err != nil {
-		return err
-	}
-
-	if _, err := config.EnsureConfigFile(cfg.Paths.Config); err != nil {
 		return err
 	}
 
@@ -163,7 +152,7 @@ func configEditAction(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	// Re-validate after editing so typos are caught right away.
-	if _, err := config.Load(""); err != nil {
+	if _, err := requireConfigFile(""); err != nil {
 		return errInvalidCfgAfter.Wrap(err)
 	}
 

@@ -55,6 +55,10 @@ func reportWriter(w io.Writer) *colorprofile.Writer {
 	return colorprofile.NewWriter(w, os.Environ())
 }
 
+func printConfigWarning(w io.Writer, err error) {
+	fmt.Fprintf(reportWriter(w), "warning: %v. Using default settings.\n", err)
+}
+
 // PrintSuccess displays the confirmation and the immediate TOTP code.
 func printSuccess(w io.Writer, item *account.Entry, code string) {
 	t := reportTheme()

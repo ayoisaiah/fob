@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,7 +15,7 @@ import (
 	"github.com/ayoisaiah/fob/internal/config"
 )
 
-func TestConfigCommandsAndReadOnlyCommands(t *testing.T) {
+func TestConfigCommandsAndFirstRun(t *testing.T) {
 	xdgConfig := t.TempDir()
 	xdgData := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", xdgConfig)
@@ -35,29 +36,30 @@ func TestConfigCommandsAndReadOnlyCommands(t *testing.T) {
 		return out.String() + errBuf.String(), err
 	}
 
-	// Read-only commands like ls must not create config.yaml.
 	if _, err := run("ls"); err != nil {
 		t.Fatalf("fob ls failed: %v", err)
 	}
 
-	if _, err := os.Stat(cfgPath); !os.IsNotExist(err) {
-		t.Fatalf("fob ls should not create config.yaml, err=%v", err)
+	if err := os.Remove(cfgPath); err != nil {
+		t.Fatalf("expected fob ls to create config.yaml: %v", err)
 	}
 
-	// config path prints the expected path without creating the file.
 	out, err := run("config", "path")
 	if err != nil || strings.TrimSpace(out) != cfgPath {
 		t.Fatalf("fob config path got (%q, %v), want %q", out, err, cfgPath)
 	}
 
-	if _, err := os.Stat(cfgPath); !os.IsNotExist(err) {
-		t.Fatalf("fob config path should not create config.yaml, err=%v", err)
+	if err := os.Remove(cfgPath); err != nil {
+		t.Fatalf("expected config path to create config.yaml: %v", err)
 	}
 
-	// config check reports defaults when config.yaml does not exist yet.
 	out, err = run("config", "check")
-	if err != nil || !strings.Contains(out, "using defaults") {
+	if err != nil || !strings.Contains(out, "Config valid:") {
 		t.Fatalf("fob config check (missing file) got (%q, %v)", out, err)
+	}
+
+	if err := os.Remove(cfgPath); err != nil {
+		t.Fatalf("expected config check to create config.yaml: %v", err)
 	}
 
 	// config init creates config.yaml once and reports existing file on repeat.
@@ -122,5 +124,67 @@ func TestConfigCommandsAndReadOnlyCommands(t *testing.T) {
 		if _, err := run("config", "check"); err == nil {
 			t.Fatal("expected fob config check to fail on invalid config")
 		}
+	}
+}
+
+func TestUnwritableConfig(t *testing.T) {
+	if runtime.GOOS == testOSWindows || os.Geteuid() == 0 {
+		t.Skip("requires Unix permissions enforced for the current user")
+	}
+
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("FOB_VAULT", "")
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+
+	dir := filepath.Join(home, config.AppName)
+	if err := os.Mkdir(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		args string
+		fail bool
+	}{
+		{"ls --json", false},
+		{"config path", false},
+		{"config check", false},
+		{"config init", true},
+		{"config edit", true},
+	} {
+		var out, stderr bytes.Buffer
+
+		cliApp := app.CreateCLIApp(strings.NewReader(""), &out, &stderr)
+
+		err := cliApp.Run(t.Context(), append([]string{config.AppName}, strings.Fields(tc.args)...))
+		if tc.fail {
+			if !errors.Is(err, os.ErrPermission) {
+				t.Fatalf("%v: expected permission error, got %v", tc.args, err)
+			}
+
+			continue
+		}
+
+		if err != nil || !strings.Contains(stderr.String(), "Using default settings") ||
+			strings.Contains(
+				stderr.String(),
+				"Config valid",
+			) || strings.Contains(out.String(), "warning:") {
+			t.Fatalf("%v: err=%v stdout=%q stderr=%q", tc.args, err, out.String(), stderr.String())
+		}
+	}
+
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, config.ConfigFilename), []byte("theme: dark\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := config.Load(""); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("expected unreadable config to fail, got %v", err)
 	}
 }
