@@ -17,8 +17,8 @@ fob new
 Pass a PNG, JPEG, or GIF image containing a QR code directly:
 
 ```sh
-fob new qr.png
-fob new --yes qr.png
+fob new --qr qr.png
+fob new --yes --qr qr.png
 ```
 
 ## From stdin

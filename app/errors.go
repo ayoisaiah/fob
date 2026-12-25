@@ -198,8 +198,8 @@ var (
 		Message:  "enrollment cancelled",
 		ExitCode: exitCancelled,
 	}
-	errSecretAsArg = &apperr.Error{
-		Message:  "passing secrets as command arguments is not allowed; pipe the secret via stdin instead (e.g. 'echo <secret> | fob new github:work')",
+	errNewTooManyArgs = &apperr.Error{
+		Message:  "expected at most one argument (<issuer>[:<account>]); pass secrets via stdin instead (e.g. 'echo <secret> | fob new github:work')",
 		ExitCode: exitUsage,
 	}
 	errNewNonInteractive = &apperr.Error{
@@ -210,8 +210,7 @@ var (
 		Message:  "refusing to save imported authenticator without confirmation in non-interactive mode (use --yes)",
 		ExitCode: exitUsage,
 	}
-	errMissingAfterSave = &apperr.Error{Message: "item '%s' missing immediately after save"}
-	errNewPassStdin     = &apperr.Error{
+	errNewPassStdin = &apperr.Error{
 		Message:  "--password-stdin cannot be used when reading the secret from stdin",
 		ExitCode: exitUsage,
 	}
@@ -224,6 +223,13 @@ var (
 	errAlgoNeedsHOTP    = &apperr.Error{Message: "--algo requires HOTP or TOTP"}
 	errIssuerRequired   = &apperr.Error{Message: "Issuer is required"}
 	errSecretRequired   = &apperr.Error{Message: "Secret Key is required"}
+	errQRPathRequired   = &apperr.Error{
+		Message:  "--qr requires an image file path",
+		ExitCode: exitUsage,
+	}
+	errUnsupportedImage = &apperr.Error{
+		Message: "%s is not a supported image file",
+	}
 
 	// Password file & unlock errors.
 	errPassFileConflict = &apperr.Error{

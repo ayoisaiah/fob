@@ -129,6 +129,13 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Errorf("unexpected error output: %q", errOut)
 	}
 
+	if _, err := os.Stat(filepath.Join(dataHome, config.AppName, config.VaultFilename)); !errors.Is(
+		err,
+		os.ErrNotExist,
+	) {
+		t.Errorf("expected no vault after invalid enrollment, got %v", err)
+	}
+
 	// 3. Enroll two accounts via stdin
 	_, errOut, err = runFob("JBSWY3DPEHPK3PXP\n", "new", "github:work")
 	if err != nil {
@@ -731,14 +738,14 @@ func TestCLI_EndToEnd(t *testing.T) {
 	qrJPG := filepath.Join(tmpDir, "enroll.jpg")
 	writeQR(qrJPG, "otpauth://totp/QRJpeg:bob?secret=GEZDGNBVGY3TQOJQ&issuer=QRJpeg", true)
 
-	out, errOut, err = runFob("", "--vault", "qrtest", "new", "--yes", qrPNG)
+	out, errOut, err = runFob("", "--vault", "qrtest", "new", "--yes", "--qr", qrPNG)
 	if err != nil || !strings.Contains(errOut, "QRApp") {
-		t.Fatalf("fob new qr.png failed: err=%v out=%q errOut=%q", err, out, errOut)
+		t.Fatalf("fob new --qr qr.png failed: err=%v out=%q errOut=%q", err, out, errOut)
 	}
 
-	out, errOut, err = runFob("", "--vault", "qrtest", "new", "--yes", qrJPG)
+	out, errOut, err = runFob("", "--vault", "qrtest", "new", "--yes", "--qr", qrJPG)
 	if err != nil || !strings.Contains(errOut, "QRJpeg") {
-		t.Fatalf("fob new qr.jpg failed: err=%v out=%q errOut=%q", err, out, errOut)
+		t.Fatalf("fob new --qr qr.jpg failed: err=%v out=%q errOut=%q", err, out, errOut)
 	}
 
 	// Export as Google migration URI (single part) and re-import from QR PNG
@@ -752,7 +759,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 	writeQR(migPNG, migLine, false)
 
 	// fob new should reject migration QR with an actionable hint
-	_, errOut, err = runFob("", "--vault", "qrtest", "new", migPNG)
+	_, errOut, err = runFob("", "--vault", "qrtest", "new", "--qr", migPNG)
 	if err == nil || !strings.Contains(errOut, "fob import") {
 		t.Fatalf(
 			"expected fob new to redirect migration QR to fob import, err=%v errOut=%q",

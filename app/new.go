@@ -24,12 +24,19 @@ func newNewCmd() *cli.Command {
 		Aliases:   []string{"add"},
 		Category:  categoryAccounts,
 		Usage:     "Add a new OTP authenticator",
-		ArgsUsage: "[<issuer>[:<account>] | <qr-image>]",
+		ArgsUsage: "[<issuer>[:<account>]]",
 		Description: "Examples:\n" +
 			"  fob new\n" +
 			"  echo <secret> | fob new github:work\n" +
-			"  fob new --yes qr.png",
+			"  fob new --yes --qr qr.png",
 		Flags: append(otpFlags(),
+			&cli.StringFlag{
+				Name:  "qr",
+				Usage: "Read authenticator from a QR code image file",
+				Config: cli.StringConfig{
+					TrimSpace: true,
+				},
+			},
 			&cli.BoolFlag{
 				Name:  flagForceName,
 				Usage: "Overwrite an existing authenticator",
@@ -88,8 +95,19 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	entry, force, confirmPrompt, err := readNewEntry(ctx, cmd, &cfg.Defaults)
+	if cmd.Args().Len() > 1 {
+		return errNewTooManyArgs
+	}
+
+	// Read and confirm the entry before opening or creating the vault so bad
+	// input or a cancelled prompt never creates an empty vault, prompts for a
+	// password unnecessarily, or holds the vault lock during user input.
+	entry, confirmPrompt, err := readEntrySource(ctx, cmd)
 	if err != nil {
+		return err
+	}
+
+	if err := completeNewEntry(cmd, &entry, &cfg.Defaults); err != nil {
 		return err
 	}
 
@@ -131,135 +149,153 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 	}
 	defer v.Lock()
 
-	if err := v.Add(entry, force); err != nil {
+	if err := v.Add(entry, cmd.Bool(flagForceName)); err != nil {
 		return err
 	}
 
-	item, ok := v.Get(entry.Label())
-	if !ok {
-		return errMissingAfterSave.Fmt(entry.Label())
-	}
-
-	code, err := item.GenerateAt(nowFunc())
+	code, err := entry.GenerateAt(nowFunc())
 	if err != nil {
 		return err
 	}
 
-	printSuccess(cmd.ErrWriter, &item, code)
+	printSuccess(cmd.ErrWriter, &entry, code)
 
 	return nil
 }
 
-func applyEnrollmentDefaults(entry, defaults *account.Entry) {
-	if account.SchemeFor(entry.EffectiveType()).FixedAlgo == "" {
-		entry.Digits = cmp.Or(entry.Digits, defaults.Digits)
-		entry.Period = cmp.Or(entry.Period, defaults.Period)
-		entry.Algorithm = cmp.Or(entry.Algorithm, defaults.Algorithm)
+func applyConfiguredDefaults(entry, defaults *account.Entry) {
+	if account.SchemeFor(entry.EffectiveType()).FixedAlgo != "" {
+		return
 	}
 
-	entry.ApplyDefaults()
+	entry.Digits = cmp.Or(entry.Digits, defaults.Digits)
+	entry.Period = cmp.Or(entry.Period, defaults.Period)
+	entry.Algorithm = cmp.Or(entry.Algorithm, defaults.Algorithm)
 }
 
-func readNewEntry(
+func readEntrySource(
 	ctx context.Context,
 	cmd *cli.Command,
-	defaults *account.Entry,
-) (entry account.Entry, force bool, confirmPrompt string, err error) {
-	force = cmd.Bool("force")
-
-	importedFromFile := false
-
-	if cmd.Args().Len() == 1 {
-		path := strings.TrimSpace(cmd.Args().First())
-		if info, statErr := os.Stat(path); statErr == nil && !info.IsDir() {
-			data, readErr := readBoundedFile(path, maxImportBytes)
-			if readErr != nil {
-				return account.Entry{}, false, "", readErr
-			}
-			defer clear(data)
-
-			if otpauth.IsImageData(data) {
-				imgEntry, imgErr := otpauth.DecodeQRImage(data)
-				if imgErr != nil {
-					return account.Entry{}, false, "", imgErr
-				}
-
-				entry = *imgEntry
-
-				importedFromFile = true
-				confirmPrompt = "Import authenticator from image?"
-			}
+) (account.Entry, string, error) {
+	if cmd.IsSet("qr") {
+		path := cmd.String("qr")
+		if path == "" {
+			return account.Entry{}, "", errQRPathRequired
 		}
+
+		entry, err := readQRImageFile(path)
+		if err != nil {
+			return account.Entry{}, "", err
+		}
+
+		return entry, "Import authenticator from image?", nil
+	}
+
+	if cmd.Args().Len() != 0 {
+		return account.Entry{}, "", nil
 	}
 
 	// Explicit pre-confirmation trust boundary: when invoked with no arguments,
 	// `fob new` silently checks the clipboard for an otpauth:// URI or QR image.
 	// Any parsed entry is always shown to the user via confirmPrompt before saving.
-	if cmd.Args().Len() == 0 {
-		clipEntry, clipErr := otpauth.ReadClipboard(ctx, clipboard.Init)
-		if clipErr != nil && !errors.Is(clipErr, otpauth.ErrClipboardEmpty) &&
-			!errors.Is(clipErr, otpauth.ErrClipboardInit) {
-			return account.Entry{}, false, "", clipErr
-		}
-
-		if clipEntry != nil {
-			entry = *clipEntry
-
-			confirmPrompt = "Import authenticator from clipboard?"
-		}
+	entry, err := otpauth.ReadClipboard(ctx, clipboard.Init)
+	if errors.Is(err, otpauth.ErrClipboardEmpty) ||
+		errors.Is(err, otpauth.ErrClipboardInit) {
+		return account.Entry{}, "", nil
 	}
 
-	if !importedFromFile {
-		if rawName := strings.TrimSpace(cmd.Args().First()); rawName != "" {
-			if before, after, found := strings.Cut(rawName, ":"); found {
-				entry.Issuer = strings.TrimSpace(before)
-				entry.Account = strings.TrimSpace(after)
-			} else {
-				entry.Issuer = rawName
-			}
+	if err != nil {
+		return account.Entry{}, "", err
+	}
+
+	if entry == nil {
+		return account.Entry{}, "", nil
+	}
+
+	return *entry, "Import authenticator from clipboard?", nil
+}
+
+func completeNewEntry(
+	cmd *cli.Command,
+	entry, defaults *account.Entry,
+) error {
+	// Positional issuer[:account] overrides the label from --qr/clipboard
+	if arg := strings.TrimSpace(cmd.Args().First()); arg != "" {
+		issuer, acct, found := strings.Cut(arg, ":")
+
+		entry.Issuer = strings.TrimSpace(issuer)
+		if found {
+			entry.Account = strings.TrimSpace(acct)
 		}
 	}
 
 	if err := account.ValidateLabelLength(entry.Issuer, entry.Account); err != nil {
-		return account.Entry{}, false, "", err
+		return err
 	}
 
-	if cmd.Args().Len() > 1 {
-		return account.Entry{}, false, "", errSecretAsArg
-	} else if entry.Secret == "" {
-		if cmd.Bool("password-stdin") {
-			return account.Entry{}, false, "", errNewPassStdin
+	if entry.Secret == "" {
+		secret, err := readSecretFromStdin(cmd)
+		if err != nil {
+			return err
 		}
 
-		if stat, err := os.Stdin.Stat(); err == nil && (stat.Mode()&os.ModeCharDevice) == 0 {
-			scanner := bufio.NewScanner(os.Stdin)
-			if scanner.Scan() {
-				entry.Secret = strings.TrimSpace(scanner.Text())
-			}
+		entry.Secret = secret
+	}
 
-			if err := scanner.Err(); err != nil {
-				return account.Entry{}, false, "", errReadSecretStdin.Wrap(err)
-			}
+	if err := applyOTPFlags(cmd, entry); err != nil {
+		return err
+	}
+
+	applyConfiguredDefaults(entry, defaults)
+
+	if entry.Issuer != "" && entry.Secret != "" {
+		return nil
+	}
+
+	if !isTerminal(os.Stdin) {
+		return errNewNonInteractive
+	}
+
+	return promptNewEntry(entry)
+}
+
+func readQRImageFile(path string) (account.Entry, error) {
+	data, err := readBoundedFile(path, maxImportBytes)
+	if err != nil {
+		return account.Entry{}, err
+	}
+	defer clear(data)
+
+	if !otpauth.IsImageData(data) {
+		return account.Entry{}, errUnsupportedImage.Fmt(path)
+	}
+
+	entry, err := otpauth.DecodeQRImage(data)
+	if err != nil {
+		return account.Entry{}, err
+	}
+
+	return *entry, nil
+}
+
+func readSecretFromStdin(cmd *cli.Command) (string, error) {
+	if cmd.Bool("password-stdin") {
+		return "", errNewPassStdin
+	}
+
+	if stat, err := os.Stdin.Stat(); err == nil &&
+		(stat.Mode()&os.ModeCharDevice) == 0 {
+		scanner := bufio.NewScanner(os.Stdin)
+		if scanner.Scan() {
+			return strings.TrimSpace(scanner.Text()), nil
+		}
+
+		if err := scanner.Err(); err != nil {
+			return "", errReadSecretStdin.Wrap(err)
 		}
 	}
 
-	if err := applyOTPFlags(cmd, &entry); err != nil {
-		return account.Entry{}, false, "", err
-	}
-
-	applyEnrollmentDefaults(&entry, defaults)
-
-	if entry.Issuer == "" || entry.Secret == "" {
-		if !isTerminal(os.Stdin) {
-			return account.Entry{}, false, "", errNewNonInteractive
-		}
-
-		if err := promptNewEntry(&entry); err != nil {
-			return account.Entry{}, false, "", err
-		}
-	}
-
-	return entry, force, confirmPrompt, nil
+	return "", nil
 }
 
 func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
@@ -269,7 +305,8 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 			return err
 		}
 
-		if entryType != entry.EffectiveType() && (entry.Type != "" || entry.Digits != 0) {
+		if entryType != entry.EffectiveType() &&
+			(entry.Type != "" || entry.Digits != 0) {
 			*entry = entryForType(entry, entryType)
 		}
 

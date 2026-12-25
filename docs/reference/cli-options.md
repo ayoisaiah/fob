@@ -36,7 +36,7 @@ Generate the current OTP code (TOTP, HOTP, Steam Guard, or Yandex.Key) for an au
 | `--next` | `-n` | Generate the next code instead of the current one. |
 | `--min-validity <duration>` | | Wait for the next code if remaining validity is shorter. |
 
-### `fob new [<issuer>[:<account>] | <qr-image>]`
+### `fob new [<issuer>[:<account>]]`
 
 Alias: `add`. Add a new authenticator (TOTP, HOTP, Steam Guard, or Yandex.Key).
 
@@ -48,6 +48,7 @@ Alias: `add`. Add a new authenticator (TOTP, HOTP, Steam Guard, or Yandex.Key).
 | `--period <seconds>` | `-p` | Time period in seconds between rotations. |
 | `--counter <n>` | | Initial counter value for HOTP authenticators. |
 | `--pin <pin>` | | PIN for Yandex authenticators. |
+| `--qr <file>` | | Read authenticator from a QR code image file. |
 | `--force` | | Overwrite an existing authenticator. |
 | `--yes` | `-y` | Skip interactive confirmation. |
 

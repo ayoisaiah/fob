@@ -167,7 +167,8 @@ func (m *tuiModel) startAdd() tea.Cmd {
 		}
 	}
 
-	applyEnrollmentDefaults(&entry, &m.settings.defaults)
+	applyConfiguredDefaults(&entry, &m.settings.defaults)
+	entry.ApplyDefaults()
 	ed := newFormState(&entry, &m.theme)
 	ed.creating = true
 	ed.fromClipboard = fromClip
