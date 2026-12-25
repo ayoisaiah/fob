@@ -11,23 +11,23 @@ by tests and aren't built into the `fob` binary. The licence is in `LICENSE.GPL-
 - Stratum: https://github.com/stratumauth/app at `86c4e7c520ce30a21fa2887f1ae484442f06225d`,
   in `Stratum.Test/data/`
 
-| File | Source | Original name |
-| --- | --- | --- |
-| `2fas_4.0.0.2fas` | Aegis | `2fas_authenticator_plain_v3.2fas` |
-| `2fas_5.1.0.2fas` | Aegis | `2fas_authenticator_plain_v4.2fas` |
-| `aegis_encrypted.json` | Aegis | `aegis_encrypted.json` |
-| `aegis_plain.json` | Aegis | `aegis_plain.json` |
-| `andotp_encrypted.bin` | Aegis | `andotp_encrypted.bin` |
-| `andotp_plain.json` | Aegis | `andotp_plain.json` |
-| `bitwarden.json` | Aegis | `bitwarden.json` |
-| `bitwarden_authenticator.json` | Stratum | `bitwardenauthenticator.json` |
-| `ente_encrypted.json` | Stratum | `ente.encrypted.json` |
-| `ente_plain.txt` | Aegis | `ente_auth.txt` |
-| `freeotp_plus.json` | Aegis | `freeotp_plus.json` |
-| `google_authenticator.txt` | Stratum | `googleauthenticator.txt` |
-| `keepassxc.xml` | Stratum | `keepass.recyclebin.kdbx` (changed, see below) |
-| `otpauth.txt` | Aegis | `plain.txt` |
-| `stratum.json` | Aegis | `stratum_plain.json` |
+| File                           | Source  | Original name                                  |
+| ------------------------------ | ------- | ---------------------------------------------- |
+| `2fas_4.0.0.2fas`              | Aegis   | `2fas_authenticator_plain_v3.2fas`             |
+| `2fas_5.1.0.2fas`              | Aegis   | `2fas_authenticator_plain_v4.2fas`             |
+| `aegis_encrypted.json`         | Aegis   | `aegis_encrypted.json`                         |
+| `aegis_plain.json`             | Aegis   | `aegis_plain.json`                             |
+| `andotp_encrypted.bin`         | Aegis   | `andotp_encrypted.bin`                         |
+| `andotp_plain.json`            | Aegis   | `andotp_plain.json`                            |
+| `bitwarden.json`               | Aegis   | `bitwarden.json`                               |
+| `bitwarden_authenticator.json` | Stratum | `bitwardenauthenticator.json`                  |
+| `ente_encrypted.json`          | Stratum | `ente.encrypted.json`                          |
+| `ente_plain.txt`               | Aegis   | `ente_auth.txt`                                |
+| `freeotp_plus.json`            | Aegis   | `freeotp_plus.json`                            |
+| `google_authenticator.txt`     | Stratum | `googleauthenticator.txt`                      |
+| `keepassxc.xml`                | Stratum | `keepass.recyclebin.kdbx` (changed, see below) |
+| `otpauth.txt`                  | Aegis   | `plain.txt`                                    |
+| `stratum.json`                 | Aegis   | `stratum_plain.json`                           |
 
 ## Notes
 
@@ -40,5 +40,3 @@ by tests and aren't built into the `fob` binary. The licence is in `LICENSE.GPL-
   the same thing in its tests. Import the counter as it is.
 - The Google file includes an account called `Long:Period`. Google's format can't store its
   60-second period, so it reads as 30 seconds.
-- Expected codes were worked out with a separate Python script, not with `fob`. They weren't
-  read from the original apps.
