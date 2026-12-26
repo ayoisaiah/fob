@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 
@@ -115,6 +116,10 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
+	if entry.EffectiveType() == account.TypeHOTP && entry.Counter == math.MaxUint64 {
+		return errInvalidHOTPCounter
+	}
+
 	if confirmPrompt != "" && !cmd.Bool(flagYesName) {
 		detail := fmt.Sprintf("Period: %ds", entry.Period)
 		if !entry.IsTimeBased() {
@@ -147,20 +152,48 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+
 	defer v.Lock()
+
+	now := nowFunc()
+	if entry.IsTimeBased() && cfg.MinValidity > 0 {
+		now, err = waitForMinValidity(
+			ctx,
+			cmd.ErrWriter,
+			[]account.Entry{entry},
+			now,
+			cfg.MinValidity,
+		)
+		if err != nil {
+			return err
+		}
+	}
+
+	code, err := entry.GenerateAt(now)
+	if err != nil {
+		return err
+	}
+
+	// Enrollment delivers the current code on stdout even if copying fails.
+	if entry.EffectiveType() == account.TypeHOTP {
+		entry.Counter++
+	}
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	if err := v.Add(entry, cmd.Bool(flagForceName)); err != nil {
 		return err
 	}
 
-	code, err := entry.GenerateAt(nowFunc())
-	if err != nil {
-		return err
+	printSuccess(cmd.ErrWriter, &entry)
+
+	if err := writeClipboard(code); err == nil && cfg.ClipboardClear > 0 {
+		scheduleClearOrWarn(cmd.ErrWriter, code, cfg.ClipboardClear)
 	}
 
-	printSuccess(cmd.ErrWriter, &entry, code)
-
-	return nil
+	return printCode(cmd.Writer, code)
 }
 
 func applyConfiguredDefaults(entry, defaults *account.Entry) {

@@ -59,26 +59,30 @@ func printConfigWarning(w io.Writer, err error) {
 	fmt.Fprintf(reportWriter(w), "warning: %v. Using default settings.\n", err)
 }
 
-// PrintSuccess displays the confirmation and the immediate TOTP code.
-func printSuccess(w io.Writer, item *account.Entry, code string) {
+// printSuccess displays the enrollment confirmation.
+func printSuccess(w io.Writer, item *account.Entry) {
 	t := reportTheme()
 	styleSuccess := lipgloss.NewStyle().Foreground(t.code).Bold(true)
-	styleCode := lipgloss.NewStyle().Foreground(t.accentColor).Bold(true)
 
 	w = reportWriter(w)
 	check := styleSuccess.Render("✓ Added")
-	name := styleSuccess.Render(item.Issuer)
+	name := styleSuccess.Render(item.Label())
 
-	if item.Account != "" {
-		acct := t.dim.Render(fmt.Sprintf("(%s)", item.Account))
-		fmt.Fprintf(w, "%s %s %s\n", check, name, acct)
-	} else {
-		fmt.Fprintf(w, "%s %s\n", check, name)
+	fmt.Fprintf(w, "%s %s\n", check, name)
+}
+
+func printCode(w io.Writer, code string) error {
+	if f, ok := w.(*os.File); ok && isTerminal(f) {
+		style := lipgloss.NewStyle().Foreground(reportTheme().accentColor).Bold(true)
+		code = style.Render(otp.FormatCode(code))
+		w = reportWriter(w)
 	}
 
-	if code != "" {
-		fmt.Fprintf(w, "  %s\n", styleCode.Render(otp.FormatCode(code)))
+	if _, err := fmt.Fprintln(w, code); err != nil {
+		return fmt.Errorf("write code: %w", err)
 	}
+
+	return nil
 }
 
 // PrintCopied displays a clipboard copy confirmation.

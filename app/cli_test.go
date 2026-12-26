@@ -59,6 +59,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 	buildCmd := exec.Command(
 		"go",
 		"build",
+		"-tags=fob_e2e",
 		"-ldflags",
 		"-X github.com/ayoisaiah/fob/app.VersionString=v0.1.0-test",
 		"-o",
@@ -137,13 +138,13 @@ func TestCLI_EndToEnd(t *testing.T) {
 	}
 
 	// 3. Enroll two accounts via stdin
-	_, errOut, err = runFob("JBSWY3DPEHPK3PXP\n", "new", "github:work")
+	out, errOut, err = runFob("JBSWY3DPEHPK3PXP\n", "new", "github:work")
 	if err != nil {
 		t.Fatalf("new github:work failed: %v", err)
 	}
 
-	if !strings.Contains(errOut, "github") || !strings.Contains(errOut, "work") {
-		t.Errorf("unexpected new output: %q", errOut)
+	if code := strings.TrimSpace(out); len(code) != 6 || !strings.Contains(errOut, "github:work") {
+		t.Errorf("unexpected new output: out=%q errOut=%q", out, errOut)
 	}
 
 	_, _, err = runFob("GEZDGNBVGY3TQOJQ\n", "new", "github:personal")
@@ -739,12 +740,12 @@ func TestCLI_EndToEnd(t *testing.T) {
 	writeQR(qrJPG, "otpauth://totp/QRJpeg:bob?secret=GEZDGNBVGY3TQOJQ&issuer=QRJpeg", true)
 
 	out, errOut, err = runFob("", "--vault", "qrtest", "new", "--yes", "--qr", qrPNG)
-	if err != nil || !strings.Contains(errOut, "QRApp") {
+	if err != nil || len(strings.TrimSpace(out)) != 6 || !strings.Contains(errOut, "QRApp") {
 		t.Fatalf("fob new --qr qr.png failed: err=%v out=%q errOut=%q", err, out, errOut)
 	}
 
 	out, errOut, err = runFob("", "--vault", "qrtest", "new", "--yes", "--qr", qrJPG)
-	if err != nil || !strings.Contains(errOut, "QRJpeg") {
+	if err != nil || len(strings.TrimSpace(out)) != 6 || !strings.Contains(errOut, "QRJpeg") {
 		t.Fatalf("fob new --qr qr.jpg failed: err=%v out=%q errOut=%q", err, out, errOut)
 	}
 

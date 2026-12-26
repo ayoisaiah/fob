@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -267,6 +268,9 @@ func waitForMinValidity(
 
 	deadline := now.Add(longest)
 
+	errFile, ok := errW.(*os.File)
+	isTTY := ok && isTerminal(errFile)
+
 	for {
 		var wait time.Duration
 
@@ -288,13 +292,25 @@ func waitForMinValidity(
 		}
 
 		if errW != nil {
-			fmt.Fprintln(errW, localize.Tf("tui.toast.waiting_next", map[string]any{
+			msg := localize.Tf("tui.toast.waiting_next", map[string]any{
 				templateSeconds: ceilSeconds(wait),
-			}))
+			})
+
+			if isTTY {
+				fmt.Fprintf(errW, "\r%s", msg)
+			} else {
+				fmt.Fprintln(errW, msg)
+			}
 		}
 
-		if err := sleepFunc(ctx, wait); err != nil {
-			return now, err
+		sleepErr := sleepFunc(ctx, wait)
+
+		if isTTY {
+			fmt.Fprint(errW, "\r\033[K")
+		}
+
+		if sleepErr != nil {
+			return now, sleepErr
 		}
 
 		now = nowFunc()

@@ -348,8 +348,14 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 		t.Fatalf("override copy: err=%v copied=%q want=%q waited=%v", err, copied, wantCur, waited)
 	}
 
-	if _, err := run(testTUISecret+"\n", "new", "--type", "hotp", "token"); err != nil {
+	out, err = run(testTUISecret+"\n", "new", "--type", "hotp", "token")
+	if err != nil {
 		t.Fatal(err)
+	}
+
+	first, genErr := otp.GenerateHOTP(testTUISecret, 0, 6, account.AlgoSHA1.HashFunc())
+	if genErr != nil || strings.TrimSpace(out) != first || copied != first {
+		t.Fatal("enrollment should print and copy the initial HOTP code")
 	}
 
 	writeClipboard = func(string) error { return errClipboardWrite }
@@ -360,8 +366,8 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 
 	out, err = run("", "code", "--raw", "token")
 
-	first, genErr := otp.GenerateHOTP(testTUISecret, 0, 6, account.AlgoSHA1.HashFunc())
-	if err != nil || genErr != nil || strings.TrimSpace(out) != first {
+	second, genErr := otp.GenerateHOTP(testTUISecret, 1, 6, account.AlgoSHA1.HashFunc())
+	if err != nil || genErr != nil || strings.TrimSpace(out) != second {
 		t.Fatalf("failed copy consumed counter: %v", err)
 	}
 
@@ -562,24 +568,6 @@ func TestCodeHOTPCounterRuleAndCLIClipboardClear(t *testing.T) {
 		clearedWait time.Duration
 	)
 
-	origWrite := writeClipboard
-	origSched := scheduleClipboardClear
-	writeClipboard = func(s string) error {
-		copied = s
-		return nil
-	}
-	scheduleClipboardClear = func(code string, delay time.Duration) error {
-		clearedCode = code
-		clearedWait = delay
-
-		return nil
-	}
-
-	t.Cleanup(func() {
-		writeClipboard = origWrite
-		scheduleClipboardClear = origSched
-	})
-
 	run := func(stdin string, args ...string) error {
 		t.Helper()
 
@@ -608,6 +596,19 @@ func TestCodeHOTPCounterRuleAndCLIClipboardClear(t *testing.T) {
 		return app.Run(t.Context(), append([]string{appName}, args...))
 	}
 
+	err := run(
+		testTUISecret+"\n",
+		"new",
+		"--type",
+		"hotp",
+		"--counter",
+		"18446744073709551615",
+		"otp:one",
+	)
+	if !errors.Is(err, errInvalidHOTPCounter) {
+		t.Fatalf("exhausted HOTP counter: %v", err)
+	}
+
 	if err := run(testTUISecret+"\n", "new", "--type", "hotp", "otp:one"); err != nil {
 		t.Fatal(err)
 	}
@@ -632,12 +633,30 @@ func TestCodeHOTPCounterRuleAndCLIClipboardClear(t *testing.T) {
 	}
 
 	for _, label := range []string{"otp:one", "otp:two"} {
-		if it, ok := v.Get(label); !ok || it.Counter != 0 {
-			t.Fatalf("%s counter advanced on display: %+v", label, it)
+		if it, ok := v.Get(label); !ok || it.Counter != 1 {
+			t.Fatalf("%s counter after enrollment and display = %d, want 1", label, it.Counter)
 		}
 	}
 
 	v.Lock()
+
+	origWrite := writeClipboard
+	origSched := scheduleClipboardClear
+	writeClipboard = func(s string) error {
+		copied = s
+		return nil
+	}
+	scheduleClipboardClear = func(code string, delay time.Duration) error {
+		clearedCode = code
+		clearedWait = delay
+
+		return nil
+	}
+
+	t.Cleanup(func() {
+		writeClipboard = origWrite
+		scheduleClipboardClear = origSched
+	})
 
 	// --copy on a single match must advance its counter and schedule clipboard clear.
 	if err := run("", "code", "--copy", "otp:one"); err != nil {
@@ -660,11 +679,184 @@ func TestCodeHOTPCounterRuleAndCLIClipboardClear(t *testing.T) {
 	}
 	defer v.Lock()
 
-	if it, ok := v.Get("otp:one"); !ok || it.Counter != 1 {
-		t.Fatalf("otp:one counter = %d, want 1", it.Counter)
+	if it, ok := v.Get("otp:one"); !ok || it.Counter != 2 {
+		t.Fatalf("otp:one counter = %d, want 2", it.Counter)
 	}
 
-	if it, ok := v.Get("otp:two"); !ok || it.Counter != 0 {
-		t.Fatalf("otp:two counter = %d, want 0", it.Counter)
+	if it, ok := v.Get("otp:two"); !ok || it.Counter != 1 {
+		t.Fatalf("otp:two counter = %d, want 1", it.Counter)
+	}
+}
+
+const testNewCommand = "new"
+
+func setupEnrollment(t *testing.T) {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("FOB_PASS", "test-password")
+	t.Setenv("FOB_VAULT", "")
+	t.Setenv("NO_COLOR", "1")
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+
+	origNow, origSleep := nowFunc, sleepFunc
+	origWrite, origSched := writeClipboard, scheduleClipboardClear
+
+	t.Cleanup(func() {
+		nowFunc, sleepFunc = origNow, origSleep
+		writeClipboard, scheduleClipboardClear = origWrite, origSched
+	})
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	origStdin := os.Stdin
+	os.Stdin = r
+
+	t.Cleanup(func() {
+		os.Stdin = origStdin
+		_ = r.Close()
+	})
+
+	if _, err := w.WriteString(testCopySecret + "\n"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNewCopiesCodeToClipboard(t *testing.T) {
+	for _, tc := range []struct {
+		writeErr error
+		name     string
+	}{
+		{name: "copies and schedules clear"},
+		{name: "silent when unavailable", writeErr: errClipboardWrite},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupEnrollment(t)
+
+			now := time.Unix(29, 0)
+			nowFunc = func() time.Time { return now }
+
+			var (
+				waited, clearWait time.Duration
+				copied, cleared   string
+			)
+
+			sleepFunc = func(_ context.Context, d time.Duration) error {
+				waited += d
+				now = now.Add(d)
+
+				return nil
+			}
+			writeClipboard = func(s string) error {
+				copied = s
+				return tc.writeErr
+			}
+			scheduleClipboardClear = func(s string, d time.Duration) error {
+				cleared, clearWait = s, d
+				return nil
+			}
+
+			var out, errBuf bytes.Buffer
+
+			cmd := CreateCLIApp(os.Stdin, &out, &errBuf)
+			if err := cmd.Run(t.Context(), []string{appName, testNewCommand, testGitHubWork}); err != nil {
+				t.Fatal(err)
+			}
+
+			want, err := otp.GenerateTOTPAt(testCopySecret, 30, 6, nil, time.Unix(30, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if waited != time.Second || !strings.Contains(errBuf.String(), "Waiting 1s") {
+				t.Errorf("expected one second wait, got %v and %q", waited, errBuf.String())
+			}
+
+			if out.String() != want+"\n" || copied != want {
+				t.Error("stdout and clipboard should receive the raw next-window code")
+			}
+
+			if !strings.HasSuffix(errBuf.String(), "✓ Added "+testGitHubWork+"\n") ||
+				strings.Contains(errBuf.String(), "clipboard") {
+				t.Errorf("unexpected enrollment message: %q", errBuf.String())
+			}
+
+			if tc.writeErr != nil {
+				if cleared != "" {
+					t.Error("scheduled clear after failed clipboard write")
+				}
+			} else if cleared != want || clearWait != config.DefaultClipboardClear {
+				t.Error("expected a scheduled clear for the copied code")
+			}
+		})
+	}
+}
+
+func TestNewWaitFailureDoesNotSave(t *testing.T) {
+	for _, tc := range []struct {
+		wantErr error
+		name    string
+		period  string
+	}{
+		{name: "period too short", period: "3", wantErr: errMinValidityExceeds},
+		{name: "canceled wait", period: "30", wantErr: context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupEnrollment(t)
+
+			nowFunc = func() time.Time { return time.Unix(29, 0) }
+			sleepFunc = func(context.Context, time.Duration) error { return context.Canceled }
+
+			var out, errBuf bytes.Buffer
+
+			cmd := CreateCLIApp(os.Stdin, &out, &errBuf)
+
+			err := cmd.Run(
+				t.Context(),
+				[]string{appName, testNewCommand, "--period", tc.period, testGitHubWork},
+			)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("got %v, want %v", err, tc.wantErr)
+			}
+
+			cfg, err := config.Load("default")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if vault.Exists(cfg.Paths.Vault) || out.Len() != 0 {
+				t.Error("failed wait should neither persist an account nor emit a code")
+			}
+		})
+	}
+}
+
+func TestNewReturnsOutputError(t *testing.T) {
+	setupEnrollment(t)
+
+	out, err := os.CreateTemp(t.TempDir(), "stdout")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var errBuf bytes.Buffer
+
+	cmd := CreateCLIApp(os.Stdin, out, &errBuf)
+
+	err = cmd.Run(t.Context(), []string{appName, testNewCommand, "--type", "hotp", testGitHubWork})
+	if !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("expected stdout write failure, got %v", err)
 	}
 }
