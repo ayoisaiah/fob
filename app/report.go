@@ -60,13 +60,17 @@ func printConfigWarning(w io.Writer, err error) {
 }
 
 // printSuccess displays the enrollment confirmation.
-func printSuccess(w io.Writer, item *account.Entry) {
+func printSuccess(w io.Writer, item *account.Entry, copied bool) {
 	t := reportTheme()
 	styleSuccess := lipgloss.NewStyle().Foreground(t.code).Bold(true)
 
 	w = reportWriter(w)
 	check := styleSuccess.Render("✓ Added")
+
 	name := styleSuccess.Render(item.Label())
+	if copied {
+		name += " " + t.dim.Render("— code copied to clipboard")
+	}
 
 	fmt.Fprintf(w, "%s %s\n", check, name)
 }

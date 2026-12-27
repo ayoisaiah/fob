@@ -191,6 +191,107 @@ func TestWaitForMinValidity(t *testing.T) {
 	})
 }
 
+func TestSleepWithCountdown(t *testing.T) {
+	origNow, origSleep := nowFunc, sleepFunc
+	defer func() { nowFunc, sleepFunc = origNow, origSleep }()
+
+	countdown := []string{"Waiting 3s", "Waiting 2s", "Waiting 1s"}
+
+	tests := []struct {
+		wantErr   error
+		name      string
+		wantSteps []time.Duration
+		wantMsgs  []string
+		wait      time.Duration
+		oversleep time.Duration
+		cancelAt  int
+		isTTY     bool
+	}{
+		{
+			name:      "tty counts down fractional wait and clears line",
+			wait:      2400 * time.Millisecond,
+			isTTY:     true,
+			wantSteps: []time.Duration{time.Second, time.Second, 400 * time.Millisecond},
+			wantMsgs:  countdown,
+		},
+		{
+			name:      "tty compensates for late wakeups",
+			wait:      3 * time.Second,
+			oversleep: time.Millisecond,
+			isTTY:     true,
+			wantSteps: []time.Duration{time.Second, time.Second, 998 * time.Millisecond},
+			wantMsgs:  countdown,
+		},
+		{
+			name:      "tty clears line when canceled mid-countdown",
+			wait:      3 * time.Second,
+			isTTY:     true,
+			cancelAt:  2,
+			wantSteps: []time.Duration{time.Second, time.Second},
+			wantMsgs:  countdown[:2],
+			wantErr:   context.Canceled,
+		},
+		{
+			name:      "non-tty prints once and sleeps full wait",
+			wait:      3 * time.Second,
+			isTTY:     false,
+			wantSteps: []time.Duration{3 * time.Second},
+			wantMsgs:  countdown[:1],
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var steps []time.Duration
+
+			now := time.Unix(0, 0)
+			nowFunc = func() time.Time { return now }
+			sleepFunc = func(_ context.Context, d time.Duration) error {
+				steps = append(steps, d)
+
+				now = now.Add(d + tc.oversleep)
+				if tc.cancelAt > 0 && len(steps) == tc.cancelAt {
+					return context.Canceled
+				}
+
+				return nil
+			}
+
+			var buf bytes.Buffer
+
+			err := sleepWithCountdown(t.Context(), &buf, tc.wait, tc.isTTY)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tc.wantErr)
+			}
+
+			if len(steps) != len(tc.wantSteps) {
+				t.Fatalf("steps = %v, want %v", steps, tc.wantSteps)
+			}
+
+			for i := range steps {
+				if steps[i] != tc.wantSteps[i] {
+					t.Fatalf("step[%d] = %v, want %v", i, steps[i], tc.wantSteps[i])
+				}
+			}
+
+			out := buf.String()
+			for _, msg := range tc.wantMsgs {
+				if !strings.Contains(out, msg) {
+					t.Fatalf("output %q missing %q", out, msg)
+				}
+			}
+
+			if tc.isTTY && !strings.HasSuffix(out, "\r\033[K") {
+				t.Fatalf("expected trailing line clear, got %q", out)
+			}
+
+			if !tc.isTTY && strings.Count(out, "\n") != 1 {
+				t.Fatalf("expected single line on non-tty, got %q", out)
+			}
+		})
+	}
+}
+
 func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 	origNow, origSleep, origClip := nowFunc, sleepFunc, writeClipboard
 	defer func() {
@@ -736,7 +837,7 @@ func TestNewCopiesCodeToClipboard(t *testing.T) {
 		name     string
 	}{
 		{name: "copies and schedules clear"},
-		{name: "silent when unavailable", writeErr: errClipboardWrite},
+		{name: "warns when unavailable", writeErr: errClipboardWrite},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupEnrollment(t)
@@ -784,8 +885,14 @@ func TestNewCopiesCodeToClipboard(t *testing.T) {
 				t.Error("stdout and clipboard should receive the raw next-window code")
 			}
 
-			if !strings.HasSuffix(errBuf.String(), "✓ Added "+testGitHubWork+"\n") ||
-				strings.Contains(errBuf.String(), "clipboard") {
+			message := "✓ Added " + testGitHubWork
+			if tc.writeErr != nil {
+				message += "\nwarning: could not copy code to clipboard: " + tc.writeErr.Error()
+			} else {
+				message += " — code copied to clipboard"
+			}
+
+			if !strings.HasSuffix(errBuf.String(), message+"\n") {
 				t.Errorf("unexpected enrollment message: %q", errBuf.String())
 			}
 

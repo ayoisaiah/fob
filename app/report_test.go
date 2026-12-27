@@ -28,7 +28,8 @@ func TestPlainReports(t *testing.T) {
 			var out strings.Builder
 
 			entry := &account.Entry{Issuer: "Work", Account: "me"}
-			printSuccess(&out, entry)
+			printSuccess(&out, entry, false)
+			printSuccess(&out, entry, true)
 			printCopied(&out, "Work")
 			printRemoved(&out, "Work")
 			printMatches(
@@ -36,7 +37,7 @@ func TestPlainReports(t *testing.T) {
 				[]matchOutput{{Label: "Work", Code: "123456", Remaining: 10}},
 			)
 
-			const want = "✓ Added Work:me\n✓ Copied Work code to clipboard\n✓ Removed Work\nWork    123 456    10s\n"
+			const want = "✓ Added Work:me\n✓ Added Work:me — code copied to clipboard\n✓ Copied Work code to clipboard\n✓ Removed Work\nWork    123 456    10s\n"
 			if out.String() != want {
 				t.Errorf("unexpected report output %q", out.String())
 			}

@@ -87,6 +87,7 @@ type codeOptions struct {
 	minValiditySet bool
 }
 
+// codeAction parses options for `fob code` and delegates to lookupCode.
 func codeAction(ctx context.Context, cmd *cli.Command) error {
 	opts := codeOptions{
 		raw:            cmd.Bool("raw"),
@@ -127,6 +128,8 @@ func defaultAction(_ context.Context, cmd *cli.Command) error {
 	return tuiAction(cmd, cfg)
 }
 
+// lookupCode finds matching accounts, optionally waits for MinValidity,
+// generates codes, advances HOTP counters when requested, and outputs or copies the result.
 func lookupCode(
 	ctx context.Context,
 	cmd *cli.Command,
@@ -224,6 +227,8 @@ func lookupCode(
 	})
 }
 
+// copyCode copies code to the clipboard, advancing the HOTP counter for
+// non-preview copies and restoring it if copying fails.
 func copyCode(v *vault.Vault, item *account.Entry, code string, next bool) error {
 	if item.IsTimeBased() || next {
 		return writeClipboard(code)
@@ -250,6 +255,8 @@ func copyCode(v *vault.Vault, item *account.Entry, code string, next bool) error
 	return nil
 }
 
+// waitForMinValidity sleeps until all time-based items have at least
+// minValidity remaining, bounded to one cycle of the longest period.
 func waitForMinValidity(
 	ctx context.Context,
 	errW io.Writer,
@@ -291,32 +298,59 @@ func waitForMinValidity(
 			return now, errNoSharedWindow
 		}
 
-		if errW != nil {
-			msg := localize.Tf("tui.toast.waiting_next", map[string]any{
-				templateSeconds: ceilSeconds(wait),
-			})
-
-			if isTTY {
-				fmt.Fprintf(errW, "\r%s", msg)
-			} else {
-				fmt.Fprintln(errW, msg)
-			}
-		}
-
-		sleepErr := sleepFunc(ctx, wait)
-
-		if isTTY {
-			fmt.Fprint(errW, "\r\033[K")
-		}
-
-		if sleepErr != nil {
-			return now, sleepErr
+		if err := sleepWithCountdown(ctx, errW, wait, isTTY); err != nil {
+			return now, err
 		}
 
 		now = nowFunc()
 	}
 }
 
+// sleepWithCountdown sleeps for wait, updating a live countdown on TTY stderr
+// and clearing the line on return or cancellation.
+func sleepWithCountdown(
+	ctx context.Context,
+	errW io.Writer,
+	wait time.Duration,
+	isTTY bool,
+) error {
+	if !isTTY || errW == nil {
+		if errW != nil {
+			fmt.Fprintln(errW, waitingNextMessage(wait))
+		}
+
+		return sleepFunc(ctx, wait)
+	}
+
+	defer fmt.Fprint(errW, "\r\033[K")
+
+	deadline := nowFunc().Add(wait)
+	for remaining := wait; remaining > 0; remaining = deadline.Sub(nowFunc()) {
+		fmt.Fprintf(errW, "\r\033[K%s", waitingNextMessage(remaining))
+
+		// Re-read the clock so slow terminal writes don't overshoot the deadline.
+		step := min(deadline.Sub(nowFunc()), time.Second)
+		if step <= 0 {
+			break
+		}
+
+		if err := sleepFunc(ctx, step); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// waitingNextMessage formats the localized countdown message for wait.
+func waitingNextMessage(wait time.Duration) string {
+	return localize.Tf("tui.toast.waiting_next", map[string]any{
+		templateSeconds: ceilSeconds(wait),
+	})
+}
+
+// validityDelay returns how long item must wait to reach minimum remaining
+// validity, or an error if minimum exceeds the item's period.
 func validityDelay(
 	item *account.Entry,
 	now time.Time,

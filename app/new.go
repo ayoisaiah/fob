@@ -16,6 +16,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 )
 
@@ -90,6 +91,7 @@ func otpFlags() []cli.Flag {
 	}
 }
 
+// newAction runs `fob new`, reading, completing, confirming, saving, and outputting the new OTP entry.
 func newAction(ctx context.Context, cmd *cli.Command) error {
 	cfg, err := resolveConfig(cmd)
 	if err != nil {
@@ -112,90 +114,33 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	if err := entry.Normalize(); err != nil {
-		return err
-	}
-
 	if entry.EffectiveType() == account.TypeHOTP && entry.Counter == math.MaxUint64 {
 		return errInvalidHOTPCounter
 	}
 
-	if confirmPrompt != "" && !cmd.Bool(flagYesName) {
-		detail := fmt.Sprintf("Period: %ds", entry.Period)
-		if !entry.IsTimeBased() {
-			detail = fmt.Sprintf("Counter: %d", entry.Counter)
-		}
-
-		ok, confirmErr := confirm(
-			cmd.ErrWriter,
-			confirmPrompt,
-			fmt.Sprintf(
-				"Account: %s\nDigits: %d | %s | Algorithm: %s",
-				entry.Label(),
-				entry.Digits,
-				detail,
-				entry.Algorithm,
-			),
-			"Save",
-			errSaveImportNonInteractive,
-		)
-		if confirmErr != nil {
-			return confirmErr
-		}
-
-		if !ok {
-			return errEnrollmentCancelled
-		}
+	if err := confirmNewEntry(cmd, &entry, confirmPrompt); err != nil {
+		return err
 	}
 
-	v, err := openOrCreateVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
+	code, err := saveNewEntry(ctx, cmd, cfg, &entry)
 	if err != nil {
 		return err
 	}
 
-	defer v.Lock()
+	copyErr := writeClipboard(code)
+	printSuccess(cmd.ErrWriter, &entry, copyErr == nil)
 
-	now := nowFunc()
-	if entry.IsTimeBased() && cfg.MinValidity > 0 {
-		now, err = waitForMinValidity(
-			ctx,
-			cmd.ErrWriter,
-			[]account.Entry{entry},
-			now,
-			cfg.MinValidity,
-		)
-		if err != nil {
-			return err
-		}
-	}
-
-	code, err := entry.GenerateAt(now)
-	if err != nil {
-		return err
-	}
-
-	// Enrollment delivers the current code on stdout even if copying fails.
-	if entry.EffectiveType() == account.TypeHOTP {
-		entry.Counter++
-	}
-
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	if err := v.Add(entry, cmd.Bool(flagForceName)); err != nil {
-		return err
-	}
-
-	printSuccess(cmd.ErrWriter, &entry)
-
-	if err := writeClipboard(code); err == nil && cfg.ClipboardClear > 0 {
+	if copyErr != nil {
+		fmt.Fprintf(cmd.ErrWriter, "warning: could not copy code to clipboard: %v\n", copyErr)
+	} else if cfg.ClipboardClear > 0 {
 		scheduleClearOrWarn(cmd.ErrWriter, code, cfg.ClipboardClear)
 	}
 
 	return printCode(cmd.Writer, code)
 }
 
+// applyConfiguredDefaults fills unset digits, period, and algorithm fields from
+// config defaults for schemes that do not enforce a fixed algorithm.
 func applyConfiguredDefaults(entry, defaults *account.Entry) {
 	if account.SchemeFor(entry.EffectiveType()).FixedAlgo != "" {
 		return
@@ -206,6 +151,9 @@ func applyConfiguredDefaults(entry, defaults *account.Entry) {
 	entry.Algorithm = cmp.Or(entry.Algorithm, defaults.Algorithm)
 }
 
+// readEntrySource loads an initial entry from --qr or, when invoked with no
+// arguments, from an otpauth:// URI or QR image on the clipboard.
+// It returns a confirmation prompt when an external source provided the entry.
 func readEntrySource(
 	ctx context.Context,
 	cmd *cli.Command,
@@ -248,6 +196,8 @@ func readEntrySource(
 	return *entry, "Import authenticator from clipboard?", nil
 }
 
+// completeNewEntry fills entry from positional args, stdin, flags, defaults,
+// and interactive prompts as needed, then normalizes and validates it.
 func completeNewEntry(
 	cmd *cli.Command,
 	entry, defaults *account.Entry,
@@ -281,17 +231,111 @@ func completeNewEntry(
 
 	applyConfiguredDefaults(entry, defaults)
 
-	if entry.Issuer != "" && entry.Secret != "" {
+	if entry.Issuer == "" || entry.Secret == "" {
+		if !isTerminal(os.Stdin) {
+			return errNewNonInteractive
+		}
+
+		if err := promptNewEntry(entry); err != nil {
+			return err
+		}
+	}
+
+	return entry.Normalize()
+}
+
+// confirmNewEntry asks the user to confirm saving an entry from an external
+// source unless prompt is empty or --yes is set.
+func confirmNewEntry(
+	cmd *cli.Command,
+	entry *account.Entry,
+	prompt string,
+) error {
+	if prompt == "" || cmd.Bool(flagYesName) {
 		return nil
 	}
 
-	if !isTerminal(os.Stdin) {
-		return errNewNonInteractive
+	detail := fmt.Sprintf("Period: %ds", entry.Period)
+	if !entry.IsTimeBased() {
+		detail = fmt.Sprintf("Counter: %d", entry.Counter)
 	}
 
-	return promptNewEntry(entry)
+	ok, err := confirm(
+		cmd.ErrWriter,
+		prompt,
+		fmt.Sprintf(
+			"Account: %s\nDigits: %d | %s | Algorithm: %s",
+			entry.Label(),
+			entry.Digits,
+			detail,
+			entry.Algorithm,
+		),
+		"Save",
+		errSaveImportNonInteractive,
+	)
+	if err != nil {
+		return err
+	}
+
+	if !ok {
+		return errEnrollmentCancelled
+	}
+
+	return nil
 }
 
+// saveNewEntry opens or creates the vault, generates the enrollment code
+// (waiting for MinValidity on time-based entries), advances the HOTP counter,
+// and saves entry.
+func saveNewEntry(
+	ctx context.Context,
+	cmd *cli.Command,
+	cfg *config.Config,
+	entry *account.Entry,
+) (string, error) {
+	v, err := openOrCreateVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
+	if err != nil {
+		return "", err
+	}
+
+	defer v.Lock()
+
+	now := nowFunc()
+	if entry.IsTimeBased() && cfg.MinValidity > 0 {
+		now, err = waitForMinValidity(
+			ctx,
+			cmd.ErrWriter,
+			[]account.Entry{*entry},
+			now,
+			cfg.MinValidity,
+		)
+		if err != nil {
+			return "", err
+		}
+	}
+
+	code, err := entry.GenerateAt(now)
+	if err != nil {
+		return "", err
+	}
+
+	// Enrollment delivers the current code on stdout even if copying fails.
+	if entry.EffectiveType() == account.TypeHOTP {
+		entry.Counter++
+	}
+
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+
+	if err := v.Add(*entry, cmd.Bool(flagForceName)); err != nil {
+		return "", err
+	}
+
+	return code, nil
+}
+
+// readQRImageFile reads a bounded image file from path and decodes its OTP QR payload.
 func readQRImageFile(path string) (account.Entry, error) {
 	data, err := readBoundedFile(path, maxImportBytes)
 	if err != nil {
@@ -311,6 +355,7 @@ func readQRImageFile(path string) (account.Entry, error) {
 	return *entry, nil
 }
 
+// readSecretFromStdin reads a single secret line when stdin is not a terminal.
 func readSecretFromStdin(cmd *cli.Command) (string, error) {
 	if cmd.Bool("password-stdin") {
 		return "", errNewPassStdin
@@ -331,6 +376,7 @@ func readSecretFromStdin(cmd *cli.Command) (string, error) {
 	return "", nil
 }
 
+// applyOTPFlags validates and applies CLI OTP flags to entry.
 func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 	if cmd.IsSet("type") {
 		entryType, err := account.ParseType(cmd.String("type"))
@@ -396,6 +442,7 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 	return nil
 }
 
+// promptNewEntry interactively prompts for any missing issuer, account, or secret fields.
 func promptNewEntry(entry *account.Entry) error {
 	var fields []huh.Field
 
