@@ -182,35 +182,37 @@ func confirm(
 	return confirmed, nil
 }
 
-// tryNonInteractiveUnlock tries FOB_PASS and then keychain (unless usePassword is true).
+// tryNonInteractiveUnlock tries FOB_PASS and then keychain unless usePassword is true.
 // It returns errNeedPassword when interactive password entry is needed.
 func tryNonInteractiveUnlock(
 	path string,
 	usePassword bool,
 	openKC func(string) (*vault.Vault, error),
 ) (*vault.Vault, error) {
+	if usePassword {
+		return nil, errNeedPassword
+	}
+
 	if envPass := os.Getenv("FOB_PASS"); envPass != "" {
 		// A wrong explicit password must never fall back to the keychain.
 		return vault.OpenExisting(path, envPass)
 	}
 
-	if !usePassword {
-		if openKC == nil {
-			openKC = func(p string) (*vault.Vault, error) {
-				return vault.OpenWithKeychain(p, newKeychain())
-			}
+	if openKC == nil {
+		openKC = func(p string) (*vault.Vault, error) {
+			return vault.OpenWithKeychain(p, newKeychain())
 		}
+	}
 
-		v, err := openKC(path)
-		if err == nil {
-			return v, nil
-		}
+	v, err := openKC(path)
+	if err == nil {
+		return v, nil
+	}
 
-		if errors.Is(err, vault.ErrNotFobVault) ||
-			errors.Is(err, vault.ErrCorruptVault) ||
-			errors.Is(err, vault.ErrKeychainTimeout) {
-			return nil, err
-		}
+	if errors.Is(err, vault.ErrNotFobVault) ||
+		errors.Is(err, vault.ErrCorruptVault) ||
+		errors.Is(err, vault.ErrKeychainTimeout) {
+		return nil, err
 	}
 
 	return nil, errNeedPassword
@@ -218,10 +220,23 @@ func tryNonInteractiveUnlock(
 
 // openVault unlocks an existing vault using the unlock order:
 // 1. --password-file or --password-stdin, if set.
-// 2. FOB_PASS, if set.
-// 3. Keychain slots, unless --password is passed.
-// 4. Prompt for the password (only on an interactive terminal).
+// 2. --password, if set (prompts interactively, bypassing FOB_PASS and keychain).
+// 3. FOB_PASS, if set.
+// 4. Keychain slots.
+// 5. Prompt for the password (only on an interactive terminal).
 func openVault(cmd *cli.Command, path string, usePassword bool) (*vault.Vault, error) {
+	return openVaultMode(cmd, path, usePassword, usePassword)
+}
+
+func openVaultSkippingKeychain(cmd *cli.Command, path string) (*vault.Vault, error) {
+	return openVaultMode(cmd, path, true, cmd != nil && cmd.Bool("password"))
+}
+
+func openVaultMode(
+	cmd *cli.Command,
+	path string,
+	skipKeychain, promptOnly bool,
+) (*vault.Vault, error) {
 	if pass, set, err := readPasswordFromFlags(cmd); err != nil {
 		return nil, err
 	} else if set {
@@ -229,23 +244,32 @@ func openVault(cmd *cli.Command, path string, usePassword bool) (*vault.Vault, e
 		return v, wrapUnlockError(err)
 	}
 
-	v, err := tryNonInteractiveUnlock(path, usePassword, nil)
+	if !promptOnly {
+		if skipKeychain {
+			if envPass := os.Getenv("FOB_PASS"); envPass != "" {
+				v, err := vault.OpenExisting(path, envPass)
+				return v, wrapUnlockError(err)
+			}
+		} else {
+			v, err := tryNonInteractiveUnlock(path, false, nil)
 
-	timedOut := errors.Is(err, vault.ErrKeychainTimeout)
-	if !errors.Is(err, errNeedPassword) && !timedOut {
-		return v, wrapUnlockError(err)
+			timedOut := errors.Is(err, vault.ErrKeychainTimeout)
+			if !errors.Is(err, errNeedPassword) && !timedOut {
+				return v, wrapUnlockError(err)
+			}
+
+			if timedOut && !isTerminal(os.Stdin) {
+				return nil, wrapUnlockError(err)
+			}
+		}
 	}
 
-	if timedOut && !isTerminal(os.Stdin) {
-		return nil, wrapUnlockError(err)
-	}
-
-	pass, err := getMasterPassword(false)
+	pass, err := getMasterPassword(false, promptOnly)
 	if err != nil {
 		return nil, err
 	}
 
-	v, err = vault.OpenExisting(path, pass)
+	v, err := vault.OpenExisting(path, pass)
 
 	return v, wrapUnlockError(err)
 }
@@ -266,7 +290,7 @@ func openOrCreateVault(cmd *cli.Command, path string, usePassword bool) (*vault.
 		return vault.NewVault(path, pass)
 	}
 
-	pass, err := getMasterPassword(true)
+	pass, err := getMasterPassword(true, usePassword)
 	if err != nil {
 		return nil, err
 	}

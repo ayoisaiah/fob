@@ -96,7 +96,7 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 		fmt.Fprintln(cmd.Writer, "Keychain unlock is enabled.")
 
 	case keychainCmdDisable:
-		v, err := openVault(cmd, cfg.Paths.Vault, true)
+		v, err := openVaultSkippingKeychain(cmd, cfg.Paths.Vault)
 		if err != nil {
 			return err
 		}

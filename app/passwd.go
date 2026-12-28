@@ -30,7 +30,7 @@ func passwdAction(_ context.Context, cmd *cli.Command) error {
 		return errNoVault(cfg.VaultName)
 	}
 
-	v, err := openVault(cmd, cfg.Paths.Vault, true)
+	v, err := openVaultSkippingKeychain(cmd, cfg.Paths.Vault)
 	if err != nil {
 		return err
 	}

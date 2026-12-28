@@ -169,6 +169,12 @@ func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 	checkStatus("enabled")
 	t.Setenv("FOB_PASS", "initial-pass")
 
+	// --password forces a prompt even when FOB_PASS and keychain unlock are available.
+	if _, err := run("", "--password", "ls"); !errors.Is(err, ErrNoTTY) ||
+		strings.Contains(err.Error(), "FOB_PASS") {
+		t.Fatalf("expected --password to prompt without suggesting FOB_PASS, got %v", err)
+	}
+
 	// The vault change must survive a failure to delete the credential.
 	kc.deleteErr = vault.ErrKeychainUnavailable
 

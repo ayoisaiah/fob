@@ -310,6 +310,21 @@ func TestVaultSwitcherListErrorAndEnvPass(t *testing.T) {
 	if m.switcher.err != "" {
 		t.Fatalf("expected empty error before user enters password, got %q", m.switcher.err)
 	}
+
+	// --password forces a password prompt even when FOB_PASS matches the target vault.
+	t.Setenv("FOB_PASS", "same-pass")
+
+	m.settings.usePassword = true
+	m.screen = screenList
+	m.switcher = nil
+
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'v', Text: "v"})
+	_, _ = m.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
+	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	if m.screen != screenSwitcher || m.switcher == nil || !m.switcher.needsPassword {
+		t.Fatal("expected password prompt when --password is set even if FOB_PASS matches")
+	}
 }
 
 func TestVaultSwitcherDisabledWithSingleVault(t *testing.T) {

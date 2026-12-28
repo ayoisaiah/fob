@@ -12,10 +12,16 @@ import (
 
 // getMasterPassword retrieves the vault password from FOB_PASS or an
 // interactive prompt. When creating is true, the user is asked to confirm
-// the password.
-func getMasterPassword(creating bool) (string, error) {
-	if envPass := os.Getenv("FOB_PASS"); envPass != "" {
-		return envPass, nil
+// the password. When promptOnly is true, FOB_PASS is ignored.
+func getMasterPassword(creating, promptOnly bool) (string, error) {
+	hint := "--password-file or --password-stdin"
+
+	if !promptOnly {
+		if envPass := os.Getenv("FOB_PASS"); envPass != "" {
+			return envPass, nil
+		}
+
+		hint = "--password-file, --password-stdin, or FOB_PASS"
 	}
 
 	title := "🔒 Enter vault password"
@@ -26,7 +32,7 @@ func getMasterPassword(creating bool) (string, error) {
 	return promptPassword(
 		title,
 		"🔒 Confirm vault password",
-		"--password-file, --password-stdin, or FOB_PASS",
+		hint,
 		"vault password",
 		creating,
 	)
