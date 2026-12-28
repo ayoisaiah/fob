@@ -96,21 +96,62 @@ func DecodeQRText(data []byte) (string, error) {
 		return "", ErrDecodeImage.Wrap(err)
 	}
 
-	bmp, err := gozxing.NewBinaryBitmapFromImage(img)
+	result, err := decodeQRFromImage(img)
 	if err != nil {
-		return "", ErrScanImage.Wrap(err)
-	}
-
-	hints := map[gozxing.DecodeHintType]any{
-		gozxing.DecodeHintType_TRY_HARDER: true,
-	}
-
-	result, err := qrcode.NewQRCodeReader().Decode(bmp, hints)
-	if err != nil {
-		return "", ErrNoQRFound.Wrap(err)
+		return "", err
 	}
 
 	return strings.TrimSpace(result.String()), nil
+}
+
+// decodeQRFromImage tries hybrid, pure-barcode, and global-histogram decoding
+// because gozxing's default hybrid detector can misread dense synthetic QR images.
+func decodeQRFromImage(img image.Image) (*gozxing.Result, error) {
+	src := gozxing.NewLuminanceSourceFromImage(img)
+	reader := qrcode.NewQRCodeReader()
+
+	hybrid := gozxing.NewHybridBinarizer(src)
+	global := gozxing.NewGlobalHistgramBinarizer(src)
+
+	attempts := []struct {
+		binarizer gozxing.Binarizer
+		hints     map[gozxing.DecodeHintType]any
+	}{
+		{
+			binarizer: hybrid,
+			hints:     map[gozxing.DecodeHintType]any{gozxing.DecodeHintType_TRY_HARDER: true},
+		},
+		{
+			binarizer: hybrid,
+			hints:     map[gozxing.DecodeHintType]any{gozxing.DecodeHintType_PURE_BARCODE: true},
+		},
+		{
+			binarizer: global,
+			hints:     map[gozxing.DecodeHintType]any{gozxing.DecodeHintType_TRY_HARDER: true},
+		},
+	}
+
+	var lastErr error
+
+	for i, a := range attempts {
+		bmp, err := gozxing.NewBinaryBitmap(a.binarizer)
+		if err != nil {
+			if i == 0 {
+				return nil, ErrScanImage.Wrap(err)
+			}
+
+			continue
+		}
+
+		result, err := reader.Decode(bmp, a.hints)
+		if err == nil {
+			return result, nil
+		}
+
+		lastErr = err
+	}
+
+	return nil, ErrNoQRFound.Wrap(lastErr)
 }
 
 // DecodeQRImage decodes image bytes containing a QR code into an account entry.
