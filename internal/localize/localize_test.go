@@ -8,6 +8,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
+	"golang.org/x/text/language"
 )
 
 func flattenTOMLKeys(m map[string]any, prefix string, out map[string]bool) {
@@ -167,8 +168,17 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 
 	const keySeconds = "Seconds"
 
+	testBundle := i18n.NewBundle(language.English)
+	testBundle.RegisterUnmarshalFunc("toml", toml.Unmarshal)
+
 	for _, lang := range locales {
-		loc := i18n.NewLocalizer(bundle, lang)
+		if err := loadMessageFile(testBundle, lang); err != nil {
+			t.Fatalf("load locale %q: %v", lang, err)
+		}
+	}
+
+	for _, lang := range locales {
+		loc := i18n.NewLocalizer(testBundle, lang)
 
 		for _, id := range ids {
 			got, err := loc.Localize(&i18n.LocalizeConfig{MessageID: id})
@@ -199,5 +209,30 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 				t.Errorf("locale %q failed template %q: %v", lang, tc.id, err)
 			}
 		}
+	}
+}
+
+func TestActiveLanguage(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  string
+		want string
+	}{
+		{name: "empty", env: "", want: "en"},
+		{name: "plain", env: "ja", want: "ja"},
+		{name: "region", env: "pt_BR", want: "pt"},
+		{name: "encoding", env: "de.UTF-8", want: "de"},
+		{name: "region and encoding", env: "zh_CN.UTF-8", want: "zh"},
+		{name: "modifier", env: "es_ES@euro", want: "es"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("LC_ALL", "")
+			t.Setenv("LC_MESSAGES", "")
+			t.Setenv("LANG", tc.env)
+
+			if got := activeLanguage(); got != tc.want {
+				t.Fatalf("activeLanguage() with LANG=%q = %q, want %q", tc.env, got, tc.want)
+			}
+		})
 	}
 }

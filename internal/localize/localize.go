@@ -2,7 +2,9 @@ package localize
 
 import (
 	"embed"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 
@@ -36,35 +38,42 @@ func getMessagesLocale() string {
 	return ""
 }
 
+func activeLanguage() string {
+	langEnv := getMessagesLocale()
+	if langEnv == "" {
+		return language.English.String()
+	}
+
+	lang, _, _ := strings.Cut(langEnv, ".")
+	lang, _, _ = strings.Cut(lang, "@")
+	lang, _, _ = strings.Cut(lang, "_")
+
+	if lang == "" {
+		return language.English.String()
+	}
+
+	return lang
+}
+
+func loadMessageFile(b *i18n.Bundle, lang string) error {
+	_, err := b.LoadMessageFileFS(i18nFS, fmt.Sprintf("i18n/%s.toml", lang))
+	return err
+}
+
 func init() {
 	bundle = i18n.NewBundle(language.English)
 	bundle.RegisterUnmarshalFunc("toml", toml.Unmarshal)
 
-	fs, err := i18nFS.ReadDir("i18n")
-	if err != nil {
+	en := language.English.String()
+	if err := loadMessageFile(bundle, en); err != nil {
 		panic(err)
 	}
 
-	for _, f := range fs {
-		path := fmt.Sprintf("i18n/%s", f.Name())
-
-		_, err = bundle.LoadMessageFileFS(i18nFS, path)
-		if err != nil {
+	lang := activeLanguage()
+	if lang != en {
+		if err := loadMessageFile(bundle, lang); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			panic(err)
 		}
-	}
-
-	lang := language.English.String()
-
-	langEnv := getMessagesLocale()
-
-	if langEnv != "" {
-		lang = langEnv
-	}
-
-	before, _, found := strings.Cut(langEnv, "_")
-	if found {
-		lang = before
 	}
 
 	localizer = i18n.NewLocalizer(bundle, lang)
