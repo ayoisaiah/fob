@@ -42,21 +42,16 @@ fob import part1.png part2.jpg
 
 Multiple file arguments are only supported for QR code images.
 
-### Previewing and comparing
+### Previewing an import
 
-Validate a backup without modifying or opening your vault:
+Preview what would be added, duplicated, renamed, or skipped without modifying your vault:
 
 ```sh
 fob import --dry-run backup.json
 fob import --dry-run --json backup.json
 ```
 
-Compare a backup against your existing vault to see what would be added, duplicated, or skipped:
-
-```sh
-fob import --compare backup.json
-fob import --compare --json backup.json
-```
+When a vault exists, `--dry-run` compares the backup against it read-only. If no vault exists yet, it validates the backup and reports entries as new.
 
 ### Interactive selection
 

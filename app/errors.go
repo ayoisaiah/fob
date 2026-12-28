@@ -154,7 +154,7 @@ var (
 	}
 	errImportPathPrefix = &apperr.Error{Message: "%s"}
 	errImportJSONFlag   = &apperr.Error{
-		Message:  "--json is only supported with --dry-run or --compare",
+		Message:  "--json is only supported with --dry-run",
 		ExitCode: exitUsage,
 	}
 

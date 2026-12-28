@@ -215,24 +215,10 @@ func TestV040CLIContract(t *testing.T) {
 		t.Fatalf("expected export to succeed with --yes --force: err=%v errOut=%q", err, errOut)
 	}
 
-	// 9. import --dry-run --json and --compare --json return structured JSON on stdout.
-	dryJSON, _, err := run("", "import", "--dry-run", "--json", expPath)
+	// 9. import --dry-run --json compares against an existing vault and returns structured JSON on stdout.
+	cmpJSON, _, err := run("", "import", "--dry-run", "--json", expPath)
 	if err != nil {
 		t.Fatalf("import --dry-run --json failed: %v", err)
-	}
-
-	var dryRes struct {
-		Validated  int `json:"validated"`
-		Duplicates int `json:"duplicates"`
-		Skipped    int `json:"skipped"`
-	}
-	if err := json.Unmarshal([]byte(dryJSON), &dryRes); err != nil || dryRes.Validated != 1 {
-		t.Fatalf("unexpected dry-run JSON: err=%v out=%q", err, dryJSON)
-	}
-
-	cmpJSON, _, err := run("", "import", "--compare", "--json", expPath)
-	if err != nil {
-		t.Fatalf("import --compare --json failed: %v", err)
 	}
 
 	var cmpRes struct {
@@ -242,21 +228,21 @@ func TestV040CLIContract(t *testing.T) {
 		Skipped    int `json:"skipped"`
 	}
 	if err := json.Unmarshal([]byte(cmpJSON), &cmpRes); err != nil || cmpRes.Duplicates != 1 {
-		t.Fatalf("unexpected compare JSON: err=%v out=%q", err, cmpJSON)
+		t.Fatalf("unexpected dry-run JSON: err=%v out=%q", err, cmpJSON)
 	}
 
-	// 10. import --compare against a vault that does not exist yet reports entries as new.
+	// 10. import --dry-run against a vault that does not exist yet reports entries as new.
 	missingCmpJSON, _, err := run(
 		"",
 		"--vault",
 		"missing",
 		"import",
-		"--compare",
+		"--dry-run",
 		"--json",
 		expPath,
 	)
 	if err != nil {
-		t.Fatalf("import --compare (no vault) failed: %v", err)
+		t.Fatalf("import --dry-run (no vault) failed: %v", err)
 	}
 
 	var missingCmpRes struct {
@@ -265,7 +251,7 @@ func TestV040CLIContract(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(missingCmpJSON), &missingCmpRes); err != nil ||
 		missingCmpRes.New != 1 || missingCmpRes.Duplicates != 0 {
-		t.Fatalf("unexpected compare (no vault) JSON: err=%v out=%q", err, missingCmpJSON)
+		t.Fatalf("unexpected dry-run (no vault) JSON: err=%v out=%q", err, missingCmpJSON)
 	}
 
 	// A symlink loop forces a stat error even when running as root.
@@ -279,7 +265,7 @@ func TestV040CLIContract(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		out, _, err := run("", "--vault", "loop", "import", "--compare", "--json", expPath)
+		out, _, err := run("", "--vault", "loop", "import", "--dry-run", "--json", expPath)
 
 		pathErr, ok := errors.AsType[*os.PathError](err)
 		if !ok || pathErr.Path != cfg.Paths.Vault || out != "" {

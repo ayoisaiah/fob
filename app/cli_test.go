@@ -301,8 +301,8 @@ func TestCLI_EndToEnd(t *testing.T) {
 	}
 
 	out, errOut, err = runFob("", "import", "--dry-run", file)
-	if err != nil || !strings.Contains(errOut, "Validated 1 account.") ||
-		!strings.Contains(errOut, "Left out 1:") {
+	if err != nil || !strings.Contains(errOut, "1 new") ||
+		!strings.Contains(errOut, "1 left out") {
 		t.Fatalf("preview: %s %s %v", out, errOut, err)
 	}
 
@@ -321,22 +321,15 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatal("expected strict import to fail when an entry is left out")
 	}
 
-	for _, compare := range []bool{false, true} {
-		args := []string{"import", "--strict", "--dry-run", "--json"} //nolint:goconst // test args
-		if compare {
-			args = append(args, "--compare")
-		}
+	args := []string{"import", "--strict", "--dry-run", "--json", "-"} //nolint:goconst // test args
 
-		args = append(args, "-")
+	out, _, err = runFob("otpauth://totp/First?secret=MZXW6YTB\n"+backup, args...)
+	if err == nil {
+		t.Fatalf("expected %v to fail when an entry is left out", args)
+	}
 
-		out, _, err = runFob("otpauth://totp/First?secret=MZXW6YTB\n"+backup, args...)
-		if err == nil {
-			t.Fatalf("expected %v to fail when an entry is left out", args)
-		}
-
-		if !strings.HasPrefix(strings.TrimSpace(out), "{") {
-			t.Fatalf("expected JSON output from %v, got %q", args, out)
-		}
+	if !strings.HasPrefix(strings.TrimSpace(out), "{") {
+		t.Fatalf("expected JSON output from %v, got %q", args, out)
 	}
 
 	wrongFile := filepath.Join(tmpDir, "notes.txt")

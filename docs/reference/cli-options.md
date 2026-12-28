@@ -108,10 +108,9 @@ Import authenticators from a backup file, stdin (`-`), or one or more QR code im
 | --- | --- | --- |
 | `--format <name>` | `-F` | Backup format (`auto`, `otpauth`, `stratum`, `aegis`, `2fas`, `google`, `bitwarden`, `ente`, `freeotp`, `andotp`, `keepassxc`, `fob`). |
 | `--strict` | | Fail and import nothing if any entry would be left out or renamed. |
-| `--dry-run` | | Validate the backup without modifying your vault. |
-| `--compare` | | Compare entries against the vault without modifying it (implies `--dry-run`). |
+| `--dry-run` | | Preview what would change without modifying your vault (compares when a vault exists). |
 | `--interactive` | `-i` | Interactively select accounts to import. |
-| `--json` | | Output as JSON (only supported with `--dry-run` or `--compare`). |
+| `--json` | | Output as JSON (only supported with `--dry-run`). |
 
 ### `fob export [<issuer>[:<account>] ...]`
 
