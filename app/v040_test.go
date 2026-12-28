@@ -21,13 +21,13 @@ const testOSWindows = "windows"
 
 func TestV040CLIContract(t *testing.T) {
 	tmp := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "config"))
 	t.Setenv("NO_COLOR", "1")
 	t.Setenv("FOB_PASS", "master-pass")
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	run := func(stdin string, args ...string) (stdout, stderr string, err error) {
 		t.Helper()

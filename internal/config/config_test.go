@@ -15,10 +15,10 @@ import (
 func TestLoadCreatesConfigOnce(t *testing.T) {
 	dataHome := t.TempDir()
 	cfgHome := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_DATA_HOME", dataHome)
 	t.Setenv("XDG_CONFIG_HOME", cfgHome)
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	if err := os.MkdirAll(filepath.Join(dataHome, "fob"), 0o700); err != nil {
 		t.Fatal(err)
@@ -147,10 +147,10 @@ defaults:
 func TestLoadAndVaultNamesDoNotCreateVaultDir(t *testing.T) {
 	dataHome := t.TempDir()
 	cfgHome := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_DATA_HOME", dataHome)
 	t.Setenv("XDG_CONFIG_HOME", cfgHome)
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	if _, err := config.Load(""); err != nil {
 		t.Fatalf("Load without dirs: %v", err)

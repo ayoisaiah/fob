@@ -50,10 +50,10 @@ func createTestVault(t *testing.T, dir, name, password, issuer string) (string, 
 func TestVaultPrecedence(t *testing.T) {
 	xdgConfig := t.TempDir()
 	xdgData := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_CONFIG_HOME", xdgConfig)
 	t.Setenv("XDG_DATA_HOME", xdgData)
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	cfgDir := filepath.Join(xdgConfig, config.AppName)
 	if err := os.MkdirAll(cfgDir, 0o700); err != nil {

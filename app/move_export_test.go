@@ -16,10 +16,10 @@ import (
 
 func TestMoveBetweenVaultsAndSelectiveExport(t *testing.T) {
 	tmpDir := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_DATA_HOME", tmpDir)
 	t.Setenv("XDG_CONFIG_HOME", tmpDir)
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 	t.Setenv("FOB_PASS", "test-pass")
 	t.Setenv("FOB_BACKUP_PASS", "backup-pass")
 

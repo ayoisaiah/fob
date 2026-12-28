@@ -66,13 +66,13 @@ func (f *fakeKeychain) Delete(account string) error {
 
 func TestKeychainCommandsAndUnlockOrder(t *testing.T) {
 	dir := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_DATA_HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("NO_COLOR", "1")
 	t.Setenv("FOB_PASS", "initial-pass")
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	kc := newFakeKeychain()
 	prevKC := newKeychain

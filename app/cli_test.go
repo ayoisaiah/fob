@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/adrg/xdg"
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
 
@@ -25,23 +26,53 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	// Commands and key bindings capture translations during package initialization.
-	if os.Getenv("LC_ALL") == "en_US.UTF-8" {
+	// Commands and key bindings capture translations during package initialization,
+	// and adrg/xdg caches XDG paths at init, so isolate both in a re-exec'd child.
+	if root := os.Getenv("FOB_TEST_XDG_ROOT"); root != "" {
+		if !filepath.IsAbs(root) || xdg.DataHome != filepath.Join(root, "data") ||
+			xdg.ConfigHome != filepath.Join(root, "config") {
+			log.Fatal("refusing to run tests with unisolated XDG paths")
+		}
+
 		os.Exit(m.Run())
 	}
 
+	os.Exit(runIsolatedTestMain())
+}
+
+func runIsolatedTestMain() int {
+	tmpDir, err := os.MkdirTemp("", "fob-test-xdg-*")
+	if err != nil {
+		log.Printf("create temp XDG dir: %v", err)
+		return 1
+	}
+	defer os.RemoveAll(tmpDir)
+
 	cmd := exec.Command(os.Args[0], os.Args[1:]...)
 
-	cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
-
+	cmd.Env = append(
+		os.Environ(),
+		"LC_ALL=en_US.UTF-8",
+		"FOB_TEST_XDG_ROOT="+tmpDir,
+		"FOB_VAULT=",
+		"XDG_CONFIG_HOME="+filepath.Join(tmpDir, "config"),
+		"XDG_DATA_HOME="+filepath.Join(tmpDir, "data"),
+		"APPDATA="+filepath.Join(tmpDir, "appdata"),
+		"LOCALAPPDATA="+filepath.Join(tmpDir, "localappdata"),
+	)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+
 	if err := cmd.Run(); err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-			os.Exit(exit.ExitCode())
+			return exit.ExitCode()
 		}
 
-		log.Fatal(err)
+		log.Printf("run isolated tests: %v", err)
+
+		return 1
 	}
+
+	return 0
 }
 
 func TestCLI_EndToEnd(t *testing.T) {

@@ -12,9 +12,10 @@ import (
 
 func TestLoadRemovesPartialConfig(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", home)
-	xdg.Reload()
 	t.Cleanup(xdg.Reload)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	xdg.Reload()
 
 	// Allow one byte through before the write fails.
 	var limit syscall.Rlimit

@@ -18,10 +18,10 @@ import (
 func TestConfigCommandsAndFirstRun(t *testing.T) {
 	xdgConfig := t.TempDir()
 	xdgData := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_CONFIG_HOME", xdgConfig)
 	t.Setenv("XDG_DATA_HOME", xdgData)
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	cfgPath := filepath.Join(xdgConfig, config.AppName, config.ConfigFilename)
 
@@ -133,11 +133,11 @@ func TestUnwritableConfig(t *testing.T) {
 	}
 
 	home := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("FOB_VAULT", "")
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	dir := filepath.Join(home, config.AppName)
 	if err := os.Mkdir(dir, 0o500); err != nil {
@@ -192,10 +192,10 @@ func TestUnwritableConfig(t *testing.T) {
 func TestConfigPathAndEditWithBrokenConfig(t *testing.T) {
 	xdgConfig := t.TempDir()
 	xdgData := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_CONFIG_HOME", xdgConfig)
 	t.Setenv("XDG_DATA_HOME", xdgData)
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	cfgDir := filepath.Join(xdgConfig, config.AppName)
 	cfgPath := filepath.Join(cfgDir, config.ConfigFilename)

@@ -227,12 +227,12 @@ func TestExecuteMoveBatchAndPreflight(t *testing.T) {
 
 func TestMoveToVaultDoesNotReusePasswordFlagsForDestination(t *testing.T) {
 	dir := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_DATA_HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("FOB_PASS", "")
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	srcCfg, err := config.Load("default")
 	if err != nil {

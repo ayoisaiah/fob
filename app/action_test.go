@@ -82,20 +82,19 @@ func TestPlaintextExportTerminal(t *testing.T) {
 func TestExportChecksDestinationBeforeUnlock(t *testing.T) {
 	// Not parallel because config loading reads XDG env vars.
 	tmp := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
 	t.Setenv("FOB_PASS", "")
+	t.Setenv("FOB_VAULT", "")
+	xdg.Reload()
 
-	cfg, err := config.Load("")
-	if err != nil {
+	vaultPath := filepath.Join(tmp, "data", config.AppName, config.VaultFilename)
+	if err := os.MkdirAll(filepath.Dir(vaultPath), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(cfg.Paths.Vault), 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := os.WriteFile(cfg.Paths.Vault, []byte("vault"), 0o600); err != nil {
+	if err := os.WriteFile(vaultPath, []byte("vault"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -109,7 +108,7 @@ func TestExportChecksDestinationBeforeUnlock(t *testing.T) {
 		name    string
 		outPath string
 	}{
-		{name: "vault path", outPath: cfg.Paths.Vault, wantErr: errExportToVaultFile},
+		{name: "vault path", outPath: vaultPath, wantErr: errExportToVaultFile},
 		{name: "existing directory", outPath: existingDir, wantErr: errExportDestIsDir},
 		{
 			name:    "missing parent directory",
@@ -407,12 +406,12 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Cleanup(xdg.Reload)
 	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_DATA_HOME", dataHome)
 	t.Setenv("XDG_CONFIG_HOME", configHome)
 	t.Setenv("FOB_PASS", "test-master-password")
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	run := func(stdin string, args ...string) (string, error) {
 		var out, errBuf bytes.Buffer
@@ -638,12 +637,12 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Cleanup(xdg.Reload)
 	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_DATA_HOME", dataHome)
 	t.Setenv("XDG_CONFIG_HOME", configHome)
 	t.Setenv("FOB_PASS", "test-master-password")
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	const cmdCode = "code"
 
@@ -769,12 +768,12 @@ func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
 
 func TestCodeHOTPCounterRuleAndCLIClipboardClear(t *testing.T) {
 	dir := t.TempDir()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_DATA_HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("FOB_PASS", "test-pass")
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	var (
 		copied      string
@@ -906,13 +905,13 @@ const testNewCommand = "new"
 
 func setupEnrollment(t *testing.T) {
 	t.Helper()
+	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("FOB_PASS", "test-password")
 	t.Setenv("FOB_VAULT", "")
 	t.Setenv("NO_COLOR", "1")
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 
 	origNow, origSleep := nowFunc, sleepFunc
 	origWrite, origSched := writeClipboard, scheduleClipboardClear
