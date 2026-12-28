@@ -31,6 +31,7 @@ type matchOutput struct {
 	Label     string `json:"-"`
 	Period    int    `json:"period,omitzero"`
 	Remaining int    `json:"remaining,omitzero"`
+	StartsIn  int    `json:"starts_in,omitzero"`
 	Counter   uint64 `json:"counter,omitzero"`
 }
 
@@ -323,7 +324,9 @@ func printMatches(w io.Writer, matches []matchOutput) {
 
 	for _, m := range matches {
 		meta := fmt.Sprintf("%ds", m.Remaining)
-		if m.Type == string(account.TypeHOTP) {
+		if m.StartsIn > 0 {
+			meta = fmt.Sprintf("in %ds", m.StartsIn)
+		} else if m.Type == string(account.TypeHOTP) {
 			meta = fmt.Sprintf("#%d", m.Counter)
 		}
 

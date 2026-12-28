@@ -406,6 +406,19 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 		t.Fatalf("next copy: err=%v copied=%q want=%q waited=%v", err, copied, wantNext, waited)
 	}
 
+	// CLI --next reports when the next code starts and expires.
+	nextText, err := run("", "code", testGitHubIssuer, "--next")
+	if err != nil || !strings.Contains(nextText, "in 3s") {
+		t.Fatalf("next text: err=%v out=%q, want 'in 3s'", err, nextText)
+	}
+
+	nextJSON, err := run("", "code", testGitHubIssuer, "--next", "--json")
+	if err != nil ||
+		!strings.Contains(nextJSON, `"starts_in": 3`) ||
+		!strings.Contains(nextJSON, `"remaining": 33`) {
+		t.Fatalf("next json: err=%v out=%s", err, nextJSON)
+	}
+
 	// CLI -r --min-validity 10s waits until code has >= 10s remaining
 	now = time.Unix(27, 0)
 	waited = 0

@@ -34,10 +34,13 @@ func TestPlainReports(t *testing.T) {
 			printRemoved(&out, "Work")
 			printMatches(
 				&out,
-				[]matchOutput{{Label: "Work", Code: "123456", Remaining: 10}},
+				[]matchOutput{
+					{Label: "Work", Code: "123456", Remaining: 10},
+					{Label: "Next", Code: "654321", StartsIn: 10, Remaining: 40},
+				},
 			)
 
-			const want = "✓ Added Work:me\n✓ Added Work:me — code copied to clipboard\n✓ Copied Work code to clipboard\n✓ Removed Work\nWork    123 456    10s\n"
+			const want = "✓ Added Work:me\n✓ Added Work:me — code copied to clipboard\n✓ Copied Work code to clipboard\n✓ Removed Work\nWork    123 456    10s\nNext    654 321    in 10s\n"
 			if out.String() != want {
 				t.Errorf("unexpected report output %q", out.String())
 			}

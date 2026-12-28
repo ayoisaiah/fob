@@ -191,7 +191,14 @@ func lookupCode(
 				}
 			} else {
 				out.Period = item.Period
-				out.Remaining = otp.RemainingSeconds(item.Period, now)
+
+				rem := otp.RemainingSeconds(item.Period, now)
+				if opts.next {
+					out.StartsIn = rem
+					out.Remaining = rem + item.Period
+				} else {
+					out.Remaining = rem
+				}
 			}
 
 			matches = append(matches, out)
