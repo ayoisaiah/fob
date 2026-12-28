@@ -688,7 +688,7 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatalf("ls with new password failed: %v out=%q err=%q", err, out, errOut)
 	}
 
-	// 15. Display terminal QR code for an account (refuse non-TTY unless --force)
+	// 15. Display terminal QR code for an account (refuse non-TTY unless --allow-non-tty)
 	out, errOut, err = runFobWithEnv("rotated-master-password", "", "qr", "gitlab:oss")
 	if err == nil || !strings.Contains(errOut, "non-terminal") || out != "" {
 		t.Fatalf(
@@ -699,9 +699,15 @@ func TestCLI_EndToEnd(t *testing.T) {
 		)
 	}
 
-	out, errOut, err = runFobWithEnv("rotated-master-password", "", "qr", "--force", "gitlab:oss")
+	out, errOut, err = runFobWithEnv(
+		"rotated-master-password",
+		"",
+		"qr",
+		"--allow-non-tty",
+		"gitlab:oss",
+	)
 	if err != nil || !strings.Contains(out, "gitlab:oss") || !strings.ContainsAny(out, "█▀▄") {
-		t.Fatalf("qr --force command failed: err=%v out=%q errOut=%q", err, out, errOut)
+		t.Fatalf("qr --allow-non-tty command failed: err=%v out=%q errOut=%q", err, out, errOut)
 	}
 
 	// 16. Import QR code images (PNG, JPEG) and Google migration batches

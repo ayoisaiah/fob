@@ -96,7 +96,7 @@ Display a scannable QR code for an authenticator in the alternate screen.
 
 | Flag | Description |
 | --- | --- |
-| `--force` | Allow writing QR code output to a non-terminal. |
+| `--allow-non-tty` | Allow writing QR code output to a non-terminal. |
 
 ## Backups
 
@@ -123,7 +123,8 @@ Export all or matching authenticators in a backup format.
 | `--output <path>` | `-o` | Write export to a file instead of stdout. |
 | `--unencrypted` | | Export unencrypted plaintext secrets (when supported by the format: `fob`, `aegis`, `andotp`, `ente`). |
 | `--force` | | Allow overwriting an existing output file. |
-| `--yes` | `-y` | Skip interactive confirmation. |
+| `--allow-tty` | | Allow writing plaintext secrets to a terminal. |
+| `--yes` | `-y` | Skip the plaintext export confirmation. |
 
 ## Management
 

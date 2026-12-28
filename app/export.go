@@ -50,6 +50,10 @@ func newExportCmd() *cli.Command {
 				Name:  flagForceName,
 				Usage: "Allow overwriting an existing output file",
 			},
+			&cli.BoolFlag{
+				Name:  "allow-tty",
+				Usage: "Allow writing plaintext secrets to a terminal",
+			},
 		},
 		Action: exportAction,
 	}
@@ -236,7 +240,7 @@ func validateExportTerminal(cmd *cli.Command, format *backup.Format, encrypt boo
 		return errBinaryExportTTY.Fmt(format.Name)
 	}
 
-	if !encrypt && !cmd.Bool(flagForceName) {
+	if !encrypt && !cmd.Bool("allow-tty") {
 		return errPlaintextExportTTY
 	}
 

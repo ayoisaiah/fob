@@ -26,7 +26,7 @@ func newQRCmd() *cli.Command {
 		ArgsUsage: "<issuer>[:<account>]",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
-				Name:  flagForceName,
+				Name:  "allow-non-tty",
 				Usage: "Allow writing QR code output to a non-terminal",
 			},
 		},
@@ -42,9 +42,9 @@ func qrAction(_ context.Context, cmd *cli.Command) error {
 
 	outFile, isFile := cmd.Writer.(*os.File)
 	isTTY := isFile && isTerminal(outFile)
-	force := cmd.Bool(flagForceName)
+	allowNonTTY := cmd.Bool("allow-non-tty")
 
-	if !isTTY && !force {
+	if !isTTY && !allowNonTTY {
 		return errQRNotTTY
 	}
 

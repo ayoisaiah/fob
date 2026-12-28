@@ -98,4 +98,4 @@ Display a scannable QR code for an account (uses the alternate screen so the sec
 fob qr github:work
 ```
 
-`fob qr` refuses to write to non-terminal output unless you pass `--force`.
+`fob qr` refuses to write to non-terminal output unless you pass `--allow-non-tty`.

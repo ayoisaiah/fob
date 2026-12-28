@@ -23,7 +23,7 @@ Every vault update acquires an exclusive lock file (`<vault>.lock`) and writes c
 ## Secret handling
 
 - **No secrets in CLI arguments**: `fob new` rejects secrets passed as positional arguments.
-- **Alternate screen for QR codes**: `fob qr` and the TUI QR viewer (`Q`) use the alternate screen so secrets are not left in terminal scrollback. `fob qr` refuses non-terminal output unless `--force` is passed.
+- **Alternate screen for QR codes**: `fob qr` and the TUI QR viewer (`Q`) use the alternate screen so secrets are not left in terminal scrollback. `fob qr` refuses non-terminal output unless `--allow-non-tty` is passed.
 - **Password file permissions**: `--password-file` requires mode `0600` on Unix.
 - **Child process hygiene**: Password environment variables (`FOB_PASS`, `FOB_NEW_PASS`, `FOB_BACKUP_PASS`) are stripped from child processes such as editors (`fob config edit`) and clipboard helpers.
 - **Error redaction**: Error messages intentionally omit secrets, raw `otpauth://` URIs, and backup payloads.

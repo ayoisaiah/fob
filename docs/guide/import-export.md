@@ -83,7 +83,9 @@ Export only a subset of accounts by passing one or more queries:
 fob export --output work.fob github okta:alice
 ```
 
-Use `--force` to allow overwriting an existing output file. `fob` refuses to write an export directly onto a vault file, and refuses to write binary encrypted `fob` exports or plaintext exports directly to an interactive terminal (use `--output`, redirect stdout, or pass `--force` for plaintext).
+Use `--force` to overwrite an existing output file without prompting. `fob` always refuses to overwrite a vault file.
+
+To print plaintext secrets to an interactive terminal, pass `--allow-tty`. You still need to confirm the plaintext export or pass `--yes`. For binary encrypted exports, use `--output` or redirect stdout. `fob` never writes these exports to a terminal.
 
 On FAT and exFAT drives, anyone with access to the drive can read the export file. Use an encrypted backup format to protect your secrets.
 

@@ -110,7 +110,7 @@ var (
 		ExitCode: exitUsage,
 	}
 	errPlaintextExportTTY = &apperr.Error{
-		Message:  "refusing to write plaintext secrets to a terminal; pass --output <file>, redirect stdout, or use --force",
+		Message:  "refusing to write plaintext secrets to a terminal; pass --output <file>, redirect stdout, or use --allow-tty",
 		ExitCode: exitUsage,
 	}
 	errExportNonInteractive = &apperr.Error{
@@ -279,7 +279,7 @@ var (
 		ExitCode: exitUsage,
 	}
 	errQRNotTTY = &apperr.Error{
-		Message:  "refusing to write QR code secret to a non-terminal output (use --force)",
+		Message:  "refusing to write QR code secret to a non-terminal output (use --allow-non-tty)",
 		ExitCode: exitUsage,
 	}
 
