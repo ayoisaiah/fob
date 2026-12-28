@@ -114,6 +114,29 @@ func lowercaseMappingKeys(node *yaml.Node) {
 	}
 }
 
+// Path returns the path to config.yaml without reading or creating it.
+func Path() string {
+	return filepath.Join(xdg.ConfigHome, AppName, ConfigFilename)
+}
+
+// EnsureFile creates config.yaml with default settings if it does not exist,
+// without reading or validating an existing file.
+func EnsureFile() (string, error) {
+	path := Path()
+	if _, err := createConfigFile(path); err != nil {
+		return path, err
+	}
+
+	return path, nil
+}
+
+// CheckVaultDir validates the vault directory without reading config.yaml or creating directories.
+func CheckVaultDir() error {
+	_, err := loadPaths()
+
+	return err
+}
+
 func loadPaths() (*AppPaths, error) {
 	vaultPath, err := resolveVaultPath()
 	if err != nil {
@@ -124,11 +147,9 @@ func loadPaths() (*AppPaths, error) {
 		return nil, err
 	}
 
-	configPath := filepath.Join(xdg.ConfigHome, AppName, ConfigFilename)
-
 	return &AppPaths{
 		Vault:  vaultPath,
-		Config: configPath,
+		Config: Path(),
 	}, nil
 }
 

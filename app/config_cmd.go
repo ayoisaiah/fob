@@ -3,10 +3,12 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 
 	"github.com/urfave/cli/v3"
 
@@ -109,12 +111,16 @@ func configPathAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	cfg, err := resolveConfig(cmd)
+	path, err := config.EnsureFile()
 	if err != nil {
-		return err
+		if !errors.Is(err, os.ErrPermission) && !errors.Is(err, syscall.EROFS) {
+			return err
+		}
+
+		printConfigWarning(cmd.ErrWriter, err)
 	}
 
-	_, err = fmt.Fprintln(cmd.Writer, cfg.Paths.Config)
+	_, err = fmt.Fprintln(cmd.Writer, path)
 
 	return err
 }
@@ -124,22 +130,26 @@ func configEditAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	cfg, err := requireConfigFile(selectedVaultName(cmd))
+	if err := config.CheckVaultDir(); err != nil {
+		return err
+	}
+
+	path, err := config.EnsureFile()
 	if err != nil {
 		return err
 	}
 
 	editor := strings.TrimSpace(cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR")))
 	if editor == "" {
-		return errNoEditor.Wrap(errNoEditorWithPath.Fmt(cfg.Paths.Config))
+		return errNoEditor.Wrap(errNoEditorWithPath.Fmt(path))
 	}
 
 	parts := strings.Fields(editor)
 	if len(parts) == 0 {
-		return errNoEditor.Wrap(errNoEditorWithPath.Fmt(cfg.Paths.Config))
+		return errNoEditor.Wrap(errNoEditorWithPath.Fmt(path))
 	}
 
-	parts = append(parts, cfg.Paths.Config)
+	parts = append(parts, path)
 	//nolint:gosec // Editor command is explicitly chosen by the user via VISUAL/EDITOR.
 	c := exec.CommandContext(ctx, parts[0], parts[1:]...)
 	c.Env = vault.EnvWithoutSecrets(os.Environ())

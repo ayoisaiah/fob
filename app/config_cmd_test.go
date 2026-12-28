@@ -188,3 +188,91 @@ func TestUnwritableConfig(t *testing.T) {
 		t.Fatalf("expected unreadable config to fail, got %v", err)
 	}
 }
+
+func TestConfigPathAndEditWithBrokenConfig(t *testing.T) {
+	xdgConfig := t.TempDir()
+	xdgData := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdgConfig)
+	t.Setenv("XDG_DATA_HOME", xdgData)
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
+
+	cfgDir := filepath.Join(xdgConfig, config.AppName)
+	cfgPath := filepath.Join(cfgDir, config.ConfigFilename)
+
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(args ...string) (string, error) {
+		t.Helper()
+
+		var out, errBuf bytes.Buffer
+
+		cliApp := app.CreateCLIApp(strings.NewReader(""), &out, &errBuf)
+		err := cliApp.Run(t.Context(), append([]string{config.AppName}, args...))
+
+		return out.String() + errBuf.String(), err
+	}
+
+	for _, tc := range []struct {
+		name    string
+		content string
+	}{
+		{"invalid yaml", "theme: [unclosed\n"},
+		{"invalid value", "default_vault: \"bad name!\"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(cfgPath, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			out, err := run("config", "path")
+			if err != nil || strings.TrimSpace(out) != cfgPath {
+				t.Fatalf("fob config path got (%q, %v), want %q", out, err, cfgPath)
+			}
+
+			if runtime.GOOS == testOSWindows {
+				return
+			}
+
+			editorPath := filepath.Join(t.TempDir(), "editor.sh")
+			if err := os.WriteFile(
+				editorPath,
+				[]byte("#!/bin/sh\necho 'theme: dark' > \"$1\"\n"),
+				0o700,
+			); err != nil {
+				t.Fatal(err)
+			}
+
+			t.Setenv("VISUAL", "")
+			t.Setenv("EDITOR", editorPath)
+
+			vaultDir := filepath.Join(xdgData, config.AppName)
+			if err := os.MkdirAll(vaultDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.Chmod(vaultDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := run("config", "edit"); err == nil ||
+				!strings.Contains(err.Error(), vaultDir) {
+				t.Fatalf("expected vault directory error, got %v", err)
+			}
+
+			if data, err := os.ReadFile(cfgPath); err != nil || string(data) != tc.content {
+				t.Fatalf("expected config to remain untouched, read error: %v", err)
+			}
+
+			if err := os.Chmod(vaultDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := run("config", "edit"); err != nil {
+				t.Fatalf("fob config edit failed to open and fix broken config: %v", err)
+			}
+		})
+	}
+}
