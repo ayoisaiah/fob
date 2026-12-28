@@ -57,7 +57,8 @@ var (
 		Message: "no shared code window meets min-validity within one rotation",
 	}
 	errMinValidityExceeds = &apperr.Error{
-		Message: "min-validity (%s) exceeds account period (%ds)",
+		Message:  "min-validity (%s) exceeds account period (%ds)",
+		ExitCode: exitUsage,
 	}
 
 	// Clipboard clearer errors.
@@ -90,7 +91,10 @@ var (
 		Message:  "edit cancelled",
 		ExitCode: exitCancelled,
 	}
-	errInvalidHOTPCounter = &apperr.Error{Message: "invalid HOTP counter"}
+	errInvalidHOTPCounter = &apperr.Error{
+		Message:  "invalid HOTP counter",
+		ExitCode: exitUsage,
+	}
 
 	// Export command errors.
 	errExportCancelled = &apperr.Error{
@@ -102,7 +106,8 @@ var (
 	errVaultEmptyExport  = &apperr.Error{Message: "vault contains no accounts to export"}
 	errExportDestIsDir   = &apperr.Error{Message: "export destination %q is a directory"}
 	errBinaryExportTTY   = &apperr.Error{
-		Message: "refusing to write binary encrypted %s export to a terminal; pass --output <file> or redirect stdout",
+		Message:  "refusing to write binary encrypted %s export to a terminal; pass --output <file> or redirect stdout",
+		ExitCode: exitUsage,
 	}
 	errPlaintextExportTTY = &apperr.Error{
 		Message:  "refusing to write plaintext secrets to a terminal; pass --output <file>, redirect stdout, or use --force",
@@ -126,9 +131,12 @@ var (
 		Message:  "import cancelled",
 		ExitCode: exitCancelled,
 	}
-	errInteractiveSelectTTY = &apperr.Error{Message: "interactive selection requires a terminal"}
-	errInputTooLarge        = &apperr.Error{Message: "input exceeds maximum size of %d bytes"}
-	errImportUsage          = &apperr.Error{
+	errInteractiveSelectTTY = &apperr.Error{
+		Message:  "interactive selection requires a terminal",
+		ExitCode: exitUsage,
+	}
+	errInputTooLarge = &apperr.Error{Message: "input exceeds maximum size of %d bytes"}
+	errImportUsage   = &apperr.Error{
 		Message:  "expected one or more backup files or - for stdin",
 		ExitCode: exitUsage,
 	}
@@ -136,9 +144,13 @@ var (
 		Message:  "--password-stdin cannot be used when reading import data from stdin (-)",
 		ExitCode: exitUsage,
 	}
-	errImportStdinMulti = &apperr.Error{Message: "stdin (-) cannot be combined with multiple files"}
+	errImportStdinMulti = &apperr.Error{
+		Message:  "stdin (-) cannot be combined with multiple files",
+		ExitCode: exitUsage,
+	}
 	errImportMultiNonQR = &apperr.Error{
-		Message: "multiple files are only supported for QR code images: %s",
+		Message:  "multiple files are only supported for QR code images: %s",
+		ExitCode: exitUsage,
 	}
 	errImportPathPrefix = &apperr.Error{Message: "%s"}
 	errImportJSONFlag   = &apperr.Error{
@@ -215,15 +227,33 @@ var (
 		ExitCode: exitUsage,
 	}
 	errReadSecretStdin  = &apperr.Error{Message: "read secret from stdin"}
-	errCounterNeedsHOTP = &apperr.Error{Message: "--counter requires HOTP"}
-	errPINNeedsYandex   = &apperr.Error{Message: "--pin requires Yandex"}
-	errDigitsPositive   = &apperr.Error{Message: "digits must be positive"}
-	errHOTPNoPeriod     = &apperr.Error{Message: "HOTP has no period"}
-	errPeriodPositive   = &apperr.Error{Message: "period must be positive"}
-	errAlgoNeedsHOTP    = &apperr.Error{Message: "--algo requires HOTP or TOTP"}
-	errIssuerRequired   = &apperr.Error{Message: "Issuer is required"}
-	errSecretRequired   = &apperr.Error{Message: "Secret Key is required"}
-	errQRPathRequired   = &apperr.Error{
+	errCounterNeedsHOTP = &apperr.Error{
+		Message:  "--counter requires HOTP",
+		ExitCode: exitUsage,
+	}
+	errPINNeedsYandex = &apperr.Error{
+		Message:  "--pin requires Yandex",
+		ExitCode: exitUsage,
+	}
+	errDigitsPositive = &apperr.Error{
+		Message:  "digits must be positive",
+		ExitCode: exitUsage,
+	}
+	errHOTPNoPeriod = &apperr.Error{
+		Message:  "HOTP has no period",
+		ExitCode: exitUsage,
+	}
+	errPeriodPositive = &apperr.Error{
+		Message:  "period must be positive",
+		ExitCode: exitUsage,
+	}
+	errAlgoNeedsHOTP = &apperr.Error{
+		Message:  "--algo requires HOTP or TOTP",
+		ExitCode: exitUsage,
+	}
+	errIssuerRequired = &apperr.Error{Message: "Issuer is required"}
+	errSecretRequired = &apperr.Error{Message: "Secret Key is required"}
+	errQRPathRequired = &apperr.Error{
 		Message:  "--qr requires an image file path",
 		ExitCode: exitUsage,
 	}

@@ -381,7 +381,7 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 	if cmd.IsSet("type") {
 		entryType, err := account.ParseType(cmd.String("type"))
 		if err != nil {
-			return err
+			return wrapExitCode(exitUsage, err)
 		}
 
 		if entryType != entry.EffectiveType() &&
@@ -429,7 +429,7 @@ func applyOTPFlags(cmd *cli.Command, entry *account.Entry) error {
 	if cmd.IsSet("algo") {
 		algo, err := account.ParseAlgorithm(cmd.String("algo"))
 		if err != nil {
-			return err
+			return wrapExitCode(exitUsage, err)
 		}
 
 		if account.SchemeFor(entry.EffectiveType()).FixedAlgo != "" {
