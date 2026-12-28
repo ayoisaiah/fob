@@ -25,7 +25,7 @@ func newExportCmd() *cli.Command {
 		Name:      "export",
 		Category:  categoryBackups,
 		Usage:     "Export authenticators in a backup format",
-		ArgsUsage: "[<issuer>[:<account>] ...]",
+		ArgsUsage: "[<query> ...]",
 		Description: "Examples:\n" +
 			"  fob export --output backup.fob\n" +
 			"  fob export -F aegis --unencrypted --yes --output aegis.json github",

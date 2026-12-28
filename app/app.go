@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	flagForceName = "force"
-	flagYesName   = "yes"
+	flagForceName  = "force"
+	flagYesName    = "yes"
+	argsUsageQuery = "<query>"
 
 	categoryAccounts   = "ACCOUNTS"
 	categoryBackups    = "BACKUPS"

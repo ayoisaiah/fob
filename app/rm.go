@@ -18,7 +18,7 @@ func newRmCmd() *cli.Command {
 		Aliases:   []string{"remove"},
 		Category:  categoryAccounts,
 		Usage:     "Remove an authenticator from the vault",
-		ArgsUsage: "<issuer>[:<account>]",
+		ArgsUsage: argsUsageQuery,
 		Flags: []cli.Flag{
 			newYesFlag(),
 		},

@@ -74,7 +74,7 @@ Alias: `list`. List stored authenticators.
 | --- | --- |
 | `--json` | Output as JSON (secrets omitted). |
 
-### `fob mv [<issuer>[:<account>]] [<new-issuer>[:<new-account>]]`
+### `fob mv [<query>] [<new-issuer>[:<new-account>]]`
 
 Alias: `rename`. Rename an authenticator, or move one (or more interactively) to another vault with `--to-vault`.
 
@@ -82,7 +82,7 @@ Alias: `rename`. Rename an authenticator, or move one (or more interactively) to
 | --- | --- |
 | `--to-vault <name>` | Move the authenticator to another vault instead of renaming it. |
 
-### `fob rm <issuer>[:<account>]`
+### `fob rm <query>`
 
 Alias: `remove`. Remove an authenticator from the vault.
 
@@ -90,7 +90,7 @@ Alias: `remove`. Remove an authenticator from the vault.
 | --- | --- | --- |
 | `--yes` | `-y` | Skip interactive confirmation. |
 
-### `fob qr <issuer>[:<account>]`
+### `fob qr <query>`
 
 Display a scannable QR code for an authenticator in the alternate screen.
 
@@ -112,7 +112,7 @@ Import authenticators from a backup file, stdin (`-`), or one or more QR code im
 | `--interactive` | `-i` | Interactively select accounts to import. |
 | `--json` | | Output as JSON. |
 
-### `fob export [<issuer>[:<account>] ...]`
+### `fob export [<query> ...]`
 
 Export all or matching authenticators in a backup format.
 

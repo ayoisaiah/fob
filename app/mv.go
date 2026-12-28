@@ -22,7 +22,7 @@ func newMvCmd() *cli.Command {
 		Aliases:   []string{"rename"},
 		Category:  categoryAccounts,
 		Usage:     "Rename an authenticator, or move one to another vault with --to-vault",
-		ArgsUsage: "[<issuer>[:<account>]] [<new-issuer>[:<new-account>]]",
+		ArgsUsage: "[<query>] [<new-issuer>[:<new-account>]]",
 		Description: "Examples:\n" +
 			"  fob mv github:work github:personal\n" +
 			"  fob mv github:work --to-vault work",

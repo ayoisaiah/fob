@@ -23,7 +23,7 @@ func newQRCmd() *cli.Command {
 		Name:      "qr",
 		Category:  categoryAccounts,
 		Usage:     "Display a QR code for an authenticator",
-		ArgsUsage: "<issuer>[:<account>]",
+		ArgsUsage: argsUsageQuery,
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
 				Name:  "allow-non-tty",

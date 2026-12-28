@@ -19,7 +19,7 @@ func newEditCmd() *cli.Command {
 		Name:      "edit",
 		Category:  categoryAccounts,
 		Usage:     "Change an authenticator's OTP settings",
-		ArgsUsage: "<query>",
+		ArgsUsage: argsUsageQuery,
 		Flags:     append(otpFlags(), newYesFlag()),
 		Action:    editAction,
 	}
