@@ -381,6 +381,13 @@ func printListJSON(w io.Writer, items []account.Entry) error {
 	return writeJSON(w, out)
 }
 
+type importResultJSON struct {
+	Renamed    []vault.RenamedEntry `json:"renamed,omitempty"`
+	LeftOut    []vault.SkippedEntry `json:"left_out,omitempty"`
+	Imported   int                  `json:"imported"`
+	Duplicates int                  `json:"duplicates"`
+}
+
 type importDiffEntryJSON struct {
 	Label    string `json:"label"`
 	NewLabel string `json:"new_label,omitempty"`

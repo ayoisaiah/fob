@@ -321,6 +321,30 @@ func TestCLI_EndToEnd(t *testing.T) {
 		t.Fatal("expected strict import to fail when an entry is left out")
 	}
 
+	out, _, err = runFob(
+		"otpauth://totp/First?secret=MZXW6YTB\n"+backup,
+		"import",
+		"--strict",
+		"--json",
+		"-",
+	)
+	if err == nil {
+		t.Fatal("expected strict import --json to fail when an entry is left out")
+	}
+
+	if !strings.HasPrefix(strings.TrimSpace(out), "{") || !strings.Contains(out, `"imported": 0`) {
+		t.Fatalf("expected strict import JSON output with imported: 0, got %q", out)
+	}
+
+	out, errOut, err = runFob(backup, "import", "--json", "-")
+	if err != nil {
+		t.Fatalf("import --json: %s %s %v", out, errOut, err)
+	}
+
+	if !strings.Contains(out, `"imported": 0`) || !strings.Contains(out, `"duplicates": 1`) {
+		t.Fatalf("unexpected import --json output: %q", out)
+	}
+
 	args := []string{"import", "--strict", "--dry-run", "--json", "-"} //nolint:goconst // test args
 
 	out, _, err = runFob("otpauth://totp/First?secret=MZXW6YTB\n"+backup, args...)

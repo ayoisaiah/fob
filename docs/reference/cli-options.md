@@ -110,7 +110,7 @@ Import authenticators from a backup file, stdin (`-`), or one or more QR code im
 | `--strict` | | Fail and import nothing if any entry would be left out or renamed. |
 | `--dry-run` | | Preview what would change without modifying your vault (compares when a vault exists). |
 | `--interactive` | `-i` | Interactively select accounts to import. |
-| `--json` | | Output as JSON (only supported with `--dry-run`). |
+| `--json` | | Output as JSON. |
 
 ### `fob export [<issuer>[:<account>] ...]`
 

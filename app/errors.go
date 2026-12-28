@@ -153,10 +153,6 @@ var (
 		ExitCode: exitUsage,
 	}
 	errImportPathPrefix = &apperr.Error{Message: "%s"}
-	errImportJSONFlag   = &apperr.Error{
-		Message:  "--json is only supported with --dry-run",
-		ExitCode: exitUsage,
-	}
 
 	// Keychain / list / passwd command errors.
 	errKeychainCmdArgs = &apperr.Error{

@@ -152,10 +152,6 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	dryRun := cmd.Bool("dry-run")
 	jsonOut := cmd.Bool("json")
 
-	if jsonOut && !dryRun {
-		return errImportJSONFlag
-	}
-
 	format, err := backup.Lookup(cmd.String("format"), true)
 	if err != nil {
 		return err
@@ -204,7 +200,12 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		}
 
 		if len(entries) == 0 {
+			if jsonOut {
+				return writeImportResult(cmd, true, 0, 0, nil, nil)
+			}
+
 			fmt.Fprintln(cmd.ErrWriter, "No accounts selected; nothing imported.")
+
 			return nil
 		}
 	}
@@ -214,7 +215,10 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	}
 
 	if strict && len(leftOut) > 0 {
-		printImportSummary(cmd.ErrWriter, "Imported", 0, 0, nil, leftOut)
+		if err := writeImportResult(cmd, jsonOut, 0, 0, nil, leftOut); err != nil {
+			return err
+		}
+
 		return vault.ErrImportStrict
 	}
 
@@ -224,30 +228,51 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 
 		if err != nil {
 			if errors.Is(err, vault.ErrImportStrict) {
-				printImportSummary(
-					cmd.ErrWriter,
-					"Imported",
+				if writeErr := writeImportResult(
+					cmd,
+					jsonOut,
 					0,
 					res.Duplicates,
 					res.Renamed,
 					leftOut,
-				)
+				); writeErr != nil {
+					return writeErr
+				}
 			}
 
 			return err
 		}
 
-		printImportSummary(
-			cmd.ErrWriter,
-			"Imported",
+		return writeImportResult(
+			cmd,
+			jsonOut,
 			res.Imported,
 			res.Duplicates,
 			res.Renamed,
 			leftOut,
 		)
-
-		return nil
 	})
+}
+
+func writeImportResult(
+	cmd *cli.Command,
+	jsonOut bool,
+	imported, duplicates int,
+	renamed []vault.RenamedEntry,
+	leftOut []vault.SkippedEntry,
+) error {
+	if jsonOut {
+		return writeJSON(cmd.Writer, importResultJSON{
+			Imported:   imported,
+			Duplicates: duplicates,
+			Renamed:    renamed,
+			LeftOut:    leftOut,
+		})
+	}
+
+	printImportSummary(cmd.ErrWriter, "Imported", imported, duplicates, renamed, leftOut)
+
+	return nil
 }
 
 func runImportDryRun(
