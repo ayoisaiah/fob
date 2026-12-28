@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"encoding/json/v2"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -242,5 +243,47 @@ func TestV040CLIContract(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(cmpJSON), &cmpRes); err != nil || cmpRes.Duplicates != 1 {
 		t.Fatalf("unexpected compare JSON: err=%v out=%q", err, cmpJSON)
+	}
+
+	// 10. import --compare against a vault that does not exist yet reports entries as new.
+	missingCmpJSON, _, err := run(
+		"",
+		"--vault",
+		"missing",
+		"import",
+		"--compare",
+		"--json",
+		expPath,
+	)
+	if err != nil {
+		t.Fatalf("import --compare (no vault) failed: %v", err)
+	}
+
+	var missingCmpRes struct {
+		New        int `json:"new"`
+		Duplicates int `json:"duplicates"`
+	}
+	if err := json.Unmarshal([]byte(missingCmpJSON), &missingCmpRes); err != nil ||
+		missingCmpRes.New != 1 || missingCmpRes.Duplicates != 0 {
+		t.Fatalf("unexpected compare (no vault) JSON: err=%v out=%q", err, missingCmpJSON)
+	}
+
+	// A symlink loop forces a stat error even when running as root.
+	if runtime.GOOS != testOSWindows {
+		cfg, err := config.Load("loop")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.Symlink(cfg.Paths.Vault, cfg.Paths.Vault); err != nil {
+			t.Fatal(err)
+		}
+
+		out, _, err := run("", "--vault", "loop", "import", "--compare", "--json", expPath)
+
+		pathErr, ok := errors.AsType[*os.PathError](err)
+		if !ok || pathErr.Path != cfg.Paths.Vault || out != "" {
+			t.Fatalf("expected vault path error and no comparison, got err=%v out=%q", err, out)
+		}
 	}
 }

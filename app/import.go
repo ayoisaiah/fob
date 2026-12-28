@@ -262,28 +262,48 @@ func runImportDryRun(
 	compare, jsonOut, strict bool,
 ) error {
 	if compare {
-		return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
-			diff, err := v.CompareImport(entries)
-			if err != nil {
+		cfg, err := resolveConfig(cmd)
+		if err != nil {
+			return err
+		}
+
+		var diff vault.ImportDiff
+
+		_, statErr := os.Stat(cfg.Paths.Vault)
+		switch {
+		case errors.Is(statErr, os.ErrNotExist):
+			diff, err = vault.CompareImportEmpty(entries)
+		case statErr != nil:
+			return statErr
+		default:
+			v, openErr := openVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
+			if openErr != nil {
+				return openErr
+			}
+			defer v.Lock()
+
+			diff, err = v.CompareImport(entries)
+		}
+
+		if err != nil {
+			return err
+		}
+
+		leftOut = append(leftOut, diff.Skipped...)
+
+		if jsonOut {
+			if err := printImportDiffJSON(cmd.Writer, &diff, leftOut); err != nil {
 				return err
 			}
+		} else {
+			printImportDiff(cmd.ErrWriter, &diff, leftOut)
+		}
 
-			leftOut = append(leftOut, diff.Skipped...)
+		if strict && (len(diff.Renamed) > 0 || len(leftOut) > 0) {
+			return vault.ErrImportStrict
+		}
 
-			if jsonOut {
-				if err := printImportDiffJSON(cmd.Writer, &diff, leftOut); err != nil {
-					return err
-				}
-			} else {
-				printImportDiff(cmd.ErrWriter, &diff, leftOut)
-			}
-
-			if strict && (len(diff.Renamed) > 0 || len(leftOut) > 0) {
-				return vault.ErrImportStrict
-			}
-
-			return nil
-		})
+		return nil
 	}
 
 	res, err := vault.PreviewImport(entries)

@@ -159,10 +159,20 @@ func safeEntryName(entry *account.Entry, index int) string {
 	}
 }
 
+// CompareImportEmpty classifies entries against an empty vault as new,
+// intra-batch duplicate, renamed, or skipped.
+func CompareImportEmpty(entries []account.Entry) (ImportDiff, error) {
+	return compareImport(nil, entries)
+}
+
 // CompareImport validates entries and classifies each one against the vault's
 // current contents as new, duplicate, renamed, or skipped without modifying the vault.
 func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
-	idx := newBatchIndex(v.Items, len(entries))
+	return compareImport(v.Items, entries)
+}
+
+func compareImport(items map[string]account.Entry, entries []account.Entry) (ImportDiff, error) {
+	idx := newBatchIndex(items, len(entries))
 	diff := ImportDiff{
 		Entries: make([]ImportDiffEntry, 0, len(entries)),
 	}
