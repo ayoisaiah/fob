@@ -79,6 +79,55 @@ func TestPlaintextExportTerminal(t *testing.T) {
 	}
 }
 
+func TestExportChecksDestinationBeforeUnlock(t *testing.T) {
+	// Not parallel because config loading reads XDG env vars.
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	t.Setenv("FOB_PASS", "")
+
+	cfg, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.MkdirAll(filepath.Dir(cfg.Paths.Vault), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(cfg.Paths.Vault, []byte("vault"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	existingDir := filepath.Join(tmp, "dir")
+	if err := os.MkdirAll(existingDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		wantErr error
+		name    string
+		outPath string
+	}{
+		{name: "vault path", outPath: cfg.Paths.Vault, wantErr: errExportToVaultFile},
+		{name: "existing directory", outPath: existingDir, wantErr: errExportDestIsDir},
+		{
+			name:    "missing parent directory",
+			outPath: filepath.Join(tmp, "missing", "out.fob"),
+			wantErr: os.ErrNotExist,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := newExportCmd()
+
+			got := cmd.Run(context.Background(), []string{"export", "--output", tc.outPath})
+			if !errors.Is(got, tc.wantErr) {
+				t.Fatalf("export --output %q = %v, want %v", tc.outPath, got, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestExitCodeOf(t *testing.T) {
 	t.Parallel()
 

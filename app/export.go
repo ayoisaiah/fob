@@ -70,24 +70,23 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 	outPath := cmd.String("output")
 	toFile := outPath != "" && outPath != "-"
 
-	if !toFile {
-		if err := validateExportTerminal(cmd, &format, encrypt); err != nil {
+	var overwrite bool
+
+	if toFile {
+		cfg, err := resolveConfig(cmd)
+		if err != nil {
 			return err
 		}
+
+		overwrite, err = validateExportDest(cfg, outPath)
+		if err != nil {
+			return err
+		}
+	} else if err := validateExportTerminal(cmd, &format, encrypt); err != nil {
+		return err
 	}
 
-	return withVault(cmd, false, func(cfg *config.Config, v *vault.Vault) error {
-		if toFile {
-			reserved, err := cfg.IsVaultPath(outPath)
-			if err != nil {
-				return errCheckExportDest.Wrap(err)
-			}
-
-			if reserved {
-				return errExportToVaultFile
-			}
-		}
-
+	return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
 		items, err := selectExportItems(v, cmd.Args().Slice())
 		if err != nil {
 			return err
@@ -99,21 +98,6 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 
 		force := cmd.Bool(flagForceName)
 		yes := cmd.Bool(flagYesName)
-
-		overwrite := false
-
-		if toFile {
-			info, err := os.Lstat(outPath)
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-
-			if err == nil && info.IsDir() {
-				return errExportDestIsDir.Fmt(outPath)
-			}
-
-			overwrite = err == nil
-		}
 
 		needOverwriteConfirm := overwrite && !force
 		needPlaintextConfirm := !encrypt && !yes
@@ -227,6 +211,36 @@ func writeExport(path string, data []byte, overwrite bool) error {
 	}
 
 	return nil
+}
+
+func validateExportDest(cfg *config.Config, outPath string) (bool, error) {
+	reserved, err := cfg.IsVaultPath(outPath)
+	if err != nil {
+		return false, errCheckExportDest.Wrap(err)
+	}
+
+	if reserved {
+		return false, errExportToVaultFile
+	}
+
+	info, err := os.Lstat(outPath)
+	if err == nil {
+		if info.IsDir() {
+			return false, errExportDestIsDir.Fmt(outPath)
+		}
+
+		return true, nil
+	}
+
+	if !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+
+	if _, statErr := os.Stat(filepath.Dir(outPath)); statErr != nil {
+		return false, statErr
+	}
+
+	return false, nil
 }
 
 func validateExportTerminal(cmd *cli.Command, format *backup.Format, encrypt bool) error {
