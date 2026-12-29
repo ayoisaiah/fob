@@ -15,19 +15,6 @@ Use the `justfile` recipes (tools are pinned in `tools.mod`):
 
 Always run `just fmt`, `just lint`, and `just test` before finishing a change.
 
-## Project Structure
-
-- `cmd/fob/` — CLI entrypoint
-- `app/` — CLI commands, flags, output formatting, TUI, and app wiring (`app/testdata/` holds TUI golden files)
-- `internal/account/` — shared TOTP account entry type and validation
-- `internal/config/` — configuration and vault path resolution
-- `internal/otpauth/` — `otpauth://` URI parsing and QR extraction
-- `internal/backup/` — multi-format backup import/export
-- `internal/otp/` — TOTP code generation and Base32 secret validation
-- `internal/vault/` — AES-256-GCM / Argon2id encrypted vault storage and operations
-- `internal/apperr/`, `internal/localize/` — structured errors and localization
-- `internal/winacl/` — Windows file permission helpers
-
 ## Go Conventions
 
 - Target Go 1.27+ idioms; keep functions small, cohesive, and shallowly nested with early returns.
@@ -39,8 +26,3 @@ Always run `just fmt`, `just lint`, and `just test` before finishing a change.
 ## Docs
 
 - Whenever you update `README.md`, apply the same changes to all translated READMEs in `i18n/README.*.md` so they stay in sync.
-
-## Git & Commits
-
-- **No conventional commits** (do not use `feat:`, `fix:`, `chore:`, etc.).
-- Write concise, **lowercase** imperative commit messages (e.g., `add multi-format import and export`).
