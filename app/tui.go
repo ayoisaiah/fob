@@ -2,16 +2,12 @@ package app
 
 import (
 	"context"
-	"errors"
-	"io"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/ayoisaiah/fob/internal/account"
 
 	"charm.land/bubbles/v2/help"
-	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/urfave/cli/v3"
@@ -19,7 +15,6 @@ import (
 
 	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/localize"
-	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
@@ -123,15 +118,12 @@ type tuiModel struct {
 	rows        []row
 	accounts    []account.Entry
 	password    textinput.Model
-	query       textinput.Model
+	searchList
 	tuiSession
 	screen       screen
-	cursor       int
 	height       int
 	width        int
-	offset       int
 	sharedPeriod int
-	searching    bool
 	mixedPeriods bool
 	pendingG     bool
 	toastNeutral bool
@@ -185,7 +177,7 @@ func newTUIAt(items []account.Entry, now func() time.Time) *tuiModel {
 	t := newTheme(true)
 	q := newPanelInput(localize.T("tui.search.placeholder"), &t)
 	m := &tuiModel{
-		vaultName: config.DefaultVault, accounts: items, query: q,
+		vaultName: config.DefaultVault, accounts: items, searchList: searchList{query: q},
 		width: defaultTermWidth, height: defaultTermHeight, now: now(),
 		help: newHelp(&t), theme: t,
 		tuiSession: tuiSession{
@@ -286,8 +278,7 @@ func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 	}
 
 	if cmd.Bool("search") || cfg.SearchOnStart {
-		m.searching = true
-		m.query.Focus()
+		m.focusSearch()
 	}
 
 	p := tea.NewProgram(m)
@@ -315,386 +306,6 @@ func (m *tuiModel) Init() tea.Cmd {
 	}
 
 	return tea.Batch(cmds...)
-}
-
-func (m *tuiModel) rebuild(keep string) {
-	m.rows = buildRows(m.accounts, m.query.Value())
-
-	m.cursor = 0
-	for i := range m.rows {
-		if m.rows[i].item != nil && (keep == "" || m.rows[i].item.Label() == keep) {
-			m.cursor = i
-			break
-		}
-	}
-}
-
-func (m *tuiModel) move(step int) {
-	for i := m.cursor + step; i >= 0 && i < len(m.rows); i += step {
-		if m.rows[i].item != nil {
-			m.cursor = i
-			return
-		}
-	}
-}
-
-func (m *tuiModel) jump(top bool) {
-	start, step := 0, 1
-	if !top {
-		start, step = len(m.rows)-1, -1
-	}
-
-	for i := start; i >= 0 && i < len(m.rows); i += step {
-		if m.rows[i].item != nil {
-			m.cursor = i
-			return
-		}
-	}
-}
-
-func (m *tuiModel) notify(text string) {
-	const toastDuration = 2500 * time.Millisecond
-
-	m.copied = nil
-	m.toast = text
-	m.toastNeutral = false
-	m.toastUntil = m.now.Add(toastDuration)
-}
-
-func (m *tuiModel) notifyInfo(text string) {
-	m.notify(text)
-	m.toastNeutral = true
-}
-
-func (m *tuiModel) refreshToast() {
-	if m.copied != nil {
-		m.updateCopiedToast()
-		return
-	}
-
-	if !m.now.Before(m.toastUntil) {
-		m.toast = ""
-		m.toastNeutral = false
-	}
-}
-
-func (m *tuiModel) updateCopiedToast() {
-	if m.copied == nil {
-		return
-	}
-
-	if !m.now.Before(m.copied.expiresAt) {
-		m.copied = nil
-		m.toast = ""
-
-		return
-	}
-
-	msgID := "tui.toast.copied_valid_for"
-	left := m.copied.expiresAt.Sub(m.now)
-
-	if !m.copied.validAt.IsZero() && m.now.Before(m.copied.validAt) {
-		msgID = "tui.toast.copied_valid_in"
-		left = m.copied.validAt.Sub(m.now)
-	}
-
-	secs := ceilSeconds(left)
-	m.toastNeutral = false
-	m.toast = localize.Tf(msgID, map[string]any{
-		templateLabel:   m.copied.label,
-		templateSeconds: secs,
-	})
-}
-
-func ceilSeconds(d time.Duration) int {
-	return int(max(1, (d+time.Second-1)/time.Second))
-}
-
-func generateCode(it *account.Entry, now time.Time, next bool) (string, error) {
-	if it.EffectiveType() == account.TypeHOTP {
-		entry := *it
-		if next {
-			entry.Counter++
-		}
-
-		return entry.GenerateAt(now)
-	}
-
-	if next {
-		now = now.Add(time.Duration(it.Period) * time.Second)
-	}
-
-	return it.GenerateAt(now)
-}
-
-func (m *tuiModel) updateWaitingToast(left time.Duration) {
-	secs := ceilSeconds(left)
-	m.copied = nil
-	m.toastNeutral = true
-	m.toast = "◉ " + localize.Tf("tui.toast.waiting_next", map[string]any{templateSeconds: secs})
-	m.toastUntil = m.now.Add(left + time.Second)
-}
-
-func (m *tuiModel) copySelected(next, quit bool) tea.Cmd {
-	if len(m.rows) == 0 {
-		return nil
-	}
-
-	return m.copyItem(m.rows[m.cursor].item, next, quit)
-}
-
-func (m *tuiModel) copyPinned(slot int) tea.Cmd {
-	for i := range m.rows {
-		if m.rows[i].pinIndex == slot && m.rows[i].item != nil {
-			return m.copyItem(m.rows[i].item, false, false)
-		}
-	}
-
-	return nil
-}
-
-func (m *tuiModel) clearPendingCopy() {
-	m.pendingCopyAt = time.Time{}
-	m.pendingCopyLabel = ""
-}
-
-func (m *tuiModel) flushPendingClipboardClear(w io.Writer) {
-	if m.pendingClearCode != "" {
-		remaining := max(time.Millisecond, m.pendingClearAt.Sub(m.nowFunc()))
-		scheduleClearOrWarn(w, m.pendingClearCode, remaining)
-	}
-}
-
-func (m *tuiModel) handleClearClip(deadline time.Time) {
-	code := m.pendingClearCode
-	if code == "" || !deadline.Equal(m.pendingClearAt) {
-		return
-	}
-
-	m.pendingClearCode = ""
-	m.pendingClearAt = time.Time{}
-
-	if m.readClip() == code && writeClipboard("") != nil {
-		m.notify(localize.T("tui.toast.clipboard_clear_error"))
-	}
-}
-
-func (m *tuiModel) rowCopyGlyph(label string) string {
-	if !m.pendingCopyAt.IsZero() && m.pendingCopyLabel == label {
-		return "⧗"
-	}
-
-	if m.copied != nil && m.copied.label == label && m.now.Before(m.copied.expiresAt) {
-		return "✓"
-	}
-
-	return ""
-}
-
-func (m *tuiModel) copyItem(it *account.Entry, next, quit bool) tea.Cmd {
-	if !next {
-		rem, err := validityDelay(it, m.now, m.settings.smartCopy)
-		if err != nil {
-			m.copyGen++
-			m.clearPendingCopy()
-			m.notify(err.Error())
-
-			return nil
-		}
-
-		if rem > 0 {
-			label := it.Label()
-			m.copyGen++
-			gen := m.copyGen
-			m.pendingCopyAt = m.now.Add(rem)
-			m.pendingCopyLabel = label
-			m.updateWaitingToast(rem)
-
-			return tea.Tick(rem, func(time.Time) tea.Msg {
-				return pendingCopyMsg{label: label, gen: gen, quit: quit}
-			})
-		}
-	}
-
-	return m.finishCopy(it, next, quit)
-}
-
-func (m *tuiModel) finishCopy(it *account.Entry, next, quit bool) tea.Cmd {
-	m.copyGen++
-	m.clearPendingCopy()
-
-	code, err := generateCode(it, m.now, next)
-	if err != nil {
-		m.notify(localize.T("tui.toast.generate_error"))
-		return nil
-	}
-
-	err = copyCode(m.unlocked, it, code, next)
-	if !it.IsTimeBased() && !next && m.unlocked != nil {
-		m.accounts = m.unlocked.List()
-		m.rebuild(it.Label())
-	}
-
-	if err != nil {
-		if errors.Is(err, errClipboardWrite) {
-			m.notify(localize.T("tui.toast.clipboard_unavailable"))
-		} else {
-			m.notify(err.Error())
-		}
-
-		return nil
-	}
-
-	if m.settings.clipboardClear > 0 {
-		m.pendingClearCode = code
-		m.pendingClearAt = m.now.Add(m.settings.clipboardClear)
-	}
-
-	if quit {
-		return tea.Quit
-	}
-
-	if it.IsTimeBased() {
-		rem := otp.RemainingDuration(it.Period, m.now)
-		ct := &copiedToast{
-			label:     it.Label(),
-			expiresAt: m.now.Add(rem),
-		}
-
-		if next {
-			ct.validAt = m.now.Add(rem)
-			ct.expiresAt = ct.validAt.Add(time.Duration(it.Period) * time.Second)
-		}
-
-		m.copied = ct
-		m.toastUntil = ct.expiresAt
-		m.updateCopiedToast()
-	} else {
-		m.notify(localize.Tf("tui.toast.copied", map[string]any{templateLabel: it.Label()}))
-	}
-
-	if m.settings.clipboardClear <= 0 {
-		return nil
-	}
-
-	deadline := m.pendingClearAt
-
-	return tea.Tick(
-		m.settings.clipboardClear,
-		func(time.Time) tea.Msg { return clearClipMsg(deadline) },
-	)
-}
-
-func (m *tuiModel) shouldMaskCode(index int) bool {
-	switch m.settings.privacy {
-	case privacySelectedOnly:
-		return index != m.cursor
-	case privacyHideAll:
-		return true
-	case privacyOff:
-		return false
-	}
-
-	return false
-}
-
-func (m *tuiModel) cyclePrivacy() {
-	switch m.settings.privacy {
-	case privacyOff:
-		m.settings.privacy = privacySelectedOnly
-		m.notifyInfo(localize.T("tui.toast.privacy_selected"))
-	case privacySelectedOnly:
-		m.settings.privacy = privacyHideAll
-		m.notifyInfo(localize.T("tui.toast.privacy_hidden"))
-	case privacyHideAll:
-		m.settings.privacy = privacyOff
-		m.notifyInfo(localize.T("tui.toast.privacy_off"))
-	}
-}
-
-func (m *tuiModel) pinnedLabels() []string {
-	var labels []string
-
-	for i := range m.rows {
-		if m.rows[i].pinIndex > 0 && m.rows[i].item != nil {
-			labels = append(labels, m.rows[i].item.Label())
-		}
-	}
-
-	return labels
-}
-
-func (m *tuiModel) togglePin() {
-	if len(m.rows) == 0 || m.rows[m.cursor].item == nil {
-		return
-	}
-
-	label := m.rows[m.cursor].item.Label()
-	pin := !m.rows[m.cursor].item.IsPinned()
-
-	labels := m.pinnedLabels()
-	if pin {
-		labels = append(labels, label)
-	} else {
-		labels = slices.DeleteFunc(labels, func(l string) bool { return l == label })
-	}
-
-	if m.unlocked != nil && m.unlocked.SetPins(labels) != nil {
-		m.notify(localize.T("tui.toast.pin_error"))
-		return
-	}
-
-	m.applyPinOrder(labels)
-	m.rebuild(label)
-}
-
-func (m *tuiModel) applyPinOrder(labels []string) {
-	orders := make(map[string]int, len(labels))
-	for i, l := range labels {
-		orders[l] = i + 1
-	}
-
-	for i := range m.accounts {
-		order := orders[m.accounts[i].Label()]
-		m.accounts[i].PinOrder = order
-	}
-}
-
-func (m *tuiModel) movePin(delta int) {
-	if len(m.rows) == 0 || m.rows[m.cursor].item == nil || m.rows[m.cursor].pinIndex == 0 {
-		return
-	}
-
-	var labels []string
-
-	curIdx := -1
-
-	for i := range m.rows {
-		if m.rows[i].pinIndex == 0 || m.rows[i].item == nil {
-			continue
-		}
-
-		if i == m.cursor {
-			curIdx = len(labels)
-		}
-
-		labels = append(labels, m.rows[i].item.Label())
-	}
-
-	target := curIdx + delta
-	if curIdx < 0 || target < 0 || target >= len(labels) {
-		return
-	}
-
-	labels[curIdx], labels[target] = labels[target], labels[curIdx]
-
-	if m.unlocked != nil && m.unlocked.SetPins(labels) != nil {
-		m.notify(localize.T("tui.toast.pin_error"))
-		return
-	}
-
-	m.applyPinOrder(labels)
-	m.rebuild(labels[target])
 }
 
 //nolint:ireturn // Implements tea.Model.
@@ -774,8 +385,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			queryPad = 6
 		}
 
-		m.query.SetWidth(max(1, m.width-queryPad))
-		m.query.SetCursor(m.query.Position())
+		m.resize(m.width, queryPad)
 	case tea.KeyPressMsg:
 		cmd := m.handleKeyMsg(msg)
 		return m, cmd
@@ -839,123 +449,5 @@ func (m *tuiModel) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	case screenList, screenLocked:
 	}
 
-	wasPendingG := m.pendingG
-	m.pendingG = false
-
-	m.lastActivity = m.now
-	switch {
-	case msg.String() == keyUp:
-		m.move(-1)
-	case msg.String() == keyDown:
-		m.move(1)
-	case msg.String() == keyEnter:
-		return m.copySelected(false, false)
-	case m.searching:
-		if msg.String() == keyEsc {
-			if m.query.Value() != "" {
-				m.query.Reset()
-				m.rebuild("")
-			} else {
-				m.searching = false
-				m.query.Blur()
-			}
-
-			return nil
-		}
-
-		return m.input(msg)
-	case wasPendingG && msg.String() == "g":
-		m.jump(true)
-	case msg.String() == "g":
-		m.pendingG = true
-	case key.Matches(msg, keys.top):
-		m.jump(true)
-	case key.Matches(msg, keys.bottom):
-		m.jump(false)
-	case key.Matches(msg, keys.lock):
-		m.lock()
-	case key.Matches(msg, keys.quit):
-		return tea.Quit
-	case key.Matches(msg, keys.search):
-		m.searching = true
-		return m.query.Focus()
-	case key.Matches(msg, keys.move):
-		if msg.String() == "k" {
-			m.move(-1)
-		} else {
-			m.move(1)
-		}
-	case key.Matches(msg, keys.copy):
-		return m.copySelected(false, false)
-	case key.Matches(msg, keys.copyQuit):
-		return m.copySelected(false, true)
-	case key.Matches(msg, keys.next):
-		return m.copySelected(true, false)
-	default:
-		return m.handleActionKey(msg)
-	}
-
-	return nil
-}
-
-func (m *tuiModel) handleActionKey(msg tea.KeyPressMsg) tea.Cmd {
-	switch {
-	case key.Matches(msg, keys.pin):
-		m.togglePin()
-	case key.Matches(msg, keys.pinUp):
-		m.movePin(-1)
-	case key.Matches(msg, keys.pinDown):
-		m.movePin(1)
-	case key.Matches(msg, keys.vaults):
-		return m.openVaultSwitcher()
-	case key.Matches(msg, keys.privacy):
-		m.cyclePrivacy()
-	case key.Matches(msg, keys.help):
-		m.help.ShowAll = !m.help.ShowAll
-	case key.Matches(msg, keys.add):
-		return m.startAdd()
-	case key.Matches(msg, keys.edit):
-		return m.startEdit()
-	case key.Matches(msg, keys.del):
-		return m.startDelete()
-	case key.Matches(msg, keys.qr):
-		return m.openQR()
-	default:
-		return m.handlePinShortcut(msg.String())
-	}
-
-	return nil
-}
-
-func (m *tuiModel) handlePinShortcut(s string) tea.Cmd {
-	if len(s) == 1 && s[0] >= '1' && s[0] <= '9' {
-		return m.copyPinned(int(s[0] - '0'))
-	}
-
-	return nil
-}
-
-func (m *tuiModel) input(msg tea.Msg) tea.Cmd {
-	before := m.query.Value()
-
-	var cmd tea.Cmd
-
-	m.query, cmd = m.query.Update(msg)
-	if m.query.Value() != before {
-		m.rebuild("")
-	}
-
-	return cmd
-}
-
-func (m *tuiModel) pinnedCount() int {
-	n := 0
-
-	for i := range m.accounts {
-		if m.accounts[i].IsPinned() {
-			n++
-		}
-	}
-
-	return n
+	return m.listKey(msg)
 }

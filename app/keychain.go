@@ -46,14 +46,17 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 		return errKeychainCmdArgs.Fmt(cmd.Name)
 	}
 
-	if cmd.Name == keychainCmdEnable {
-		return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+	kc := newKeychain()
+
+	switch cmd.Name {
+	case keychainCmdEnable:
+		return withVault(cmd, vaultOptions{}, func(_ *config.Config, v *vault.Vault) error {
 			fmt.Fprintln(
 				cmd.ErrWriter,
 				"Note: any program running as you can read the keychain key while your session is unlocked.",
 			)
 
-			if err := v.EnableKeychain(newKeychain()); err != nil {
+			if err := v.EnableKeychain(kc); err != nil {
 				return err
 			}
 
@@ -61,21 +64,37 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 
 			return nil
 		})
-	}
 
-	cfg, err := resolveConfig(cmd)
-	if err != nil {
-		return err
-	}
+	case keychainCmdDisable:
+		return withVault(
+			cmd,
+			vaultOptions{skipKeychain: true},
+			func(_ *config.Config, v *vault.Vault) error {
+				changed, err := v.DisableKeychain(kc)
+				if err != nil {
+					if !changed {
+						return err
+					}
 
-	if !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault(cfg.VaultName)
-	}
+					fmt.Fprintf(cmd.ErrWriter, "warning: %v\n", err)
+				}
 
-	kc := newKeychain()
+				fmt.Fprintln(cmd.ErrWriter, "Keychain unlock is disabled.")
 
-	switch cmd.Name {
+				return nil
+			},
+		)
+
 	case keychainCmdStatus:
+		cfg, err := resolveConfig(cmd)
+		if err != nil {
+			return err
+		}
+
+		if !vault.Exists(cfg.Paths.Vault) {
+			return errNoVault(cfg.VaultName)
+		}
+
 		enabled, err := vault.KeychainEnabled(cfg.Paths.Vault, kc)
 		if err != nil {
 			return err
@@ -94,24 +113,6 @@ func keychainAction(_ context.Context, cmd *cli.Command) error {
 		}
 
 		fmt.Fprintln(cmd.Writer, "Keychain unlock is enabled.")
-
-	case keychainCmdDisable:
-		v, err := openVaultSkippingKeychain(cmd, cfg.Paths.Vault)
-		if err != nil {
-			return err
-		}
-		defer v.Lock()
-
-		changed, err := v.DisableKeychain(kc)
-		if err != nil {
-			if !changed {
-				return err
-			}
-
-			fmt.Fprintf(cmd.ErrWriter, "warning: %v\n", err)
-		}
-
-		fmt.Fprintln(cmd.ErrWriter, "Keychain unlock is disabled.")
 	}
 
 	return nil

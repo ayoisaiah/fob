@@ -35,7 +35,7 @@ func editAction(_ context.Context, cmd *cli.Command) error {
 		return errEditUsage
 	}
 
-	return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+	return withVault(cmd, vaultOptions{}, func(_ *config.Config, v *vault.Vault) error {
 		item, err := resolveTargetItem(v, query)
 		if err != nil {
 			return err

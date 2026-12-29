@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha1"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"strings"
 
@@ -177,7 +178,7 @@ func decryptAndOTPBackup(data []byte, passwordFn PasswordFunc) ([]byte, error) {
 
 	key, err := pbkdf2.Key(sha1.New, password, salt, int(iterations), andOTPKeyLen)
 	if err != nil {
-		return nil, errAndOTPDeriveKey.Wrap(err)
+		return nil, fmt.Errorf("derive andOTP key: %w", err)
 	}
 	defer clear(key)
 
@@ -206,18 +207,18 @@ func encryptAndOTPBackup(entries []account.Entry, password string) ([]byte, erro
 
 	salt := make([]byte, andOTPSaltLen)
 	if _, err := rand.Read(salt); err != nil {
-		return nil, errAndOTPGenSalt.Wrap(err)
+		return nil, fmt.Errorf("generate andOTP salt: %w", err)
 	}
 
 	key, err := pbkdf2.Key(sha1.New, password, salt, andOTPDefaultIter, andOTPKeyLen)
 	if err != nil {
-		return nil, errAndOTPDeriveKey.Wrap(err)
+		return nil, fmt.Errorf("derive andOTP key: %w", err)
 	}
 	defer clear(key)
 
 	iv, ciphertext, err := cryptox.SealDetached(key, plaintext, nil)
 	if err != nil {
-		return nil, errAndOTPEncrypt.Wrap(err)
+		return nil, fmt.Errorf("encrypt andOTP backup: %w", err)
 	}
 
 	out := make([]byte, andOTPHeaderLen, andOTPHeaderLen+len(ciphertext))

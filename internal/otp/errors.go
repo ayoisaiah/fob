@@ -1,12 +1,12 @@
 package otp
 
-import "github.com/ayoisaiah/fob/internal/apperr"
+import "errors"
 
 var (
-	ErrEmptySecret   = &apperr.Error{Message: "secret cannot be empty"}
-	ErrInvalidSecret = &apperr.Error{Message: "invalid base32 secret"}
-	ErrInvalidPIN    = &apperr.Error{Message: "PIN cannot be empty"}
-	ErrInvalidPeriod = &apperr.Error{Message: "period must be greater than 0"}
-	ErrInvalidDigits = &apperr.Error{Message: "invalid digits count"}
-	ErrInvalidTime   = &apperr.Error{Message: "timestamp must not be negative"}
+	ErrEmptySecret   = errors.New("secret cannot be empty")
+	ErrInvalidSecret = errors.New("invalid base32 secret")
+	ErrInvalidPIN    = errors.New("PIN cannot be empty")
+	ErrInvalidPeriod = errors.New("period must be greater than 0")
+	ErrInvalidDigits = errors.New("invalid digits count")
+	ErrInvalidTime   = errors.New("timestamp must not be negative")
 )

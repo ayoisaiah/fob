@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
+	"fmt"
 	"hash"
 	"strings"
 	"time"
@@ -139,11 +140,11 @@ func (e Entry) IsPinned() bool {
 // ValidateLabelLength counts Unicode characters, not UTF-8 bytes.
 func ValidateLabelLength(issuer, account string) error {
 	if utf8.RuneCountInString(issuer) > MaxIssuerLength {
-		return errIssuerTooLong.Fmt(MaxIssuerLength)
+		return fmt.Errorf("issuer cannot exceed %d characters", MaxIssuerLength)
 	}
 
 	if utf8.RuneCountInString(account) > MaxAccountLength {
-		return errAccountTooLong.Fmt(MaxAccountLength)
+		return fmt.Errorf("account cannot exceed %d characters", MaxAccountLength)
 	}
 
 	return nil
@@ -258,5 +259,38 @@ func (e Entry) GenerateAt(t time.Time) (string, error) {
 		return otp.GenerateTOTPAt(e.Secret, e.Period, e.Digits, e.Algorithm.HashFunc(), t)
 	default:
 		return otp.GenerateTOTPAt(e.Secret, e.Period, e.Digits, e.Algorithm.HashFunc(), t)
+	}
+}
+
+// SkippedEntry describes an entry left out during backup parsing or import.
+type SkippedEntry struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+func stripControl(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+
+		return r
+	}, s)
+}
+
+// SafeEntryName formats an entry's display name for reports with control characters stripped.
+func SafeEntryName(issuer, accountName string, index int) string {
+	issuer = strings.TrimSpace(stripControl(issuer))
+	accountName = strings.TrimSpace(stripControl(accountName))
+
+	switch {
+	case issuer != "" && accountName != "":
+		return issuer + ":" + accountName
+	case issuer != "":
+		return issuer
+	case accountName != "":
+		return accountName
+	default:
+		return fmt.Sprintf("entry %d", index)
 	}
 }

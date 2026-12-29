@@ -7,6 +7,7 @@ import (
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha1"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -288,7 +289,7 @@ func decryptStratumLegacy(data []byte, password string) ([]byte, error) {
 
 	key, err := pbkdf2.Key(sha1.New, password, salt, stratumLegacyIter, stratumKeyLen)
 	if err != nil {
-		return nil, errStratumDeriveKey.Wrap(err)
+		return nil, fmt.Errorf("derive Authenticator Pro key: %w", err)
 	}
 	defer clear(key)
 
@@ -322,7 +323,7 @@ func encryptStratumBackup(entries []account.Entry, password string) ([]byte, err
 
 	salt := make([]byte, stratumSaltLen)
 	if _, err := rand.Read(salt); err != nil {
-		return nil, errStratumGenSalt.Wrap(err)
+		return nil, fmt.Errorf("generate Authenticator Pro salt: %w", err)
 	}
 
 	key := argon2.IDKey(
@@ -337,7 +338,7 @@ func encryptStratumBackup(entries []account.Entry, password string) ([]byte, err
 
 	iv, ciphertext, err := cryptox.SealDetached(key, plaintext, nil)
 	if err != nil {
-		return nil, errStratumEncrypt.Wrap(err)
+		return nil, fmt.Errorf("encrypt Authenticator Pro backup: %w", err)
 	}
 
 	headerLen := stratumHeaderLen + stratumSaltLen + stratumIVLen

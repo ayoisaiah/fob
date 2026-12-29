@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/vaultfile"
@@ -26,10 +25,7 @@ type RenamedEntry struct {
 }
 
 // SkippedEntry records an entry left out during import.
-type SkippedEntry struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
-}
+type SkippedEntry = account.SkippedEntry
 
 // ImportResult summarizes the outcome of importing a batch of accounts.
 type ImportResult struct {
@@ -133,55 +129,37 @@ func nextFreeEntry(idx *batchIndex, entry *account.Entry) account.Entry {
 	}
 }
 
-func stripControl(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
-		}
-
-		return r
-	}, s)
-}
-
-func safeEntryName(entry *account.Entry, index int) string {
-	issuer := strings.TrimSpace(stripControl(entry.Issuer))
-	acct := strings.TrimSpace(stripControl(entry.Account))
-
-	switch {
-	case issuer != "" && acct != "":
-		return issuer + ":" + acct
-	case issuer != "":
-		return issuer
-	case acct != "":
-		return acct
-	default:
-		return fmt.Sprintf("entry %d", index)
-	}
-}
-
 // CompareImportEmpty classifies entries against an empty vault as new,
 // intra-batch duplicate, renamed, or skipped.
 func CompareImportEmpty(entries []account.Entry) (ImportDiff, error) {
-	return compareImport(nil, entries)
+	return planImport(nil, entries).diff, nil
 }
 
 // CompareImport validates entries and classifies each one against the vault's
 // current contents as new, duplicate, renamed, or skipped without modifying the vault.
 func (v *Vault) CompareImport(entries []account.Entry) (ImportDiff, error) {
-	return compareImport(v.Items, entries)
+	return planImport(v.Items, entries).diff, nil
 }
 
-func compareImport(items map[string]account.Entry, entries []account.Entry) (ImportDiff, error) {
+type importPlan struct {
+	toAdd []account.Entry
+	diff  ImportDiff
+}
+
+func planImport(items map[string]account.Entry, entries []account.Entry) importPlan {
 	idx := newBatchIndex(items, len(entries))
-	diff := ImportDiff{
-		Entries: make([]ImportDiffEntry, 0, len(entries)),
+	plan := importPlan{
+		diff: ImportDiff{
+			Entries: make([]ImportDiffEntry, 0, len(entries)),
+		},
+		toAdd: make([]account.Entry, 0, len(entries)),
 	}
 
 	for i := range entries {
 		entry := entries[i]
 		if err := entry.Normalize(); err != nil {
-			diff.Skipped = append(diff.Skipped, SkippedEntry{
-				Name:   safeEntryName(&entry, i+1),
+			plan.diff.Skipped = append(plan.diff.Skipped, SkippedEntry{
+				Name:   account.SafeEntryName(entry.Issuer, entry.Account, i+1),
 				Reason: err.Error(),
 			})
 
@@ -193,14 +171,14 @@ func compareImport(items map[string]account.Entry, entries []account.Entry) (Imp
 
 		switch kind {
 		case matchDuplicate:
-			diff.Duplicates++
+			plan.diff.Duplicates++
 
 			reason := "Already exists"
 			if secretLabel != "" && secretLabel != label {
 				reason = "Same secret as " + secretLabel
 			}
 
-			diff.Entries = append(diff.Entries, ImportDiffEntry{
+			plan.diff.Entries = append(plan.diff.Entries, ImportDiffEntry{
 				Label:  label,
 				Reason: reason,
 				Status: ImportStatusDuplicate,
@@ -209,33 +187,35 @@ func compareImport(items map[string]account.Entry, entries []account.Entry) (Imp
 			candidate := nextFreeEntry(idx, &entry)
 			newLabel := candidate.Label()
 
-			diff.New++
-			diff.Renamed = append(diff.Renamed, RenamedEntry{
+			plan.diff.New++
+			plan.diff.Renamed = append(plan.diff.Renamed, RenamedEntry{
 				From:   label,
 				To:     newLabel,
 				Reason: renameReason,
 			})
 
 			idx.add(newLabel, &candidate)
-			diff.Entries = append(diff.Entries, ImportDiffEntry{
+			plan.diff.Entries = append(plan.diff.Entries, ImportDiffEntry{
 				Label:    label,
 				NewLabel: newLabel,
 				Reason:   renameReason,
 				Status:   ImportStatusRenamed,
 			})
+			plan.toAdd = append(plan.toAdd, candidate)
 		case matchNew:
-			diff.New++
+			plan.diff.New++
 
 			idx.add(label, &entry)
-			diff.Entries = append(diff.Entries, ImportDiffEntry{
+			plan.diff.Entries = append(plan.diff.Entries, ImportDiffEntry{
 				Label:  label,
 				Reason: "New",
 				Status: ImportStatusNew,
 			})
+			plan.toAdd = append(plan.toAdd, entry)
 		}
 	}
 
-	return diff, nil
+	return plan
 }
 
 // Add validates, normalizes, and stores an OTP entry in the vault, then saves to disk.
@@ -335,46 +315,24 @@ func stageImport(
 	items map[string]account.Entry,
 	entries []account.Entry,
 ) (ImportResult, error) {
-	idx := newBatchIndex(items, len(entries))
+	plan := planImport(items, entries)
 	nextPin := maxPinOrder(items)
 
-	var (
-		res  ImportResult
-		pins []string
-	)
+	res := ImportResult{
+		Renamed:    plan.diff.Renamed,
+		Skipped:    plan.diff.Skipped,
+		Imported:   len(plan.toAdd),
+		Duplicates: plan.diff.Duplicates,
+	}
 
-	for i := range entries {
-		entry := entries[i]
+	var pins []string
 
-		if err := entry.Normalize(); err != nil {
-			res.Skipped = append(res.Skipped, SkippedEntry{
-				Name:   safeEntryName(&entry, i+1),
-				Reason: err.Error(),
-			})
+	now := time.Now()
 
-			continue
-		}
-
-		origLabel := entry.Label()
-		kind, _ := idx.classify(&entry)
-
-		switch kind {
-		case matchDuplicate:
-			res.Duplicates++
-			continue
-		case matchRename:
-			candidate := nextFreeEntry(idx, &entry)
-			res.Renamed = append(res.Renamed, RenamedEntry{
-				From:   origLabel,
-				To:     candidate.Label(),
-				Reason: renameReason,
-			})
-			entry = candidate
-		case matchNew:
-		}
-
+	for i := range plan.toAdd {
+		entry := plan.toAdd[i]
 		if entry.CreatedAt.IsZero() {
-			entry.CreatedAt = time.Now()
+			entry.CreatedAt = now
 		}
 
 		label := entry.Label()
@@ -383,9 +341,6 @@ func stageImport(
 		}
 
 		items[label] = entry
-		idx.add(label, &entry)
-
-		res.Imported++
 	}
 
 	renumberPins(items, pins, nextPin)
@@ -445,7 +400,7 @@ func (v *Vault) RemoveBatch(labels []string) error {
 		seen := make(map[string]struct{}, len(labels))
 		for _, label := range labels {
 			if _, dup := seen[label]; dup {
-				return errDuplicateBatchRemove.Fmt(label)
+				return fmt.Errorf("duplicate authenticator in batch removal: %s", label)
 			}
 
 			if _, exists := items[label]; !exists {
@@ -485,7 +440,7 @@ func (v *Vault) Update(oldKey string, updated account.Entry) (account.Entry, err
 		newKey := updated.Label()
 		if newKey != oldKey {
 			if _, exists := items[newKey]; exists {
-				return errAuthAlreadyExists.Fmt(newKey)
+				return fmt.Errorf("authenticator '%s' already exists", newKey)
 			}
 		}
 
@@ -563,7 +518,7 @@ func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeR
 
 		localKeys, err = v.localKeys(kc)
 		if err != nil {
-			warnErr = errKeychainUnreachable.Wrap(err)
+			warnErr = fmt.Errorf("could not reach keychain: %w", err)
 			localKeys = nil
 		}
 	}
@@ -593,7 +548,7 @@ func (v *Vault) ChangePassword(newPassword string, kc Keychain) (PasswordChangeR
 	if len(localKeys) > 0 {
 		kcSlot, acct, err := createKeychainSlot(kc, v.fileID, newDEK)
 		if err != nil {
-			warnErr = errors.Join(warnErr, errKeychainUpdate.Wrap(err))
+			warnErr = errors.Join(warnErr, fmt.Errorf("could not update keychain: %w", err))
 		} else {
 			newSlots = append(newSlots, kcSlot)
 			newKCAccount = acct
@@ -645,7 +600,7 @@ func (v *Vault) IncrementCounter(key string) (account.Entry, error) {
 		}
 
 		if item.EffectiveType() != account.TypeHOTP {
-			return errNotHOTPEntry.Fmt(key)
+			return fmt.Errorf("authenticator '%s' is not an HOTP entry", key)
 		}
 
 		item.Counter++

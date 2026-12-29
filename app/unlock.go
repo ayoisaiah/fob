@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,20 +17,6 @@ import (
 )
 
 const maxPasswordFileBytes = 4096
-
-func wrapUnlockError(err error) error {
-	if err == nil {
-		return nil
-	}
-
-	if errors.Is(err, vault.ErrUnlockFailed) ||
-		errors.Is(err, vault.ErrKeychainUnavailable) ||
-		errors.Is(err, vault.ErrKeychainTimeout) {
-		return wrapExitCode(exitUnlockFailed, err)
-	}
-
-	return err
-}
 
 func readPasswordFromFlags(cmd *cli.Command) (pass string, set bool, err error) {
 	if cmd == nil {
@@ -66,13 +53,13 @@ func readPasswordFromFlags(cmd *cli.Command) (pass string, set bool, err error) 
 func readPasswordFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "", errOpenPassFile.Wrap(err)
+		return "", fmt.Errorf("open password file: %w", err)
 	}
 	defer func() { _ = f.Close() }()
 
 	info, err := f.Stat()
 	if err != nil {
-		return "", errStatPassFile.Wrap(err)
+		return "", fmt.Errorf("stat password file: %w", err)
 	}
 
 	if err := checkPasswordFilePermissions(path, info); err != nil {
@@ -86,20 +73,20 @@ func readPasswordLine(r io.Reader, source string) (string, error) {
 	scanner := bufio.NewScanner(r)
 	if !scanner.Scan() {
 		if err := scanner.Err(); err != nil {
-			return "", errReadPassFrom.Fmt(source).Wrap(err)
+			return "", fmt.Errorf("read password from %s: %w", source, err)
 		}
 
-		return "", errPassFromEmpty.Fmt(source)
+		return "", fmt.Errorf("password from %s is empty", source)
 	}
 
 	line := scanner.Text()
 	if len(line) > maxPasswordFileBytes {
-		return "", errPassFromTooLong.Fmt(source)
+		return "", fmt.Errorf("password from %s exceeds maximum length", source)
 	}
 
 	line = strings.TrimRight(line, "\r\n")
 	if line == "" {
-		return "", errPassFromEmpty.Fmt(source)
+		return "", fmt.Errorf("password from %s is empty", source)
 	}
 
 	return line, nil
@@ -108,11 +95,18 @@ func readPasswordLine(r io.Reader, source string) (string, error) {
 // newKeychain returns the keychain backend used by CLI commands.
 var newKeychain = vault.DefaultKeychain
 
+type vaultOptions struct {
+	create       bool
+	skipKeychain bool
+	allowMissing bool
+}
+
 // withVault loads config, opens (or creates) the vault, always locks it on exit,
-// and invokes fn. When create is false and the vault does not exist, it returns errNoVault.
+// and invokes fn. When allowMissing is true and the vault does not exist, fn
+// receives a nil *vault.Vault.
 func withVault(
 	cmd *cli.Command,
-	create bool,
+	opts vaultOptions,
 	fn func(*config.Config, *vault.Vault) error,
 ) error {
 	cfg, err := resolveConfig(cmd)
@@ -120,14 +114,28 @@ func withVault(
 		return err
 	}
 
-	if !create && !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault(cfg.VaultName)
+	if !opts.create {
+		_, statErr := os.Stat(cfg.Paths.Vault)
+		switch {
+		case errors.Is(statErr, os.ErrNotExist):
+			if opts.allowMissing {
+				return fn(cfg, nil)
+			}
+
+			return errNoVault(cfg.VaultName)
+		case statErr != nil:
+			return statErr
+		}
 	}
 
 	var v *vault.Vault
-	if create {
+
+	switch {
+	case opts.create:
 		v, err = openOrCreateVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
-	} else {
+	case opts.skipKeychain:
+		v, err = openVaultSkippingKeychain(cmd, cfg.Paths.Vault)
+	default:
 		v, err = openVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
 	}
 
@@ -240,26 +248,24 @@ func openVaultMode(
 	if pass, set, err := readPasswordFromFlags(cmd); err != nil {
 		return nil, err
 	} else if set {
-		v, err := vault.OpenExisting(path, pass)
-		return v, wrapUnlockError(err)
+		return vault.OpenExisting(path, pass)
 	}
 
 	if !promptOnly {
 		if skipKeychain {
 			if envPass := os.Getenv("FOB_PASS"); envPass != "" {
-				v, err := vault.OpenExisting(path, envPass)
-				return v, wrapUnlockError(err)
+				return vault.OpenExisting(path, envPass)
 			}
 		} else {
 			v, err := tryNonInteractiveUnlock(path, false, nil)
 
 			timedOut := errors.Is(err, vault.ErrKeychainTimeout)
 			if !errors.Is(err, errNeedPassword) && !timedOut {
-				return v, wrapUnlockError(err)
+				return v, err
 			}
 
 			if timedOut && !isTerminal(os.Stdin) {
-				return nil, wrapUnlockError(err)
+				return nil, err
 			}
 		}
 	}
@@ -269,9 +275,7 @@ func openVaultMode(
 		return nil, err
 	}
 
-	v, err := vault.OpenExisting(path, pass)
-
-	return v, wrapUnlockError(err)
+	return vault.OpenExisting(path, pass)
 }
 
 // openOrCreateVault opens an existing vault using openVault or initializes a new one.

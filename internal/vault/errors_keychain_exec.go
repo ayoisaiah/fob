@@ -2,6 +2,6 @@
 
 package vault
 
-import "github.com/ayoisaiah/fob/internal/apperr"
+import "errors"
 
-var errInvalidKeychainFmt = &apperr.Error{Message: "invalid key format in keychain"}
+var errInvalidKeychainFmt = errors.New("invalid key format in keychain")

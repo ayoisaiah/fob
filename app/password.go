@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"os"
 
 	"charm.land/huh/v2"
@@ -78,7 +79,13 @@ func getBackupPassword(creating bool) (string, error) {
 
 func promptPassword(title, confirmTitle, hint, subject string, confirm bool) (string, error) {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		return "", ErrNoTTY.Wrap(errNoTTYPrompt.Fmt(subject, hint))
+		return "", ErrNoTTY.Wrap(
+			fmt.Errorf(
+				"cannot prompt for a %s without a controlling terminal. Run interactively or use %s",
+				subject,
+				hint,
+			),
+		)
 	}
 
 	var password string
@@ -91,7 +98,7 @@ func promptPassword(title, confirmTitle, hint, subject string, confirm bool) (st
 			EchoMode(huh.EchoModePassword).
 			Validate(func(str string) error {
 				if str == "" {
-					return errEmptyPassword
+					return errors.New("password cannot be empty")
 				}
 
 				return nil
@@ -107,7 +114,7 @@ func promptPassword(title, confirmTitle, hint, subject string, confirm bool) (st
 			EchoMode(huh.EchoModePassword).
 			Validate(func(str string) error {
 				if str != password {
-					return errPasswordsMismatch
+					return errors.New("passwords do not match")
 				}
 
 				return nil
@@ -118,10 +125,16 @@ func promptPassword(title, confirmTitle, hint, subject string, confirm bool) (st
 	form := huh.NewForm(huh.NewGroup(fields...))
 	if err := form.Run(); err != nil {
 		if pathErr, ok := errors.AsType[*os.PathError](err); ok && pathErr.Path == "/dev/tty" {
-			return "", ErrNoTTY.Wrap(errNoTTYPrompt.Fmt(subject, hint))
+			return "", ErrNoTTY.Wrap(
+				fmt.Errorf(
+					"cannot prompt for a %s without a controlling terminal. Run interactively or use %s",
+					subject,
+					hint,
+				),
+			)
 		}
 
-		return "", errReadPassword.Wrap(err)
+		return "", fmt.Errorf("failed to read password: %w", err)
 	}
 
 	return password, nil

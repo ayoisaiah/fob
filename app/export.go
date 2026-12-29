@@ -87,14 +87,14 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+	return withVault(cmd, vaultOptions{}, func(_ *config.Config, v *vault.Vault) error {
 		items, err := selectExportItems(v, cmd.Args().Slice())
 		if err != nil {
 			return err
 		}
 
 		if len(items) == 0 {
-			return errVaultEmptyExport
+			return errors.New("vault contains no accounts to export")
 		}
 
 		force := cmd.Bool(flagForceName)
@@ -217,7 +217,7 @@ func writeExport(path string, data []byte, overwrite bool) error {
 func validateExportDest(cfg *config.Config, outPath string) (bool, error) {
 	reserved, err := cfg.IsVaultPath(outPath)
 	if err != nil {
-		return false, errCheckExportDest.Wrap(err)
+		return false, fmt.Errorf("check export destination: %w", err)
 	}
 
 	if reserved {

@@ -33,49 +33,44 @@ func listAction(_ context.Context, cmd *cli.Command) error {
 		return errListArgs
 	}
 
-	cfg, err := resolveConfig(cmd)
-	if err != nil {
-		return err
-	}
+	return withVault(
+		cmd,
+		vaultOptions{allowMissing: true},
+		func(cfg *config.Config, v *vault.Vault) error {
+			if v == nil {
+				if cmd.Bool("json") {
+					return writeJSON(cmd.Writer, []listEntryJSON{})
+				}
 
-	if !vault.Exists(cfg.Paths.Vault) {
-		if cmd.Bool("json") {
-			return writeJSON(cmd.Writer, []listEntryJSON{})
-		}
+				fmt.Fprintf(
+					cmd.ErrWriter,
+					"No vault found. Run '%s' to add an authenticator.\n",
+					enrollmentCommand(cfg.VaultName),
+				)
 
-		fmt.Fprintf(
-			cmd.ErrWriter,
-			"No vault found. Run '%s' to add an authenticator.\n",
-			enrollmentCommand(cfg.VaultName),
-		)
+				return nil
+			}
 
-		return nil
-	}
+			items := v.List()
+			if cmd.Bool("json") {
+				return printListJSON(cmd.Writer, items)
+			}
 
-	v, err := openVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
-	if err != nil {
-		return err
-	}
-	defer v.Lock()
+			if len(items) == 0 {
+				fmt.Fprintf(
+					cmd.ErrWriter,
+					"Vault is empty. Run '%s' to add an authenticator.\n",
+					enrollmentCommand(cfg.VaultName),
+				)
 
-	items := v.List()
-	if cmd.Bool("json") {
-		return printListJSON(cmd.Writer, items)
-	}
+				return nil
+			}
 
-	if len(items) == 0 {
-		fmt.Fprintf(
-			cmd.ErrWriter,
-			"Vault is empty. Run '%s' to add an authenticator.\n",
-			enrollmentCommand(cfg.VaultName),
-		)
+			printList(cmd.Writer, items)
 
-		return nil
-	}
-
-	printList(cmd.Writer, items)
-
-	return nil
+			return nil
+		},
+	)
 }
 
 func newVaultCmd() *cli.Command {

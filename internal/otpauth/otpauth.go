@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	_ "image/gif"  // Register the GIF decoder for QR image files.
 	_ "image/jpeg" // Register the JPEG decoder for QR image files.
@@ -137,7 +138,7 @@ func decodeQRFromImage(img image.Image) (*gozxing.Result, error) {
 		bmp, err := gozxing.NewBinaryBitmap(a.binarizer)
 		if err != nil {
 			if i == 0 {
-				return nil, ErrScanImage.Wrap(err)
+				return nil, fmt.Errorf("failed to convert image for scanning: %w", err)
 			}
 
 			continue
@@ -182,7 +183,7 @@ func EncodeQRMatrix(content string) (*gozxing.BitMatrix, error) {
 		hints,
 	)
 	if err != nil {
-		return nil, errEncodeQR.Wrap(err)
+		return nil, fmt.Errorf("encode QR code: %w", err)
 	}
 
 	return matrix, nil

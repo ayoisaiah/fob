@@ -1,6 +1,9 @@
 package vault
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/vaultfile"
 )
@@ -27,72 +30,27 @@ var (
 	ErrKeychainDisabled = &apperr.Error{Message: "keychain unlock is disabled"}
 
 	// Internal vault operation errors.
-	errDuplicateSecretTpl = &apperr.Error{
-		Message: "an authenticator with this secret key already exists: %s",
-	}
-	errDuplicateAuthTpl = &apperr.Error{
-		Message: "authenticator '%s' already exists; use --force to overwrite",
-	}
-	errDuplicateBatchRemove = &apperr.Error{
-		Message: "duplicate authenticator in batch removal: %s",
-	}
-	errAuthAlreadyExists = &apperr.Error{Message: "authenticator '%s' already exists"}
-	errNotHOTPEntry      = &apperr.Error{Message: "authenticator '%s' is not an HOTP entry"}
-	errDEKNotInitialized = &apperr.Error{Message: "vault encryption key is not initialized"}
-	errEmptyPassword     = &apperr.Error{Message: "password cannot be empty"}
-	errUnlockWithPass    = &apperr.Error{
-		Message: "unlock with the current password before changing it",
-	}
-	errKeychainUnreachable = &apperr.Error{Message: "could not reach keychain"}
-	errKeychainUpdate      = &apperr.Error{Message: "could not update keychain"}
+	errDEKNotInitialized = errors.New("vault encryption key is not initialized")
+	errEmptyPassword     = errors.New("password cannot be empty")
+	errUnlockWithPass    = errors.New("unlock with the current password before changing it")
 
 	// Keychain and slot errors.
-	errCheckKeychainCred    = &apperr.Error{Message: "checking keychain credential"}
-	errStoreKeychainKey     = &apperr.Error{Message: "failed to store vault key in keychain"}
-	errVerifyKeychainKey    = &apperr.Error{Message: "failed to verify vault key in keychain"}
-	errKeychainCredMismatch = &apperr.Error{Message: "stored keychain credential did not match"}
-	errUnlockMethodLimit    = &apperr.Error{
-		Message: "vault has reached its limit for unlock methods",
-	}
-	errDisableKeychainUnlock = &apperr.Error{
-		Message: "unlock with the current password before disabling keychain unlock",
-	}
-	errKeychainCleanup = &apperr.Error{
-		Message: "keychain cleanup failed (remove %s manually)",
-	}
-	errInvalidKeychainLen = &apperr.Error{Message: "invalid key length in keychain"}
-
-	// Storage errors.
-	errCreateDir      = &apperr.Error{Message: "failed to create directory"}
-	errCreateTempFile = &apperr.Error{Message: "failed to create temp file"}
-	errWriteData      = &apperr.Error{Message: "failed to write data"}
-	errSyncData       = &apperr.Error{Message: "failed to sync data"}
-	errCloseTempFile  = &apperr.Error{Message: "failed to close temp file"}
-	errRenameFile     = &apperr.Error{Message: "failed to rename file"}
-	errCheckVaultRev  = &apperr.Error{Message: "failed to check vault revision"}
-	errJSONMarshal    = &apperr.Error{Message: "json marshal error"}
-	errEncryption     = &apperr.Error{Message: "encryption error"}
-	errReadVaultFile  = &apperr.Error{Message: "failed to read vault file"}
-
-	// Lock errors.
-	errOpenLockFile = &apperr.Error{
-		Message: "failed to open vault lock file %s (check permissions on the vault directory)",
-	}
-	errLockVaultFile = &apperr.Error{Message: "failed to lock vault file %s"}
-	errVaultBusyPath = &apperr.Error{
-		Message: "wait for other fob processes to finish and retry",
-	}
-	errLabel = &apperr.Error{Message: "%s"}
+	errKeychainCredMismatch  = errors.New("stored keychain credential did not match")
+	errUnlockMethodLimit     = errors.New("vault has reached its limit for unlock methods")
+	errDisableKeychainUnlock = errors.New(
+		"unlock with the current password before disabling keychain unlock",
+	)
+	errInvalidKeychainLen = errors.New("invalid key length in keychain")
 )
 
 func labelErr(label string) error {
-	return errLabel.Fmt(label)
+	return errors.New(label)
 }
 
 func errDuplicateSecret(label string) error {
-	return errDuplicateSecretTpl.Fmt(label)
+	return fmt.Errorf("an authenticator with this secret key already exists: %s", label)
 }
 
 func errDuplicateAuth(label string) error {
-	return errDuplicateAuthTpl.Fmt(label)
+	return fmt.Errorf("authenticator '%s' already exists; use --force to overwrite", label)
 }

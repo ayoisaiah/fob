@@ -15,6 +15,7 @@ import (
 	"github.com/ayoisaiah/fob/app"
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/config"
+	"github.com/ayoisaiah/fob/internal/vault"
 )
 
 const testOSWindows = "windows"
@@ -126,11 +127,11 @@ func TestV040CLIContract(t *testing.T) {
 		t.Fatalf("fob code ls --raw: out=%q err=%v", out, err)
 	}
 
-	// 3. Wrong password returns exit code 5.
+	// 3. Wrong password returns ErrUnlockFailed (mapped to exit code 5 by exitCodeOf).
 	t.Setenv("FOB_PASS", "wrong-pass")
 
-	if _, _, err := run("", "ls"); apperr.ExitCodeOf(err) != 5 {
-		t.Fatalf("wrong password exit code = %d, want 5 (err=%v)", apperr.ExitCodeOf(err), err)
+	if _, _, err := run("", "ls"); !errors.Is(err, vault.ErrUnlockFailed) {
+		t.Fatalf("wrong password err = %v, want vault.ErrUnlockFailed", err)
 	}
 
 	// 4. --password-file checks 0600 on Unix and unlocks when valid.

@@ -63,7 +63,7 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntr
 
 			batch, batchSkipped, err := parseGoogleMigrationURI(string(line), batches)
 			if err != nil {
-				return nil, nil, errBackupLine.Fmt(lineNum).Wrap(err)
+				return nil, nil, fmt.Errorf("line %d: %w", lineNum, err)
 			}
 
 			entries = append(entries, batch...)
@@ -73,7 +73,7 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntr
 		}
 
 		if format == FormatGoogle {
-			return nil, nil, errBackupLine.Fmt(lineNum).Wrap(errInvalidMigrationURI)
+			return nil, nil, fmt.Errorf("line %d: %w", lineNum, errInvalidMigrationURI)
 		}
 
 		o, err := parseBackupURI(string(line))
@@ -91,7 +91,8 @@ func parseLineBackup(data []byte, format string) ([]account.Entry, []SkippedEntr
 
 	for _, batch := range batches {
 		if uint64(len(batch.seen)) != batch.size {
-			return nil, nil, errIncompleteMigration.Fmt(
+			return nil, nil, fmt.Errorf(
+				"incomplete Google migration batch: received %d of %d parts",
 				len(batch.seen),
 				batch.size,
 			)

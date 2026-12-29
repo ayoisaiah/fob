@@ -8,14 +8,8 @@ import (
 
 var (
 	// Action / lookup / CLI errors.
-	ErrNoTTY       = &apperr.Error{Message: "no controlling terminal"}
-	errNoTTYPrompt = &apperr.Error{
-		Message: "cannot prompt for a %s without a controlling terminal. Run interactively or use %s",
-	}
-	errEmptyPassword     = &apperr.Error{Message: "password cannot be empty"}
-	errPasswordsMismatch = &apperr.Error{Message: "passwords do not match"}
-	errReadPassword      = &apperr.Error{Message: "failed to read password"}
-	errNeedPassword      = &apperr.Error{Message: "password required"}
+	ErrNoTTY        = &apperr.Error{Message: "no controlling terminal"}
+	errNeedPassword = errors.New("password required")
 
 	errJSONWithRaw = &apperr.Error{
 		Message:  "--json and --raw cannot be used together",
@@ -50,33 +44,16 @@ var (
 		Message:  "unknown command %q for %q",
 		ExitCode: exitUsage,
 	}
-	errClipboardHOTPRestore = &apperr.Error{
-		Message: "clipboard unavailable and HOTP counter could not be restored",
-	}
-	errNoSharedWindow = &apperr.Error{
-		Message: "no shared code window meets min-validity within one rotation",
-	}
 	errMinValidityExceeds = &apperr.Error{
 		Message:  "min-validity (%s) exceeds account period (%ds)",
 		ExitCode: exitUsage,
 	}
 
-	// Clipboard clearer errors.
-	errReadExpectedClipboard = &apperr.Error{Message: "read expected clipboard value"}
-	errLocateExecutable      = &apperr.Error{Message: "locate executable for clipboard clear"}
-	errOpenClipboardPipe     = &apperr.Error{Message: "open stdin pipe for clipboard clear"}
-	errStartClipboardClearer = &apperr.Error{Message: "start clipboard clearer"}
-	errSendClipboardClearer  = &apperr.Error{Message: "send code to clipboard clearer"}
-
 	// Config command errors.
-	errNoEditor         = &apperr.Error{Message: "no editor configured; set VISUAL or EDITOR"}
-	errNoEditorWithPath = &apperr.Error{Message: "config path: %s"}
-	errConfigCmdArgs    = &apperr.Error{
+	errConfigCmdArgs = &apperr.Error{
 		Message:  "config %s takes no arguments",
 		ExitCode: exitUsage,
 	}
-	errRunEditor       = &apperr.Error{Message: "run editor"}
-	errInvalidCfgAfter = &apperr.Error{Message: "invalid config after edit"}
 
 	// Edit command errors.
 	errEditUsage = &apperr.Error{
@@ -101,9 +78,7 @@ var (
 		Message:  "export cancelled",
 		ExitCode: exitCancelled,
 	}
-	errCheckExportDest   = &apperr.Error{Message: "check export destination"}
-	errExportToVaultFile = &apperr.Error{Message: "refusing to export to a vault file"}
-	errVaultEmptyExport  = &apperr.Error{Message: "vault contains no accounts to export"}
+	errExportToVaultFile = errors.New("refusing to export to a vault file")
 	errExportDestIsDir   = &apperr.Error{Message: "export destination %q is a directory"}
 	errBinaryExportTTY   = &apperr.Error{
 		Message:  "refusing to write binary encrypted %s export to a terminal; pass --output <file> or redirect stdout",
@@ -135,8 +110,7 @@ var (
 		Message:  "interactive selection requires a terminal",
 		ExitCode: exitUsage,
 	}
-	errInputTooLarge = &apperr.Error{Message: "input exceeds maximum size of %d bytes"}
-	errImportUsage   = &apperr.Error{
+	errImportUsage = &apperr.Error{
 		Message:  "expected one or more backup files or - for stdin",
 		ExitCode: exitUsage,
 	}
@@ -193,13 +167,6 @@ var (
 		Message:  "move cancelled",
 		ExitCode: exitCancelled,
 	}
-	errVaultEmptyMove = &apperr.Error{Message: "vault contains no accounts to move"}
-	errStatSrcVault   = &apperr.Error{Message: "stat source vault"}
-	errStatDstVault   = &apperr.Error{Message: "stat destination vault"}
-	errMovePartial    = &apperr.Error{
-		Message: "saved %d account(s) to vault '%s', but failed to remove from '%s'; " +
-			"moved secrets now exist in both vaults until removed from '%s'",
-	}
 
 	// New command errors.
 	errEnrollmentCancelled = &apperr.Error{
@@ -222,7 +189,6 @@ var (
 		Message:  "--password-stdin cannot be used when reading the secret from stdin",
 		ExitCode: exitUsage,
 	}
-	errReadSecretStdin  = &apperr.Error{Message: "read secret from stdin"}
 	errCounterNeedsHOTP = &apperr.Error{
 		Message:  "--counter requires HOTP",
 		ExitCode: exitUsage,
@@ -247,14 +213,9 @@ var (
 		Message:  "--algo requires HOTP or TOTP",
 		ExitCode: exitUsage,
 	}
-	errIssuerRequired = &apperr.Error{Message: "Issuer is required"}
-	errSecretRequired = &apperr.Error{Message: "Secret Key is required"}
 	errQRPathRequired = &apperr.Error{
 		Message:  "--qr requires an image file path",
 		ExitCode: exitUsage,
-	}
-	errUnsupportedImage = &apperr.Error{
-		Message: "%s is not a supported image file",
 	}
 
 	// Password file & unlock errors.
@@ -262,12 +223,6 @@ var (
 		Message:  "--password-file and --password-stdin cannot be used together",
 		ExitCode: exitUsage,
 	}
-	errOpenPassFile    = &apperr.Error{Message: "open password file"}
-	errStatPassFile    = &apperr.Error{Message: "stat password file"}
-	errReadPassFrom    = &apperr.Error{Message: "read password from %s"}
-	errPassFromEmpty   = &apperr.Error{Message: "password from %s is empty"}
-	errPassFromTooLong = &apperr.Error{Message: "password from %s exceeds maximum length"}
-	errPassFileIsDir   = &apperr.Error{Message: "password file %q is a directory"}
 
 	// QR command errors.
 	errQRUsage = &apperr.Error{

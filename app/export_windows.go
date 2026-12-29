@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
@@ -30,7 +31,7 @@ func createExportFile(path string) (*os.File, error) {
 		0,
 	)
 	if err != nil {
-		return nil, errCreatePrivateExport.Wrap(err)
+		return nil, fmt.Errorf("create private export: %w", err)
 	}
 
 	file := os.NewFile(uintptr(handle), path)
@@ -48,7 +49,7 @@ func createExportFile(path string) (*os.File, error) {
 		_ = file.Close()
 		_ = os.Remove(path)
 
-		return nil, errCheckExportPerms.Wrap(err)
+		return nil, fmt.Errorf("check export permissions: %w", err)
 	}
 
 	return file, nil

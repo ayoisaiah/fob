@@ -2,6 +2,7 @@ package vaultfile
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -35,12 +36,12 @@ func MarshalEncryptedBackup(entries []account.Entry, password string) ([]byte, e
 	for i := range entries {
 		entry := entries[i]
 		if err := entry.Normalize(); err != nil {
-			return nil, errOTPEntry.Fmt(i + 1).Wrap(err)
+			return nil, fmt.Errorf("OTP entry %d: %w", i+1, err)
 		}
 
 		label := entry.Label()
 		if _, dup := items[label]; dup {
-			return nil, errOTPEntry.Fmt(i + 1).Wrap(errDuplicateAccountLabel)
+			return nil, fmt.Errorf("OTP entry %d: %w", i+1, errDuplicateAccountLabel)
 		}
 
 		items[label] = entry
@@ -56,7 +57,7 @@ func MarshalEncryptedBackup(entries []account.Entry, password string) ([]byte, e
 
 	plaintext, err := json.Marshal(snapshot)
 	if err != nil {
-		return nil, errJSONMarshal.Wrap(err)
+		return nil, fmt.Errorf("json marshal error: %w", err)
 	}
 	defer clear(plaintext)
 
@@ -132,7 +133,7 @@ func UnmarshalEncryptedBackup(
 
 	for i := range items {
 		if err := items[i].Normalize(); err != nil {
-			return nil, errOTPEntry.Fmt(i + 1).Wrap(err)
+			return nil, fmt.Errorf("OTP entry %d: %w", i+1, err)
 		}
 	}
 

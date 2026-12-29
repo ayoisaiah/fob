@@ -2,6 +2,7 @@ package backup
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"strings"
 
@@ -16,7 +17,7 @@ var twoFASFormat = Format{
 	MaxCounter: math.MaxInt32,
 	checkExport: func(e *account.Entry) error {
 		if e.EffectiveType() == account.TypeSteam && e.Digits != otp.SteamDigits {
-			return errTwoFASSteamDigits.Fmt(Format2FAS, otp.SteamDigits)
+			return fmt.Errorf("%s uses %d Steam characters", Format2FAS, otp.SteamDigits)
 		}
 
 		return nil

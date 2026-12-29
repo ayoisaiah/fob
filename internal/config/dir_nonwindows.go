@@ -3,6 +3,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -26,7 +27,7 @@ func checkSecureDir(path string) error {
 	}
 
 	if err != nil {
-		return errCheckConfigDir.Wrap(err)
+		return fmt.Errorf("failed to check config directory: %w", err)
 	}
 
 	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
@@ -35,7 +36,7 @@ func checkSecureDir(path string) error {
 
 	mode := info.Mode().Perm()
 	if mode&0o077 != 0 {
-		return errInsecurePermissions.Fmt(path, mode)
+		return fmt.Errorf("insecure directory permissions (must be 0700): %s is %#o", path, mode)
 	}
 
 	return nil
@@ -50,7 +51,11 @@ func ensureSecureDir(path string) error {
 
 		mode := info.Mode().Perm()
 		if mode&0o077 != 0 {
-			return errInsecurePermissions.Fmt(path, mode)
+			return fmt.Errorf(
+				"insecure directory permissions (must be 0700): %s is %#o",
+				path,
+				mode,
+			)
 		}
 
 		return nil
@@ -58,11 +63,11 @@ func ensureSecureDir(path string) error {
 
 	if os.IsNotExist(err) {
 		if mkdirErr := os.MkdirAll(path, privateDirMode); mkdirErr != nil {
-			return errCreateConfigDir.Wrap(mkdirErr)
+			return fmt.Errorf("failed to create config directory: %w", mkdirErr)
 		}
 
 		return nil
 	}
 
-	return errCheckConfigDir.Wrap(err)
+	return fmt.Errorf("failed to check config directory: %w", err)
 }

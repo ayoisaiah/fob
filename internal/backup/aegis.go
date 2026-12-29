@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"math"
 	"uuid"
 
@@ -81,13 +82,13 @@ func encryptAegisBackup(dbJSON []byte, password string) ([]byte, error) {
 
 	masterKey := make([]byte, aegisKeyLen)
 	if _, err := rand.Read(masterKey); err != nil {
-		return nil, errAegisGenMasterKey.Wrap(err)
+		return nil, fmt.Errorf("generate Aegis master key: %w", err)
 	}
 	defer clear(masterKey)
 
 	salt := make([]byte, aegisSaltLen)
 	if _, err := rand.Read(salt); err != nil {
-		return nil, errAegisGenSalt.Wrap(err)
+		return nil, fmt.Errorf("generate Aegis salt: %w", err)
 	}
 
 	kek, err := scrypt.Key(
@@ -99,18 +100,18 @@ func encryptAegisBackup(dbJSON []byte, password string) ([]byte, error) {
 		aegisKeyLen,
 	)
 	if err != nil {
-		return nil, errAegisDeriveKey.Wrap(err)
+		return nil, fmt.Errorf("derive Aegis key: %w", err)
 	}
 	defer clear(kek)
 
 	keyCiphertext, keyParams, err := sealAegisGCM(kek, masterKey)
 	if err != nil {
-		return nil, errAegisEncryptMasterKey.Wrap(err)
+		return nil, fmt.Errorf("encrypt Aegis master key: %w", err)
 	}
 
 	dbCiphertext, dbParams, err := sealAegisGCM(masterKey, dbJSON)
 	if err != nil {
-		return nil, errAegisEncryptDB.Wrap(err)
+		return nil, fmt.Errorf("encrypt Aegis database: %w", err)
 	}
 
 	out := struct {

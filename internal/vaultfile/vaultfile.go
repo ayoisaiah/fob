@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/binary"
+	"fmt"
 	"io"
 
 	"golang.org/x/crypto/argon2"
@@ -128,7 +129,7 @@ func GenerateSalt() ([]byte, error) {
 func GenerateRandomBytes(n int, label string) ([]byte, error) {
 	buf := make([]byte, n)
 	if _, err := io.ReadFull(rand.Reader, buf); err != nil {
-		return nil, errGenerateRandom.Fmt(label).Wrap(err)
+		return nil, fmt.Errorf("failed to generate %s: %w", label, err)
 	}
 
 	return buf, nil
@@ -138,7 +139,7 @@ func GenerateRandomBytes(n int, label string) ([]byte, error) {
 func GenerateID(label string) ([IDLen]byte, error) {
 	var id [IDLen]byte
 	if _, err := io.ReadFull(rand.Reader, id[:]); err != nil {
-		return [IDLen]byte{}, errGenerateRandom.Fmt(label).Wrap(err)
+		return [IDLen]byte{}, fmt.Errorf("failed to generate %s: %w", label, err)
 	}
 
 	return id, nil
@@ -279,7 +280,7 @@ func decodeSlot(raw []byte, offset int) (Slot, int, error) {
 		}
 
 		if raw[offset] != kdfArgon2id {
-			return Slot{}, 0, ErrCorruptVault.Wrap(errUnsupportedKDF.Fmt(raw[offset]))
+			return Slot{}, 0, ErrCorruptVault.Wrap(fmt.Errorf("unsupported kdf %d", raw[offset]))
 		}
 
 		offset++
@@ -305,7 +306,7 @@ func decodeSlot(raw []byte, offset int) (Slot, int, error) {
 		offset += saltLen
 	case SlotTypeKeychain:
 	default:
-		return Slot{}, 0, ErrCorruptVault.Wrap(errUnsupportedSlotType.Fmt(slot.Type))
+		return Slot{}, 0, ErrCorruptVault.Wrap(fmt.Errorf("unsupported slot type %d", slot.Type))
 	}
 
 	if len(raw)-offset < GCMNonceLen+WrappedDEKLen {

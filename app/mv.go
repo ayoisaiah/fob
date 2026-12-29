@@ -73,7 +73,7 @@ func mvAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+	return withVault(cmd, vaultOptions{}, func(_ *config.Config, v *vault.Vault) error {
 		target, err := resolveTargetItem(v, oldQuery)
 		if err != nil {
 			return err
@@ -104,7 +104,7 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 		return err
 	}
 
-	return withVault(cmd, false, func(srcCfg *config.Config, src *vault.Vault) error {
+	return withVault(cmd, vaultOptions{}, func(srcCfg *config.Config, src *vault.Vault) error {
 		same, err := sameVaultFile(
 			srcCfg.VaultName,
 			srcCfg.Paths.Vault,
@@ -124,7 +124,7 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 		if cmd.Args().Len() == 0 {
 			items := src.List()
 			if len(items) == 0 {
-				return errVaultEmptyMove
+				return errors.New("vault contains no accounts to move")
 			}
 
 			var cancelled bool
@@ -191,7 +191,7 @@ func sameVaultFile(srcName, srcPath, dstName, dstPath string) (bool, error) {
 			return false, nil
 		}
 
-		return false, errStatSrcVault.Wrap(srcErr)
+		return false, fmt.Errorf("stat source vault: %w", srcErr)
 	}
 
 	dstInfo, dstErr := os.Stat(dstPath)
@@ -200,7 +200,7 @@ func sameVaultFile(srcName, srcPath, dstName, dstPath string) (bool, error) {
 			return false, nil
 		}
 
-		return false, errStatDstVault.Wrap(dstErr)
+		return false, fmt.Errorf("stat destination vault: %w", dstErr)
 	}
 
 	return os.SameFile(srcInfo, dstInfo), nil
@@ -229,7 +229,11 @@ func executeMove(
 	}
 
 	if err := src.RemoveBatch(labels); err != nil {
-		return errMovePartial.Fmt(len(labels), dstName, srcName, srcName).Wrap(err)
+		return fmt.Errorf(
+			"saved %d account(s) to vault '%s', but failed to remove from '%s'; "+
+				"moved secrets now exist in both vaults until removed from '%s': %w",
+			len(labels), dstName, srcName, srcName, err,
+		)
 	}
 
 	for _, label := range labels {

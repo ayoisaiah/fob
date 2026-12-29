@@ -5,6 +5,7 @@ import (
 	"encoding/base32"
 	"encoding/base64"
 	"encoding/binary"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -447,7 +448,7 @@ func encodeGoogleMigration(entries []account.Entry) ([]byte, error) {
 func encodeOtpParameters(entry *account.Entry) ([]byte, error) {
 	secretBytes, err := otp.DecodeSecret(entry.Secret)
 	if err != nil {
-		return nil, errGoogleAccount.Fmt(entry.Label()).Wrap(err)
+		return nil, fmt.Errorf("account %q: %w", entry.Label(), err)
 	}
 
 	var algoVal uint64
@@ -460,7 +461,7 @@ func encodeOtpParameters(entry *account.Entry) ([]byte, error) {
 	case account.AlgoSHA512:
 		algoVal = googleAlgoSHA512
 	default:
-		return nil, errGoogleUnsupportedAlgo.Fmt(
+		return nil, fmt.Errorf("account %q: unsupported algorithm %q",
 			entry.Label(),
 			entry.Algorithm,
 		)
@@ -474,14 +475,16 @@ func encodeOtpParameters(entry *account.Entry) ([]byte, error) {
 	case otp.MaxDigits:
 		digitsVal = googleDigitsEight
 	default:
-		return nil, errGoogleDigits.Fmt(
+		return nil, fmt.Errorf(
+			"Google Authenticator migration only supports 6 or 8 digits (account %q has %d)",
 			entry.Label(),
 			entry.Digits,
 		)
 	}
 
 	if entry.Period != 0 && entry.Period != account.DefaultPeriod {
-		return nil, errGooglePeriod.Fmt(
+		return nil, fmt.Errorf(
+			"Google Authenticator migration only supports a 30-second period (account %q has %d)",
 			entry.Label(),
 			entry.Period,
 		)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ayoisaiah/fob/internal/config"
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
@@ -21,32 +22,23 @@ func passwdAction(_ context.Context, cmd *cli.Command) error {
 		return errPasswdArgs
 	}
 
-	cfg, err := resolveConfig(cmd)
-	if err != nil {
-		return err
-	}
+	return withVault(
+		cmd,
+		vaultOptions{skipKeychain: true},
+		func(cfg *config.Config, v *vault.Vault) error {
+			newPass, err := getNewMasterPassword()
+			if err != nil {
+				return err
+			}
 
-	if !vault.Exists(cfg.Paths.Vault) {
-		return errNoVault(cfg.VaultName)
-	}
+			res, err := v.ChangePassword(newPass, newKeychain())
+			if err != nil {
+				return err
+			}
 
-	v, err := openVaultSkippingKeychain(cmd, cfg.Paths.Vault)
-	if err != nil {
-		return err
-	}
-	defer v.Lock()
+			printPasswordChanged(cmd, cfg.VaultName, res)
 
-	newPass, err := getNewMasterPassword()
-	if err != nil {
-		return err
-	}
-
-	res, err := v.ChangePassword(newPass, newKeychain())
-	if err != nil {
-		return err
-	}
-
-	printPasswordChanged(cmd, cfg.VaultName, res)
-
-	return nil
+			return nil
+		},
+	)
 }

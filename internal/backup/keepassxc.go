@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -94,7 +95,7 @@ func parseKeePassXCCSV(data []byte) ([]account.Entry, []SkippedEntry, error) {
 		}
 
 		if err != nil {
-			return nil, nil, errKeePassXCRow.Fmt(rowNum + 1)
+			return nil, nil, fmt.Errorf("row %d: invalid KeePassXC CSV backup", rowNum+1)
 		}
 
 		rowNum++
@@ -327,7 +328,7 @@ func formatKeePassXCCSV(entries []account.Entry) ([]byte, error) {
 	}
 
 	if err := w.Write(header); err != nil {
-		return nil, errKeePassXCWriteHeader.Wrap(err)
+		return nil, fmt.Errorf("write KeePassXC CSV header: %w", err)
 	}
 
 	for i := range entries {
@@ -352,14 +353,14 @@ func formatKeePassXCCSV(entries []account.Entry) ([]byte, error) {
 		}
 
 		if err := w.Write(row); err != nil {
-			return nil, errKeePassXCWriteRow.Wrap(err)
+			return nil, fmt.Errorf("write KeePassXC CSV row: %w", err)
 		}
 	}
 
 	w.Flush()
 
 	if err := w.Error(); err != nil {
-		return nil, errKeePassXCFlush.Wrap(err)
+		return nil, fmt.Errorf("flush KeePassXC CSV: %w", err)
 	}
 
 	return buf.Bytes(), nil

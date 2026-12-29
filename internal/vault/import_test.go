@@ -255,8 +255,8 @@ func TestSafeEntryNameStripsControlChars(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		if got := safeEntryName(&tc.entry, tc.index); got != tc.want {
-			t.Errorf("safeEntryName(%+v, %d) = %q, want %q", tc.entry, tc.index, got, tc.want)
+		if got := account.SafeEntryName(tc.entry.Issuer, tc.entry.Account, tc.index); got != tc.want {
+			t.Errorf("SafeEntryName(%+v, %d) = %q, want %q", tc.entry, tc.index, got, tc.want)
 		}
 	}
 }

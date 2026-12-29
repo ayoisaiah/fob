@@ -2,10 +2,6 @@
 
 package config
 
-import "github.com/ayoisaiah/fob/internal/apperr"
+import "errors"
 
-var (
-	errMissingAbsDataDir  = &apperr.Error{Message: "missing absolute data directory"}
-	errExpectedPrivateDir = &apperr.Error{Message: "expected a private vault directory at %q"}
-	errCheckVaultDir      = &apperr.Error{Message: "check vault directory %q"}
-)
+var errMissingAbsDataDir = errors.New("missing absolute data directory")

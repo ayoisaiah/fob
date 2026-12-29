@@ -1,8 +1,8 @@
 package cryptox
 
-import "github.com/ayoisaiah/fob/internal/apperr"
+import "errors"
 
 var (
-	errCiphertextTooShort = &apperr.Error{Message: "ciphertext too short"}
-	errInvalidNonceLength = &apperr.Error{Message: "invalid nonce length"}
+	errCiphertextTooShort = errors.New("ciphertext too short")
+	errInvalidNonceLength = errors.New("invalid nonce length")
 )

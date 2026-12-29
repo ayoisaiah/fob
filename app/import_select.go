@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -29,13 +28,10 @@ type importSelectModel struct {
 	selected     []bool
 	entries      []account.Entry
 	filtered     []importSelectItem
-	query        textinput.Model
-	cursor       int
-	offset       int
-	width        int
-	height       int
-	searching    bool
-	confirmed    bool
+	searchList
+	width     int
+	height    int
+	confirmed bool
 }
 
 func newAccountSelectModel(
@@ -58,7 +54,7 @@ func newAccountSelectModel(
 	m := &importSelectModel{
 		entries:      entries,
 		selected:     sel,
-		query:        q,
+		searchList:   searchList{query: q},
 		title:        title,
 		confirmLabel: confirmLabel,
 		theme:        t,
@@ -172,8 +168,7 @@ func (m *importSelectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		m.query.SetWidth(max(1, m.width-searchInputPadding))
-		m.query.SetCursor(m.query.Position())
+		m.resize(m.width, searchInputPadding)
 		m.scroll()
 
 		return m, nil
@@ -216,14 +211,7 @@ func (m *importSelectModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) 
 
 	if m.searching {
 		if s == keyEsc {
-			if m.query.Value() != "" {
-				m.query.Reset()
-				m.rebuild()
-			} else {
-				m.searching = false
-				m.query.Blur()
-			}
-
+			m.handleSearchEsc(m.rebuild)
 			return m, nil
 		}
 
@@ -238,8 +226,8 @@ func (m *importSelectModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) 
 	case "j":
 		m.move(1)
 	case "/":
-		m.searching = true
-		return m, m.query.Focus()
+		cmd := m.focusSearch()
+		return m, cmd
 	case "space", " ":
 		if len(m.filtered) > 0 {
 			idx := m.filtered[m.cursor].index
@@ -253,26 +241,13 @@ func (m *importSelectModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) 
 }
 
 func (m *importSelectModel) move(step int) {
-	if len(m.filtered) == 0 {
-		return
-	}
-
-	m.cursor = max(0, min(len(m.filtered)-1, m.cursor+step))
+	m.step(len(m.filtered), step, nil)
 	m.scroll()
 }
 
 //nolint:ireturn // Implements tea.Model.
 func (m *importSelectModel) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
-	before := m.query.Value()
-
-	var cmd tea.Cmd
-
-	m.query, cmd = m.query.Update(msg)
-	if m.query.Value() != before {
-		m.rebuild()
-	}
-
-	return m, cmd
+	return m, m.searchList.updateQuery(msg, m.rebuild)
 }
 
 func (m *importSelectModel) View() tea.View {

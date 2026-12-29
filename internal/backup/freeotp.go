@@ -3,6 +3,7 @@ package backup
 import (
 	"cmp"
 	"encoding/base32"
+	"fmt"
 	"math"
 	"strings"
 
@@ -119,7 +120,7 @@ func formatFreeOTPBackup(entries []account.Entry) ([]byte, error) {
 
 		decoded, err := freeOTPBase32.DecodeString(strings.ToUpper(e.Secret))
 		if err != nil {
-			return nil, errFreeOTPEncodeSec.Fmt(i + 1).Wrap(err)
+			return nil, fmt.Errorf("entry %d: encode FreeOTP+ secret: %w", i+1, err)
 		}
 
 		signed := make([]int8, len(decoded))

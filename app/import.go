@@ -63,7 +63,7 @@ func readBounded(r io.Reader, limit int64) ([]byte, error) {
 
 	if int64(len(data)) > limit {
 		clear(data)
-		return nil, errInputTooLarge.Fmt(limit)
+		return nil, fmt.Errorf("input exceeds maximum size of %d bytes", limit)
 	}
 
 	return data, nil
@@ -166,18 +166,13 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 
 	password := func() (string, error) { return getBackupPassword(false) }
 
-	entries, parseSkipped, err := backup.Parse(data, format.Name, password)
+	entries, leftOut, err := backup.Parse(data, format.Name, password)
 	if err != nil {
 		if args := cmd.Args().Slice(); len(args) == 1 && args[0] != "-" {
 			return errImportPathPrefix.Fmt(args[0]).Wrap(err)
 		}
 
 		return err
-	}
-
-	leftOut := make([]vault.SkippedEntry, len(parseSkipped))
-	for i, s := range parseSkipped {
-		leftOut[i] = vault.SkippedEntry{Name: s.Name, Reason: s.Reason}
 	}
 
 	strict := cmd.Bool("strict")
@@ -230,7 +225,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 		return vault.ErrImportStrict
 	}
 
-	return withVault(cmd, true, func(_ *config.Config, v *vault.Vault) error {
+	return withVault(cmd, vaultOptions{create: true}, func(_ *config.Config, v *vault.Vault) error {
 		res, err := v.Import(entries, strict)
 		leftOut = append(leftOut, res.Skipped...)
 
@@ -289,29 +284,22 @@ func runImportDryRun(
 	leftOut []vault.SkippedEntry,
 	jsonOut, strict bool,
 ) error {
-	cfg, err := resolveConfig(cmd)
-	if err != nil {
-		return err
-	}
-
 	var diff vault.ImportDiff
 
-	_, statErr := os.Stat(cfg.Paths.Vault)
-	switch {
-	case errors.Is(statErr, os.ErrNotExist):
-		diff, err = vault.CompareImportEmpty(entries)
-	case statErr != nil:
-		return statErr
-	default:
-		v, openErr := openVault(cmd, cfg.Paths.Vault, cmd.Bool("password"))
-		if openErr != nil {
-			return openErr
-		}
-		defer v.Lock()
+	err := withVault(
+		cmd,
+		vaultOptions{allowMissing: true},
+		func(_ *config.Config, v *vault.Vault) error {
+			var err error
+			if v == nil {
+				diff, err = vault.CompareImportEmpty(entries)
+			} else {
+				diff, err = v.CompareImport(entries)
+			}
 
-		diff, err = v.CompareImport(entries)
-	}
-
+			return err
+		},
+	)
 	if err != nil {
 		return err
 	}

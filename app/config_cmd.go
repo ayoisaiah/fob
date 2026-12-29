@@ -143,12 +143,12 @@ func configEditAction(ctx context.Context, cmd *cli.Command) error {
 
 	editor := strings.TrimSpace(cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR")))
 	if editor == "" {
-		return errNoEditor.Wrap(errNoEditorWithPath.Fmt(path))
+		return fmt.Errorf("no editor configured; set VISUAL or EDITOR: config path: %s", path)
 	}
 
 	parts := strings.Fields(editor)
 	if len(parts) == 0 {
-		return errNoEditor.Wrap(errNoEditorWithPath.Fmt(path))
+		return fmt.Errorf("no editor configured; set VISUAL or EDITOR: config path: %s", path)
 	}
 
 	parts = append(parts, path)
@@ -160,12 +160,12 @@ func configEditAction(ctx context.Context, cmd *cli.Command) error {
 	c.Stderr = cmd.ErrWriter
 
 	if err := c.Run(); err != nil {
-		return errRunEditor.Wrap(err)
+		return fmt.Errorf("run editor: %w", err)
 	}
 
 	// Re-validate after editing so typos are caught right away.
 	if _, err := requireConfigFile(""); err != nil {
-		return errInvalidCfgAfter.Wrap(err)
+		return fmt.Errorf("invalid config after edit: %w", err)
 	}
 
 	return nil

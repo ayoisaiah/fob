@@ -140,7 +140,7 @@ func CheckVaultDir() error {
 func loadPaths() (*AppPaths, error) {
 	vaultPath, err := resolveVaultPath()
 	if err != nil {
-		return nil, errResolvePath.Wrap(err)
+		return nil, fmt.Errorf("could not resolve path: %w", err)
 	}
 
 	if err := checkSecureDir(filepath.Dir(vaultPath)); err != nil {
@@ -197,20 +197,20 @@ func Load(vaultName string) (*Config, error) {
 	}
 
 	if err != nil {
-		return nil, errReadConfig.Wrap(err)
+		return nil, fmt.Errorf("reading config file failed: %w", err)
 	}
 
 	if strings.TrimSpace(string(data)) != "" {
 		var doc yaml.Node
 		if err := yaml.Unmarshal(data, &doc); err != nil {
-			return nil, errReadConfig.Wrap(err)
+			return nil, fmt.Errorf("reading config file failed: %w", err)
 		}
 
 		if doc.Kind != 0 {
 			lowercaseMappingKeys(&doc)
 
 			if err := doc.Decode(&raw); err != nil {
-				return nil, errReadConfig.Wrap(err)
+				return nil, fmt.Errorf("reading config file failed: %w", err)
 			}
 		}
 	}
@@ -253,7 +253,7 @@ func Load(vaultName string) (*Config, error) {
 
 	normalizedDefault, err := normalizeVaultName(defaultVault)
 	if err != nil {
-		return nil, errInvalidDefaultVault.Wrap(err)
+		return nil, fmt.Errorf("invalid config default_vault: %w", err)
 	}
 
 	c.DefaultVaultName = normalizedDefault
@@ -278,7 +278,7 @@ func Load(vaultName string) (*Config, error) {
 
 func createConfigFile(path string) (bool, error) {
 	if err := os.MkdirAll(filepath.Dir(path), privateDirMode); err != nil {
-		return false, errWriteConfig.Wrap(err)
+		return false, fmt.Errorf("writing default config failed: %w", err)
 	}
 
 	const defaultConfigFilePerm = 0o600
@@ -313,12 +313,15 @@ func createConfigFile(path string) (bool, error) {
 	}
 
 	if err != nil {
-		return false, errWriteConfig.Wrap(err)
+		return false, fmt.Errorf("writing default config failed: %w", err)
 	}
 
 	_, writeErr := file.WriteString(defaultYAML)
 	if err := errors.Join(writeErr, file.Close()); err != nil {
-		return false, errWriteConfig.Wrap(errors.Join(err, os.Remove(path)))
+		return false, fmt.Errorf(
+			"writing default config failed: %w",
+			errors.Join(err, os.Remove(path)),
+		)
 	}
 
 	return true, nil
@@ -333,7 +336,13 @@ func normalizeTheme(raw string) (string, error) {
 	case ThemeLight:
 		return ThemeLight, nil
 	default:
-		return "", errInvalidTheme.Fmt(raw, ThemeAuto, ThemeDark, ThemeLight)
+		return "", fmt.Errorf(
+			"invalid config theme %q: must be one of %s, %s, or %s",
+			raw,
+			ThemeAuto,
+			ThemeDark,
+			ThemeLight,
+		)
 	}
 }
 
@@ -348,7 +357,11 @@ func validateDurations(c *Config) error {
 		{"min_validity", "5s", c.MinValidity},
 	} {
 		if tc.val < 0 {
-			return errInvalidDuration.Fmt(tc.name, tc.example)
+			return fmt.Errorf(
+				"%s must be a duration such as %s or 0 to disable",
+				tc.name,
+				tc.example,
+			)
 		}
 	}
 
@@ -357,16 +370,16 @@ func validateDurations(c *Config) error {
 
 func validateDefaults(o *account.Entry) error {
 	if o.Digits < 6 || o.Digits > 8 {
-		return errInvalidDefaultDigits.Fmt(o.Digits)
+		return fmt.Errorf("invalid config defaults.digits (%d): must be between 6 and 8", o.Digits)
 	}
 
 	if o.Period <= 0 {
-		return errInvalidDefaultPeriod.Fmt(o.Period)
+		return fmt.Errorf("invalid config defaults.period (%d): must be greater than 0", o.Period)
 	}
 
 	algo, err := account.ParseAlgorithm(string(o.Algorithm))
 	if err != nil {
-		return errInvalidDefaultAlgo.Wrap(err)
+		return fmt.Errorf("invalid config defaults.algorithm: %w", err)
 	}
 
 	o.Algorithm = algo

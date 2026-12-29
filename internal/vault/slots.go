@@ -3,6 +3,7 @@ package vault
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 
@@ -34,7 +35,7 @@ func (v *Vault) localKeys(kc Keychain) (map[[vaultfile.IDLen]byte]string, error)
 		}
 
 		if err != nil {
-			return nil, errCheckKeychainCred.Wrap(err)
+			return nil, fmt.Errorf("checking keychain credential: %w", err)
 		}
 
 		match := bytes.Equal(dek, v.dek)
@@ -84,7 +85,7 @@ func createKeychainSlot(
 	kcAccount = keychainAccount(fileID, slotID)
 	if err := kc.Set(kcAccount, kek); err != nil {
 		// A timed-out command may already have stored the new credential.
-		storeErr := errStoreKeychainKey.Wrap(err)
+		storeErr := fmt.Errorf("failed to store vault key in keychain: %w", err)
 		if errors.Is(err, ErrKeychainTimeout) {
 			return vaultfile.Slot{}, "", errors.Join(storeErr, deleteKeychainKey(kc, kcAccount))
 		}
@@ -95,7 +96,7 @@ func createKeychainSlot(
 	got, err := kc.Get(kcAccount)
 	if err != nil {
 		return vaultfile.Slot{}, "", errors.Join(
-			errVerifyKeychainKey.Wrap(err),
+			fmt.Errorf("failed to verify vault key in keychain: %w", err),
 			deleteKeychainKey(kc, kcAccount),
 		)
 	}
@@ -173,7 +174,7 @@ func (v *Vault) DisableKeychain(kc Keychain) (bool, error) {
 
 func deleteKeychainKey(kc Keychain, kcAccount string) error {
 	if err := kc.Delete(kcAccount); err != nil {
-		return errKeychainCleanup.Fmt(kcAccount).Wrap(err)
+		return fmt.Errorf("keychain cleanup failed (remove %s manually): %w", kcAccount, err)
 	}
 
 	return nil

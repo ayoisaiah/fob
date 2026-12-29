@@ -1,6 +1,10 @@
 package vaultfile
 
-import "github.com/ayoisaiah/fob/internal/apperr"
+import (
+	"errors"
+
+	"github.com/ayoisaiah/fob/internal/apperr"
+)
 
 var (
 	ErrCorruptVault = &apperr.Error{Message: "corrupt vault file"}
@@ -9,31 +13,24 @@ var (
 	}
 	ErrNotFobVault = &apperr.Error{Message: "not a fob vault"}
 
-	errBackupPasswordEmpty    = &apperr.Error{Message: "backup password cannot be empty"}
-	errBackupPasswordRequired = &apperr.Error{Message: "encrypted fob backup requires a password"}
-	errBackupEmpty            = &apperr.Error{Message: "no OTP accounts found in encrypted backup"}
-	errOTPEntry               = &apperr.Error{Message: "OTP entry %d"}
-	errDuplicateAccountLabel  = &apperr.Error{Message: "duplicate account label"}
-	errJSONMarshal            = &apperr.Error{Message: "json marshal error"}
-	errGenerateRandom         = &apperr.Error{Message: "failed to generate %s"}
+	errBackupPasswordEmpty    = errors.New("backup password cannot be empty")
+	errBackupPasswordRequired = errors.New("encrypted fob backup requires a password")
+	errBackupEmpty            = errors.New("no OTP accounts found in encrypted backup")
+	errDuplicateAccountLabel  = errors.New("duplicate account label")
 
-	errInvalidKDFTime        = &apperr.Error{Message: "invalid kdf time parameter"}
-	errInvalidKDFMemory      = &apperr.Error{Message: "invalid kdf memory parameter"}
-	errInvalidKDFThreads     = &apperr.Error{Message: "invalid kdf threads parameter"}
-	errBackupKDFExceedsLimit = &apperr.Error{
-		Message: "encrypted backup kdf parameters exceed safe limit",
-	}
-	errTruncatedHeader        = &apperr.Error{Message: "truncated header"}
-	errInvalidSlotCount       = &apperr.Error{Message: "invalid slot count"}
-	errMultiplePasswordSlots  = &apperr.Error{Message: "multiple password slots"}
-	errDuplicateSlotID        = &apperr.Error{Message: "duplicate slot id"}
-	errExpectedOnePasswordSlt = &apperr.Error{Message: "expected exactly one password slot"}
-	errCiphertextTooShort     = &apperr.Error{Message: "ciphertext too short"}
-	errTruncatedSlot          = &apperr.Error{Message: "truncated slot"}
-	errTruncatedKDFParams     = &apperr.Error{Message: "truncated kdf params"}
-	errUnsupportedKDF         = &apperr.Error{Message: "unsupported kdf %d"}
-	errInvalidSalt            = &apperr.Error{Message: "invalid salt"}
-	errUnsupportedSlotType    = &apperr.Error{Message: "unsupported slot type %d"}
-	errTruncatedWrappedKey    = &apperr.Error{Message: "truncated wrapped key"}
-	errInvalidSlotNonce       = &apperr.Error{Message: "invalid slot nonce"}
+	errInvalidKDFTime         = errors.New("invalid kdf time parameter")
+	errInvalidKDFMemory       = errors.New("invalid kdf memory parameter")
+	errInvalidKDFThreads      = errors.New("invalid kdf threads parameter")
+	errBackupKDFExceedsLimit  = errors.New("encrypted backup kdf parameters exceed safe limit")
+	errTruncatedHeader        = errors.New("truncated header")
+	errInvalidSlotCount       = errors.New("invalid slot count")
+	errMultiplePasswordSlots  = errors.New("multiple password slots")
+	errDuplicateSlotID        = errors.New("duplicate slot id")
+	errExpectedOnePasswordSlt = errors.New("expected exactly one password slot")
+	errCiphertextTooShort     = errors.New("ciphertext too short")
+	errTruncatedSlot          = errors.New("truncated slot")
+	errTruncatedKDFParams     = errors.New("truncated kdf params")
+	errInvalidSalt            = errors.New("invalid salt")
+	errTruncatedWrappedKey    = errors.New("truncated wrapped key")
+	errInvalidSlotNonce       = errors.New("invalid slot nonce")
 )

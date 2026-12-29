@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/otp"
@@ -21,10 +20,7 @@ import (
 type PasswordFunc func() (string, error)
 
 // SkippedEntry describes an entry left out during backup import.
-type SkippedEntry struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
-}
+type SkippedEntry = account.SkippedEntry
 
 // Format describes a backup serialization format in the registry.
 type Format struct {
@@ -89,7 +85,7 @@ func Lookup(raw string, allowAuto bool) (Format, error) {
 			return Format{Name: FormatAuto}, nil
 		}
 
-		return Format{}, errFormatRequired.Fmt(FormatList(false))
+		return Format{}, fmt.Errorf("backup format is required (one of: %s)", FormatList(false))
 	}
 
 	for _, f := range formats {
@@ -98,7 +94,8 @@ func Lookup(raw string, allowAuto bool) (Format, error) {
 		}
 	}
 
-	return Format{}, errUnsupportedFormat.Fmt(
+	return Format{}, fmt.Errorf(
+		"unsupported backup format %q (supported: %s)",
 		raw,
 		FormatList(false),
 	)
@@ -195,14 +192,17 @@ func (f *Format) checkTypes(entries []account.Entry) error {
 		if err := f.checkEntry(e); err != nil {
 			label := e.Label()
 			if label == "" {
-				return errExportEntryIdx.Fmt(
+				return fmt.Errorf(
+					"%s export entry %d (%s): %w",
 					f.Name,
 					i+1,
 					e.EffectiveType(),
-				).Wrap(err)
+					err,
+				)
 			}
 
-			return errExportEntryLabel.Fmt(
+			return fmt.Errorf(
+				"%s export %q (%s): %w (pass queries to 'fob export' to select specific accounts)",
 				f.Name,
 				label,
 				e.EffectiveType(),
@@ -256,30 +256,8 @@ func checkDefaultSettings(e *account.Entry) error {
 	return nil
 }
 
-func stripControl(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
-		}
-
-		return r
-	}, s)
-}
-
 func entryName(issuer, accountName string, index int) string {
-	issuer = strings.TrimSpace(stripControl(issuer))
-	accountName = strings.TrimSpace(stripControl(accountName))
-
-	switch {
-	case issuer != "" && accountName != "":
-		return issuer + ":" + accountName
-	case issuer != "":
-		return issuer
-	case accountName != "":
-		return accountName
-	default:
-		return fmt.Sprintf("entry %d", index)
-	}
+	return account.SafeEntryName(issuer, accountName, index)
 }
 
 // Imported HOTP entries need an explicit counter. Never reset a missing counter to zero.
@@ -323,7 +301,7 @@ func exportCounter(e *account.Entry) *uint64 {
 func Write(entries []account.Entry, formatName string) ([]byte, error) {
 	f, err := Lookup(formatName, false)
 	if err != nil {
-		return nil, errUnsupportedExport.Fmt(formatName)
+		return nil, fmt.Errorf("unsupported export format %q", formatName)
 	}
 
 	if err := f.checkTypes(entries); err != nil {
@@ -337,7 +315,7 @@ func Write(entries []account.Entry, formatName string) ([]byte, error) {
 func Encrypt(entries []account.Entry, formatName, password string) ([]byte, error) {
 	f, err := Lookup(formatName, false)
 	if err != nil || f.Encrypt == nil {
-		return nil, errEncryptUnsupported.Fmt(formatName)
+		return nil, fmt.Errorf("encryption is not supported for %s format", formatName)
 	}
 
 	if err := f.checkTypes(entries); err != nil {
@@ -396,7 +374,7 @@ func validateEntries(
 			fmt.Fprintf(&b, "\n  %s: %s", s.Name, s.Reason)
 		}
 
-		return nil, skipped, errAllSkipped.Fmt(b.String())
+		return nil, skipped, errors.New(b.String())
 	}
 
 	return valid, skipped, nil

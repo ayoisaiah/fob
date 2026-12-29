@@ -344,7 +344,7 @@ func readQRImageFile(path string) (account.Entry, error) {
 	defer clear(data)
 
 	if !otpauth.IsImageData(data) {
-		return account.Entry{}, errUnsupportedImage.Fmt(path)
+		return account.Entry{}, fmt.Errorf("%s is not a supported image file", path)
 	}
 
 	entry, err := otpauth.DecodeQRImage(data)
@@ -369,7 +369,7 @@ func readSecretFromStdin(cmd *cli.Command) (string, error) {
 		}
 
 		if err := scanner.Err(); err != nil {
-			return "", errReadSecretStdin.Wrap(err)
+			return "", fmt.Errorf("read secret from stdin: %w", err)
 		}
 	}
 
@@ -451,7 +451,7 @@ func promptNewEntry(entry *account.Entry) error {
 			Title("Issuer (e.g: google)").
 			Validate(func(s string) error {
 				if s == "" {
-					return errIssuerRequired
+					return errors.New("Issuer is required")
 				}
 
 				return account.ValidateLabelLength(s, "")
@@ -473,7 +473,7 @@ func promptNewEntry(entry *account.Entry) error {
 			Title("Secret Key").
 			Validate(func(s string) error {
 				if s == "" {
-					return errSecretRequired
+					return errors.New("Secret Key is required")
 				}
 
 				return nil

@@ -5,11 +5,10 @@ import (
 	"fmt"
 )
 
-// Error represents a structured application error with optional cause,
-// context, and CLI exit code.
+// Error represents a structured application error with optional cause
+// and CLI exit code.
 type Error struct {
 	Cause    error
-	Context  any
 	sentinel *Error
 	Message  string
 	ExitCode int
@@ -40,7 +39,7 @@ func (e *Error) root() *Error {
 	return e
 }
 
-// Is reports whether err was derived from target via Wrap, Fmt, WithCtx, or WithExitCode.
+// Is reports whether err was derived from target via Wrap, Fmt, or WithExitCode.
 func (e *Error) Is(target error) bool {
 	t, ok := target.(*Error)
 	return ok && e.root() == t.root()
@@ -64,15 +63,6 @@ func (e *Error) Fmt(str ...any) *Error {
 	return &newE
 }
 
-// WithCtx returns a copy of the error with context attached.
-func (e *Error) WithCtx(ctx any) *Error {
-	newE := *e
-	newE.sentinel = e.root()
-	newE.Context = ctx
-
-	return &newE
-}
-
 // WithExitCode returns a copy of the error with a non-zero exit code attached.
 func (e *Error) WithExitCode(code int) *Error {
 	newE := *e
@@ -80,16 +70,6 @@ func (e *Error) WithExitCode(code int) *Error {
 	newE.ExitCode = code
 
 	return &newE
-}
-
-// Unwrap returns the underlying cause if err wraps an *Error, otherwise err.
-func Unwrap(err error) error {
-	ae, ok := errors.AsType[*Error](err)
-	if !ok {
-		return err
-	}
-
-	return ae.Cause
 }
 
 // ExitCodeOf returns the first exit code set in the error chain, or 1.

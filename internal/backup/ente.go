@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/binary"
+	"fmt"
 	"math"
 
 	"golang.org/x/crypto/argon2"
@@ -153,7 +154,7 @@ func encryptEnteBackup(entries []account.Entry, password string) ([]byte, error)
 
 	salt := make([]byte, enteSaltLen)
 	if _, err := rand.Read(salt); err != nil {
-		return nil, errEnteGenSalt.Wrap(err)
+		return nil, fmt.Errorf("generate Ente Auth salt: %w", err)
 	}
 
 	key := argon2.IDKey(
@@ -168,7 +169,7 @@ func encryptEnteBackup(entries []account.Entry, password string) ([]byte, error)
 
 	nonce := make([]byte, enteHeaderLen)
 	if _, err := rand.Read(nonce); err != nil {
-		return nil, errEnteGenNonce.Wrap(err)
+		return nil, fmt.Errorf("generate Ente Auth nonce: %w", err)
 	}
 
 	ciphertext, err := enteSecretstreamSeal(key, nonce, plaintext)
@@ -197,7 +198,7 @@ func initEnteStream(key, header []byte) (*chacha20.Cipher, [32]byte, error) {
 
 	subkey, err := chacha20.HChaCha20(key, header[:16])
 	if err != nil {
-		return nil, polyKey, errEnteInitXChaCha.Wrap(err)
+		return nil, polyKey, fmt.Errorf("initialize XChaCha20-Poly1305: %w", err)
 	}
 	defer clear(subkey)
 
@@ -207,7 +208,7 @@ func initEnteStream(key, header []byte) (*chacha20.Cipher, [32]byte, error) {
 
 	cipher, err := chacha20.NewUnauthenticatedCipher(subkey, nonce[:])
 	if err != nil {
-		return nil, polyKey, errEnteInitXChaCha.Wrap(err)
+		return nil, polyKey, fmt.Errorf("initialize XChaCha20-Poly1305: %w", err)
 	}
 
 	var block [64]byte

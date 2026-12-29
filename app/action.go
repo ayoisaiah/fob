@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -136,7 +137,7 @@ func lookupCode(
 	serviceName string,
 	opts codeOptions,
 ) error {
-	return withVault(cmd, false, func(cfg *config.Config, v *vault.Vault) error {
+	return withVault(cmd, vaultOptions{}, func(cfg *config.Config, v *vault.Vault) error {
 		minValidity := opts.minValidity
 		if !opts.minValiditySet && opts.copyCode && !opts.next {
 			minValidity = cfg.MinValidity
@@ -253,7 +254,10 @@ func copyCode(v *vault.Vault, item *account.Entry, code string, next bool) error
 	if err := writeClipboard(code); err != nil {
 		// Update checks the saved revision so rollback cannot overwrite another writer.
 		if _, restoreErr := v.Update(label, *item); restoreErr != nil {
-			return errClipboardHOTPRestore.Wrap(restoreErr)
+			return fmt.Errorf(
+				"clipboard unavailable and HOTP counter could not be restored: %w",
+				restoreErr,
+			)
 		}
 
 		return err
@@ -302,7 +306,7 @@ func waitForMinValidity(
 		}
 
 		if now.Add(wait).After(deadline) {
-			return now, errNoSharedWindow
+			return now, errors.New("no shared code window meets min-validity within one rotation")
 		}
 
 		if err := sleepWithCountdown(ctx, errW, wait, isTTY); err != nil {

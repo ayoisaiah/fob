@@ -32,7 +32,7 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 		return errRemoveUsage
 	}
 
-	return withVault(cmd, false, func(_ *config.Config, v *vault.Vault) error {
+	return withVault(cmd, vaultOptions{}, func(_ *config.Config, v *vault.Vault) error {
 		target, err := resolveTargetItem(v, query)
 		if err != nil {
 			return err

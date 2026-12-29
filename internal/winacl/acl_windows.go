@@ -2,6 +2,7 @@
 package winacl
 
 import (
+	"fmt"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -11,7 +12,7 @@ import (
 func Attributes(directory bool) (*windows.SecurityAttributes, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
-		return nil, errIdentifyCurrentUser.Wrap(err)
+		return nil, fmt.Errorf("identify current user: %w", err)
 	}
 
 	flags := ""
@@ -25,7 +26,7 @@ func Attributes(directory bool) (*windows.SecurityAttributes, error) {
 		"O:" + sid + "D:P(A;" + flags + ";FA;;;" + sid + ")",
 	)
 	if err != nil {
-		return nil, errCreatePrivateACL.Wrap(err)
+		return nil, fmt.Errorf("create private ACL: %w", err)
 	}
 
 	return &windows.SecurityAttributes{
@@ -38,7 +39,7 @@ func Attributes(directory bool) (*windows.SecurityAttributes, error) {
 func Check(sd *windows.SECURITY_DESCRIPTOR) error {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
-		return errIdentifyCurrentUser.Wrap(err)
+		return fmt.Errorf("identify current user: %w", err)
 	}
 
 	trusted := func(sid *windows.SID) bool {
@@ -59,7 +60,7 @@ func Check(sd *windows.SECURITY_DESCRIPTOR) error {
 	for i := uint32(0); i < uint32(acl.AceCount); i++ {
 		var ace *windows.ACCESS_ALLOWED_ACE
 		if err := windows.GetAce(acl, i, &ace); err != nil {
-			return errReadAccessRule.Wrap(err)
+			return fmt.Errorf("read Windows access rule: %w", err)
 		}
 
 		if ace.Header.AceType == windows.ACCESS_DENIED_ACE_TYPE {
