@@ -323,3 +323,24 @@ func FuzzDecodeHeader(f *testing.F) {
 		}
 	})
 }
+
+func TestDecodeHeaderInvalidMagicAndVersion(t *testing.T) {
+	t.Parallel()
+
+	for _, content := range [][]byte{
+		[]byte("FOBV\x01rest"),
+		[]byte("FOBV\x02rest-of-file"),
+		[]byte("FOBV\x04rest"),
+		[]byte("FOBV\x63rest"),
+		[]byte("NOTFOB"),
+		[]byte("FOBV"),
+		{},
+	} {
+		if _, _, _, _, err := vaultfile.DecodeHeader(content); !errors.Is(
+			err,
+			vaultfile.ErrNotFobVault,
+		) {
+			t.Errorf("content %q: expected ErrNotFobVault, got %v", content, err)
+		}
+	}
+}

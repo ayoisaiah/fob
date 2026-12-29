@@ -16,10 +16,8 @@ import (
 
 const wrongPassword = "wrong"
 
-func TestStratumEncryptedBackupRoundTrip(t *testing.T) {
-	t.Parallel()
-
-	entries := []account.Entry{
+func encryptedBackupEntries() []account.Entry {
+	return []account.Entry{
 		{
 			Issuer:    testGitHubIssuer,
 			Account:   testWorkEmail,
@@ -37,75 +35,99 @@ func TestStratumEncryptedBackupRoundTrip(t *testing.T) {
 			Period:    60,
 		},
 	}
+}
+
+func TestEncryptedBackupRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	for _, format := range []string{backup.FormatStratum, backup.FormatEnte, backup.FormatAndOTP} {
+		t.Run(format, func(t *testing.T) {
+			t.Parallel()
+
+			entries := encryptedBackupEntries()
+			if format == backup.FormatEnte {
+				entries[1].Secret = "GEZDGNBVGY3TQOJQ"
+			}
+
+			const password = "backup-test-password"
+
+			data, err := backup.Encrypt(entries, format, password)
+			if err != nil {
+				t.Fatalf("Encrypt failed: %v", err)
+			}
+
+			if format == backup.FormatStratum &&
+				!bytes.HasPrefix(data, []byte("AUTHENTICATORPRO")) {
+				t.Fatalf("encrypted stratum backup missing AUTHENTICATORPRO header")
+			}
+
+			for _, mode := range []string{backup.FormatAuto, format} {
+				parsed, skipped, err := backup.Parse(
+					data,
+					mode,
+					func() (string, error) { return password, nil },
+				)
+				if err != nil {
+					t.Fatalf("Parse(%s) failed: %v", mode, err)
+				}
+
+				if len(skipped) != 0 || len(parsed) != len(entries) {
+					t.Fatalf(
+						"Parse(%s) got %d (skipped %d), want %d",
+						mode,
+						len(parsed),
+						len(skipped),
+						len(entries),
+					)
+				}
+
+				for i, want := range entries {
+					got := parsed[i]
+					if got.Issuer != want.Issuer || got.Account != want.Account ||
+						got.Secret != want.Secret || got.Algorithm != want.Algorithm ||
+						got.Digits != want.Digits || got.Period != want.Period {
+						t.Errorf("entry %d did not round trip", i)
+					}
+				}
+			}
+
+			t.Run("rejects wrong password", func(t *testing.T) {
+				t.Parallel()
+
+				if _, _, err := backup.Parse(data, format, func() (string, error) { return wrongPassword, nil }); err == nil {
+					t.Fatal("expected error for wrong password")
+				}
+			})
+
+			t.Run("rejects empty password", func(t *testing.T) {
+				t.Parallel()
+
+				if _, err := backup.Encrypt(entries, format, ""); err == nil {
+					t.Fatal("expected error for empty encrypt password")
+				}
+
+				if _, _, err := backup.Parse(data, format, func() (string, error) { return "", nil }); err == nil {
+					t.Fatal("expected error for empty decrypt password")
+				}
+			})
+
+			t.Run("rejects missing password callback", func(t *testing.T) {
+				t.Parallel()
+
+				if _, _, err := backup.Parse(data, format, nil); err == nil {
+					t.Fatal("expected error when password callback is nil")
+				}
+			})
+		})
+	}
+}
+
+func TestStratumCompatibility(t *testing.T) {
+	t.Parallel()
 
 	const password = "stratum-test-password"
 
-	data, err := backup.Encrypt(entries, backup.FormatStratum, password)
-	if err != nil {
-		t.Fatalf("Encrypt(stratum) failed: %v", err)
-	}
-
-	if !bytes.HasPrefix(data, []byte("AUTHENTICATORPRO")) {
-		t.Fatalf("encrypted stratum backup missing AUTHENTICATORPRO header")
-	}
-
-	for _, format := range []string{backup.FormatAuto, backup.FormatStratum} {
-		parsed, skipped, err := backup.Parse(
-			data,
-			format,
-			func() (string, error) { return password, nil },
-		)
-		if err != nil {
-			t.Fatalf("Parse(stratum %s) failed: %v", format, err)
-		}
-
-		if len(skipped) != 0 || len(parsed) != len(entries) {
-			t.Fatalf(
-				"Parse(stratum %s) got %d (skipped %d), want %d",
-				format,
-				len(parsed),
-				len(skipped),
-				len(entries),
-			)
-		}
-
-		for i, want := range entries {
-			got := parsed[i]
-			if got.Issuer != want.Issuer || got.Account != want.Account ||
-				got.Secret != want.Secret || got.Algorithm != want.Algorithm ||
-				got.Digits != want.Digits || got.Period != want.Period {
-				t.Errorf("entry %d mismatch: got %+v, want %+v", i, got, want)
-			}
-		}
-	}
-
-	t.Run("rejects wrong password", func(t *testing.T) {
-		t.Parallel()
-
-		if _, _, err := backup.Parse(data, backup.FormatStratum, func() (string, error) { return wrongPassword, nil }); err == nil {
-			t.Fatal("expected error for wrong password")
-		}
-	})
-
-	t.Run("rejects empty password", func(t *testing.T) {
-		t.Parallel()
-
-		if _, err := backup.Encrypt(entries, backup.FormatStratum, ""); err == nil {
-			t.Fatal("expected error for empty encrypt password")
-		}
-
-		if _, _, err := backup.Parse(data, backup.FormatStratum, func() (string, error) { return "", nil }); err == nil {
-			t.Fatal("expected error for empty decrypt password")
-		}
-	})
-
-	t.Run("rejects missing password callback", func(t *testing.T) {
-		t.Parallel()
-
-		if _, _, err := backup.Parse(data, backup.FormatStratum, nil); err == nil {
-			t.Fatal("expected error when password callback is nil")
-		}
-	})
+	entries := encryptedBackupEntries()
 
 	t.Run("rejects truncated backup", func(t *testing.T) {
 		t.Parallel()
@@ -182,101 +204,13 @@ func TestStratumEncryptedBackupRoundTrip(t *testing.T) {
 	})
 }
 
-func TestEnteEncryptedBackupRoundTrip(t *testing.T) {
+func TestEnteKDFLimits(t *testing.T) {
 	t.Parallel()
 
-	entries := []account.Entry{
-		{
-			Issuer:    testGitHubIssuer,
-			Account:   testWorkEmail,
-			Secret:    testBackupSecret,
-			Algorithm: account.AlgoSHA1,
-			Digits:    6,
-			Period:    30,
-		},
-		{
-			Issuer:    testCloudflareIssuer,
-			Account:   testOpsEmail,
-			Secret:    "GEZDGNBVGY3TQOJQ",
-			Algorithm: account.AlgoSHA256,
-			Digits:    8,
-			Period:    60,
-		},
+	bad := `{"version":1,"kdfParams":{"memLimit":9999999999,"opsLimit":3,"salt":"AAAAAAAAAAAAAAAAAAAAAA=="},"encryptedData":"AAAA","encryptionNonce":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`
+	if _, _, err := backup.Parse([]byte(bad), backup.FormatEnte, func() (string, error) { return samplePassword, nil }); err == nil {
+		t.Fatal("expected error for excessive memLimit")
 	}
-
-	const password = "ente-test-password"
-
-	data, err := backup.Encrypt(entries, backup.FormatEnte, password)
-	if err != nil {
-		t.Fatalf("Encrypt(ente) failed: %v", err)
-	}
-
-	for _, format := range []string{backup.FormatAuto, backup.FormatEnte} {
-		parsed, skipped, err := backup.Parse(
-			data,
-			format,
-			func() (string, error) { return password, nil },
-		)
-		if err != nil {
-			t.Fatalf("Parse(ente %s) failed: %v", format, err)
-		}
-
-		if len(skipped) != 0 || len(parsed) != len(entries) {
-			t.Fatalf(
-				"Parse(ente %s) got %d (skipped %d), want %d",
-				format,
-				len(parsed),
-				len(skipped),
-				len(entries),
-			)
-		}
-
-		for i, want := range entries {
-			got := parsed[i]
-			if got.Issuer != want.Issuer || got.Account != want.Account ||
-				got.Secret != want.Secret || got.Algorithm != want.Algorithm ||
-				got.Digits != want.Digits || got.Period != want.Period {
-				t.Errorf("entry %d mismatch: got %+v, want %+v", i, got, want)
-			}
-		}
-	}
-
-	t.Run("rejects wrong password", func(t *testing.T) {
-		t.Parallel()
-
-		if _, _, err := backup.Parse(data, backup.FormatEnte, func() (string, error) { return wrongPassword, nil }); err == nil {
-			t.Fatal("expected error for wrong password")
-		}
-	})
-
-	t.Run("rejects empty password", func(t *testing.T) {
-		t.Parallel()
-
-		if _, err := backup.Encrypt(entries, backup.FormatEnte, ""); err == nil {
-			t.Fatal("expected error for empty encrypt password")
-		}
-
-		if _, _, err := backup.Parse(data, backup.FormatEnte, func() (string, error) { return "", nil }); err == nil {
-			t.Fatal("expected error for empty decrypt password")
-		}
-	})
-
-	t.Run("rejects excessive argon2 params", func(t *testing.T) {
-		t.Parallel()
-
-		bad := `{"version":1,"kdfParams":{"memLimit":9999999999,"opsLimit":3,"salt":"AAAAAAAAAAAAAAAAAAAAAA=="},"encryptedData":"AAAA","encryptionNonce":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`
-		if _, _, err := backup.Parse([]byte(bad), backup.FormatEnte, func() (string, error) { return password, nil }); err == nil {
-			t.Fatal("expected error for excessive memLimit")
-		}
-	})
-
-	t.Run("rejects missing password callback", func(t *testing.T) {
-		t.Parallel()
-
-		if _, _, err := backup.Parse(data, backup.FormatEnte, nil); err == nil {
-			t.Fatal("expected error when password callback is nil")
-		}
-	})
 }
 
 func TestFreeOTPParsing(t *testing.T) {
@@ -321,87 +255,39 @@ func TestFreeOTPParsing(t *testing.T) {
 	}
 }
 
-func TestAndOTPBinaryWhitespace(t *testing.T) {
+func TestEncryptedBackupBinaryWhitespace(t *testing.T) {
 	t.Parallel()
+	// The trailing 0x0a belongs to the encrypted data in both fixtures.
+	for _, tc := range []struct{ format, encoded string }{
+		{backup.FormatAndOTP, "AAGGoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIeXus7c9V4tu5WFLjP62qEF3731pGtGNfGzzG1vcfXnMqk0IbAZ7TMOX9IjYBrLS8qxKh4j6+sOL7EIyywBJCg=="},
+		{backup.FormatStratum, "QVVUSEVOVElDQVRPUlBSTwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGLH7biX3d372YPAaqTjHadzN8DOjKmYEpQjEtWeuG6v0kGbVtBpo6VD8864t/UADkxy+xffCY13kVAZBN0xc+J/Xiwonkq7wwjpkhYGgJW7/t96dQa6Ccc6tjb3kCzOlM3E3isD4YkAnYAWJmrrUPYkE22k2naTi3TRuk+xRalmxwgu2K9iuP9rjB+9flRUDisq2RMDlLZ2800K"},
+	} {
+		t.Run(tc.format, func(t *testing.T) {
+			t.Parallel()
 
-	// This encrypted backup ends in 0x0a, part of the authentication tag.
-	data, err := base64.StdEncoding.DecodeString(
-		"AAGGoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIeXus7c9V4tu5WFLjP62qEF3731pGtGNfGzzG1vcfXnMqk0IbAZ7TMOX9IjYBrLS8qxKh4j6+sOL7EIyywBJCg==",
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+			data, err := base64.StdEncoding.DecodeString(tc.encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	for _, format := range []string{backup.FormatAuto, backup.FormatAndOTP} {
-		got, _, err := backup.Parse(
-			data,
-			format,
-			func() (string, error) { return samplePassword, nil },
-		)
-		if err != nil || len(got) != 1 || got[0].Issuer != "test" {
-			t.Errorf("failed to restore andOTP with format %s: %v", format, err)
-		}
+			for _, format := range []string{backup.FormatAuto, tc.format} {
+				got, _, err := backup.Parse(
+					data,
+					format,
+					func() (string, error) { return samplePassword, nil },
+				)
+				if err != nil || len(got) != 1 || got[0].Issuer != "test" {
+					t.Errorf("failed to restore backup with format %s: %v", format, err)
+				}
+			}
+		})
 	}
 }
 
-func TestAndOTPEncryptedAndFiltering(t *testing.T) {
+func TestAndOTPFilteringAndTruncation(t *testing.T) {
 	t.Parallel()
 
-	entries := []account.Entry{
-		{
-			Issuer:    testGitHubIssuer,
-			Account:   testWorkEmail,
-			Secret:    testBackupSecret,
-			Algorithm: account.AlgoSHA1,
-			Digits:    6,
-			Period:    30,
-		},
-		{
-			Issuer:    testCloudflareIssuer,
-			Account:   testOpsEmail,
-			Secret:    testSecondSecret,
-			Algorithm: account.AlgoSHA256,
-			Digits:    8,
-			Period:    60,
-		},
-	}
-
 	const password = "andotp-test-password"
-
-	enc, err := backup.Encrypt(entries, backup.FormatAndOTP, password)
-	if err != nil {
-		t.Fatalf("Encrypt(andotp) failed: %v", err)
-	}
-
-	parsed, skipped, err := backup.Parse(
-		enc,
-		backup.FormatAndOTP,
-		func() (string, error) { return password, nil },
-	)
-	if err != nil {
-		t.Fatalf("Parse(andotp encrypted) failed: %v", err)
-	}
-
-	if len(skipped) != 0 || len(parsed) != len(entries) {
-		t.Fatalf("got %d entries (skipped %d), want %d", len(parsed), len(skipped), len(entries))
-	}
-
-	for i, want := range entries {
-		got := parsed[i]
-		if got.Issuer != want.Issuer || got.Account != want.Account ||
-			got.Secret != want.Secret || got.Algorithm != want.Algorithm ||
-			got.Digits != want.Digits || got.Period != want.Period {
-			t.Errorf("entry %d mismatch: got %+v, want %+v", i, got, want)
-		}
-	}
-
-	t.Run("rejects wrong password", func(t *testing.T) {
-		t.Parallel()
-
-		if _, _, err := backup.Parse(enc, backup.FormatAndOTP, func() (string, error) { return wrongPassword, nil }); err == nil {
-			t.Fatal("expected error for wrong password")
-		}
-	})
 
 	t.Run(
 		"mixed-case fields preserve settings and skip HOTP without a counter",
@@ -619,28 +505,6 @@ func TestKeePassXCRecycleBinAndUnsupportedFields(t *testing.T) {
 	for name, seen := range wantNames {
 		if !seen {
 			t.Errorf("expected %s to be reported as skipped", name)
-		}
-	}
-}
-
-func TestStratumBinaryWhitespace(t *testing.T) {
-	t.Parallel()
-	// The final 0x0a belongs to the encrypted backup.
-	data, err := base64.StdEncoding.DecodeString(
-		"QVVUSEVOVElDQVRPUlBSTwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGLH7biX3d372YPAaqTjHadzN8DOjKmYEpQjEtWeuG6v0kGbVtBpo6VD8864t/UADkxy+xffCY13kVAZBN0xc+J/Xiwonkq7wwjpkhYGgJW7/t96dQa6Ccc6tjb3kCzOlM3E3isD4YkAnYAWJmrrUPYkE22k2naTi3TRuk+xRalmxwgu2K9iuP9rjB+9flRUDisq2RMDlLZ2800K",
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, format := range []string{backup.FormatAuto, backup.FormatStratum} {
-		got, _, err := backup.Parse(
-			data,
-			format,
-			func() (string, error) { return samplePassword, nil },
-		)
-		if err != nil || len(got) != 1 || got[0].Issuer != "test" {
-			t.Errorf("failed to restore Stratum with format %s: %v", format, err)
 		}
 	}
 }

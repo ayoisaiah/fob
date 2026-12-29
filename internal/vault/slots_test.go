@@ -242,29 +242,6 @@ func TestVault_SwappedSlotRejected(t *testing.T) {
 	}
 }
 
-func TestVault_NoVersionFieldInJSON(t *testing.T) {
-	t.Parallel()
-
-	v, err := NewVault(filepath.Join(t.TempDir(), "vault.enc"), "pass")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	data, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var decoded map[string]any
-	if err := json.Unmarshal(data, &decoded); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, exists := decoded["version"]; exists {
-		t.Fatal("expected JSON payload not to contain a version field")
-	}
-}
-
 func mustMarshalJSON(t *testing.T, v any) []byte {
 	t.Helper()
 

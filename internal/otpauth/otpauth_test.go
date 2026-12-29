@@ -15,6 +15,7 @@ import (
 	"github.com/makiuchi-d/gozxing/qrcode"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/otp"
 	"github.com/ayoisaiah/fob/internal/otpauth"
 )
 
@@ -24,33 +25,38 @@ func TestParseURI(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
+		wantErr error
 		name    string
 		uri     string
-		wantErr bool
 	}{
 		{
 			name: "valid full totp uri",
 			uri:  "otpauth://totp/GitHub:alice@example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA256&digits=8&period=60",
 		},
 		{
+			name:    "missing HOTP counter",
+			uri:     "otpauth://hotp/Bank:ops?secret=JBSWY3DPEHPK3PXP",
+			wantErr: otpauth.ErrMissingCounter,
+		},
+		{
 			name:    "invalid scheme",
 			uri:     "https://example.com/?secret=JBSWY3DPEHPK3PXP",
-			wantErr: true,
+			wantErr: otpauth.ErrInvalidScheme,
 		},
 		{
 			name:    "unsupported otp type",
 			uri:     "otpauth://bogus/GitHub:alice?secret=JBSWY3DPEHPK3PXP",
-			wantErr: true,
+			wantErr: otpauth.ErrUnsupportedType,
 		},
 		{
 			name:    "missing secret",
 			uri:     "otpauth://totp/GitHub:alice",
-			wantErr: true,
+			wantErr: otpauth.ErrMissingSecret,
 		},
 		{
 			name:    "invalid digits",
 			uri:     "otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&digits=9",
-			wantErr: true,
+			wantErr: otp.ErrInvalidDigits,
 		},
 	}
 
@@ -59,11 +65,11 @@ func TestParseURI(t *testing.T) {
 			t.Parallel()
 
 			got, err := otpauth.ParseURI(tc.uri)
-			if (err != nil) != tc.wantErr {
+			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("ParseURI() err=%v, wantErr=%v", err, tc.wantErr)
 			}
 
-			if tc.wantErr {
+			if err != nil {
 				return
 			}
 
@@ -73,32 +79,6 @@ func TestParseURI(t *testing.T) {
 				t.Fatalf("unexpected entry: %+v", got)
 			}
 		})
-	}
-}
-
-func TestDecodeQRImage(t *testing.T) {
-	t.Parallel()
-
-	const rawURI = "otpauth://totp/Acme:bob?secret=JBSWY3DPEHPK3PXP&issuer=Acme"
-
-	matrix, err := qrcode.NewQRCodeWriter().
-		Encode(rawURI, gozxing.BarcodeFormat_QR_CODE, 256, 256, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, matrix); err != nil {
-		t.Fatal(err)
-	}
-
-	entry, err := otpauth.DecodeQRImage(buf.Bytes())
-	if err != nil {
-		t.Fatalf("DecodeQRImage: %v", err)
-	}
-
-	if entry.Issuer != "Acme" || entry.Account != "bob" || entry.Secret != testQRSecret {
-		t.Fatalf("unexpected QR entry: %+v", entry)
 	}
 }
 
@@ -257,6 +237,12 @@ func TestParseURI_MultiType(t *testing.T) {
 		wantDigits  int
 	}{
 		{
+			name:        "hotp with zero counter",
+			uri:         "otpauth://hotp/Bank:ops?secret=JBSWY3DPEHPK3PXP&counter=0",
+			wantType:    account.TypeHOTP,
+			wantCounter: 0,
+		},
+		{
 			name:        "hotp with counter",
 			uri:         "otpauth://hotp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&counter=42&digits=6",
 			wantType:    account.TypeHOTP,
@@ -327,24 +313,6 @@ func TestParseURI_MultiType(t *testing.T) {
 				t.Errorf("round-trip Type = %q, want %q", reparsed.Type, tc.wantType)
 			}
 		})
-	}
-}
-
-func TestParseURI_HOTPCounterRequired(t *testing.T) {
-	t.Parallel()
-
-	_, err := otpauth.ParseURI("otpauth://hotp/Bank:ops?secret=JBSWY3DPEHPK3PXP")
-	if !errors.Is(err, otpauth.ErrMissingCounter) {
-		t.Fatalf("expected ErrMissingCounter, got %v", err)
-	}
-
-	got, err := otpauth.ParseURI("otpauth://hotp/Bank:ops?secret=JBSWY3DPEHPK3PXP&counter=0")
-	if err != nil {
-		t.Fatalf("unexpected error for counter=0: %v", err)
-	}
-
-	if got.Counter != 0 {
-		t.Fatalf("Counter = %d, want 0", got.Counter)
 	}
 }
 

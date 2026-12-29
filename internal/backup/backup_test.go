@@ -2,6 +2,7 @@ package backup_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -571,8 +572,8 @@ func TestPartialImportAndAllInvalid(t *testing.T) {
 			"version": 2,
 			"entries": [
 				{"type": "totp", "name": "ok", "issuer": "Good", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "SHA1", "digits": 6, "period": 30}},
-				{"type": "totp", "name": "bad", "issuer": "Old VPN", "info": {"secret": "!!!` + secretCanary + `!!!", "algo": "SHA1", "digits": 6, "period": 30}},
-				{"type": "totp", "name": "algo", "issuer": "BadAlgo", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "MD5", "digits": 6, "period": 30}},
+				{"type": "totp", "name": "bar\r\nfake", "issuer": "Foo\u001b[31m", "info": {"secret": "!!!` + secretCanary + `!!!", "algo": "SHA1", "digits": 6, "period": 30}},
+				{"type": "totp", "name": "\u001b\r\n", "issuer": "\t\n", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "MD5", "digits": 6, "period": 30}},
 				{"type": "motp", "name": "old", "issuer": "OldType", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "SHA1", "digits": 6, "period": 30}},
 				{"type": "hotp", "name": "nocnt", "issuer": "NoCounter", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "SHA1", "digits": 6}},
 				{"type": "yandex", "name": "nopin", "issuer": "NoPIN", "info": {"secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY", "algo": "SHA256", "digits": 8, "period": 30, "pin": ""}}
@@ -591,6 +592,15 @@ func TestPartialImportAndAllInvalid(t *testing.T) {
 
 	if len(skipped) != 5 {
 		t.Fatalf("expected 5 skipped entries, got %d: %+v", len(skipped), skipped)
+	}
+
+	for _, want := range []string{"Foo[31m:barfake", "entry 3"} {
+		if !slices.ContainsFunc(
+			skipped,
+			func(s backup.SkippedEntry) bool { return s.Name == want },
+		) {
+			t.Errorf("missing skipped entry named %q", want)
+		}
 	}
 
 	for _, s := range skipped {
@@ -625,40 +635,6 @@ func TestPartialImportAndAllInvalid(t *testing.T) {
 
 	if strings.Contains(msg, secretCanary) {
 		t.Fatalf("all-invalid error leaked secret: %s", msg)
-	}
-}
-
-func TestEntryNameStripsControlChars(t *testing.T) {
-	t.Parallel()
-
-	raw := `{
-		"version": 1,
-		"header": {"slots": null, "params": null},
-		"db": {
-			"version": 2,
-			"entries": [
-				{"type": "totp", "name": "good", "issuer": "Good", "info": {"secret": "JBSWY3DPEHPK3PXP", "algo": "SHA1", "digits": 6, "period": 30}},
-				{"type": "totp", "name": "bar\r\nfake", "issuer": "Foo\u001b[31m", "info": {"secret": "!!!bad!!!", "algo": "SHA1", "digits": 6, "period": 30}},
-				{"type": "totp", "name": "\u001b\r\n", "issuer": "\t\n", "info": {"secret": "!!!bad!!!", "algo": "SHA1", "digits": 6, "period": 30}}
-			]
-		}
-	}`
-
-	_, skipped, err := backup.Parse([]byte(raw), backup.FormatAegis, nil)
-	if err != nil {
-		t.Fatalf("backup.Parse: %v", err)
-	}
-
-	if len(skipped) != 2 {
-		t.Fatalf("got %d skipped entries, want 2: %+v", len(skipped), skipped)
-	}
-
-	if skipped[0].Name != "Foo[31m:barfake" {
-		t.Errorf("skipped[0].Name = %q, want %q", skipped[0].Name, "Foo[31m:barfake")
-	}
-
-	if skipped[1].Name != "entry 3" {
-		t.Errorf("skipped[1].Name = %q, want %q", skipped[1].Name, "entry 3")
 	}
 }
 

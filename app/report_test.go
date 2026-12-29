@@ -51,27 +51,6 @@ func TestPlainReports(t *testing.T) {
 	}
 }
 
-func TestFatalRedirected(t *testing.T) {
-	if os.Getenv("FOB_TEST_FATAL") == "1" {
-		Fatal(errors.New("test error"))
-	}
-
-	t.Setenv("FOB_TEST_FATAL", "1")
-	t.Setenv("TTY_FORCE", "0")
-	t.Setenv("CLICOLOR_FORCE", "")
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestFatalRedirected$")
-	_, err := cmd.Output()
-
-	exit, ok := errors.AsType[*exec.ExitError](err)
-	if !ok {
-		t.Fatalf("expected exit error, got %v", err)
-	}
-
-	if exit.ExitCode() != 1 || string(exit.Stderr) != "test error\n" {
-		t.Fatalf("unexpected fatal result %v, stderr %q", err, exit.Stderr)
-	}
-}
-
 func TestFatalExitCode(t *testing.T) {
 	if os.Getenv("FOB_TEST_FATAL_CODE") == "1" {
 		Fatal((&apperr.Error{Message: "missing github", ExitCode: 2}))

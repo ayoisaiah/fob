@@ -148,28 +148,16 @@ func TestVault_RoundTripAndSecurity(t *testing.T) {
 	}
 }
 
-func TestVault_InvalidMagicAndVersion(t *testing.T) {
+func TestOpenExistingRejectsNonVault(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	p := filepath.Join(t.TempDir(), "bad.enc")
+	if err := os.WriteFile(p, []byte("NOTFOB"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
-	for _, content := range [][]byte{
-		[]byte("FOBV\x01rest"),
-		[]byte("FOBV\x02rest-of-file"),
-		[]byte("FOBV\x04rest"),
-		[]byte("FOBV\x63rest"),
-		[]byte("NOTFOB"),
-		[]byte("FOBV"),
-		{},
-	} {
-		p := filepath.Join(dir, "bad.enc")
-		if err := os.WriteFile(p, content, 0o600); err != nil {
-			t.Fatal(err)
-		}
-
-		if _, err := OpenExisting(p, "pass"); !errors.Is(err, ErrNotFobVault) {
-			t.Errorf("content %q: expected ErrNotFobVault, got %v", content, err)
-		}
+	if _, err := OpenExisting(p, "pass"); !errors.Is(err, ErrNotFobVault) {
+		t.Errorf("expected ErrNotFobVault, got %v", err)
 	}
 }
 
@@ -212,123 +200,6 @@ func TestStaleVault(t *testing.T) {
 
 	if len(load().Items) != 2 {
 		t.Fatal("lost a committed account")
-	}
-}
-
-func TestVault_ChangePassword(t *testing.T) {
-	t.Parallel()
-
-	vaultPath := filepath.Join(t.TempDir(), "vault.enc")
-
-	v, err := loadOrNew(vaultPath, "old-password")
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-
-	if err := v.Add(account.Entry{
-		Issuer:    testIssuer,
-		Account:   testAccount,
-		Secret:    testSecret,
-		Digits:    6,
-		Period:    30,
-		Algorithm: account.AlgoSHA1,
-		PinOrder:  1,
-	}, false); err != nil {
-		t.Fatalf("Add: %v", err)
-	}
-
-	beforeRaw, err := os.ReadFile(vaultPath)
-	if err != nil {
-		t.Fatalf("ReadFile before: %v", err)
-	}
-
-	if _, err := v.ChangePassword("", nil); err == nil {
-		t.Fatal("expected error for empty password")
-	}
-
-	if _, err := v.ChangePassword("new-password", nil); err != nil {
-		t.Fatalf("ChangePassword: %v", err)
-	}
-
-	afterRaw, err := os.ReadFile(vaultPath)
-	if err != nil {
-		t.Fatalf("ReadFile after: %v", err)
-	}
-
-	//nolint:dogsled // Only header bytes are compared.
-	beforeHeader, _, _, _, err := vaultfile.DecodeHeader(beforeRaw)
-	if err != nil {
-		t.Fatalf("DecodeHeader before: %v", err)
-	}
-
-	//nolint:dogsled // Only header bytes are compared.
-	afterHeader, _, _, _, err := vaultfile.DecodeHeader(afterRaw)
-	if err != nil {
-		t.Fatalf("DecodeHeader after: %v", err)
-	}
-
-	if bytes.Equal(beforeHeader, afterHeader) {
-		t.Fatal("expected a new random salt and wrapped key after password change")
-	}
-
-	if _, err := OpenExisting(vaultPath, "old-password"); !errors.Is(err, ErrUnlockFailed) {
-		t.Fatalf("expected ErrUnlockFailed with old password, got %v", err)
-	}
-
-	reopened, err := OpenExisting(vaultPath, "new-password")
-	if err != nil {
-		t.Fatalf("OpenExisting with new password: %v", err)
-	}
-
-	item, ok := reopened.Get("github:work")
-	if !ok || item.Secret != testSecret || !item.IsPinned() {
-		t.Fatalf("account data lost after password change: ok=%v item=%+v", ok, item)
-	}
-
-	// Verify rollback if vault changed on disk concurrently
-	other, err := OpenExisting(vaultPath, "new-password")
-	if err != nil {
-		t.Fatalf("OpenExisting concurrent: %v", err)
-	}
-
-	if err := other.Remove("github:work"); err != nil {
-		t.Fatalf("concurrent Remove: %v", err)
-	}
-
-	if _, err := reopened.ChangePassword("third-password", nil); !errors.Is(err, ErrVaultChanged) {
-		t.Fatalf("expected ErrVaultChanged, got %v", err)
-	}
-
-	// Reject password changes on a locked vault without wiping accounts on disk.
-	locked, err := OpenExisting(vaultPath, "new-password")
-	if err != nil {
-		t.Fatalf("OpenExisting for lock test: %v", err)
-	}
-
-	if err := locked.Add(account.Entry{
-		Issuer:    testIssuer,
-		Account:   testAccount,
-		Secret:    testSecret,
-		Digits:    6,
-		Period:    30,
-		Algorithm: account.AlgoSHA1,
-	}, false); err != nil {
-		t.Fatalf("Add before Lock: %v", err)
-	}
-
-	locked.Lock()
-
-	if _, err := locked.ChangePassword("fourth-password", nil); err == nil {
-		t.Fatal("expected error calling ChangePassword on locked vault")
-	}
-
-	stillIntact, err := OpenExisting(vaultPath, "new-password")
-	if err != nil {
-		t.Fatalf("OpenExisting after locked ChangePassword: %v", err)
-	}
-
-	if _, ok := stillIntact.Get("github:work"); !ok {
-		t.Fatal("locked ChangePassword erased vault accounts on disk")
 	}
 }
 

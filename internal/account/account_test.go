@@ -13,27 +13,35 @@ const (
 	testIssuer  = "ok"
 )
 
-func TestEntryLabelAndIsPinned(t *testing.T) {
+func TestSafeEntryNameStripsControlChars(t *testing.T) {
 	t.Parallel()
 
-	e := account.Entry{Issuer: testGitHub}
-	if got := e.Label(); got != testGitHub {
-		t.Fatalf("got %q, want GitHub", got)
+	cases := []struct {
+		want  string
+		entry account.Entry
+		index int
+	}{
+		{
+			entry: account.Entry{Issuer: "Foo\x1b[31m", Account: "bar\r\nfake"},
+			index: 1,
+			want:  "Foo[31m:barfake",
+		},
+		{
+			entry: account.Entry{Issuer: "\n", Account: "bar\t"},
+			index: 2,
+			want:  "bar",
+		},
+		{
+			entry: account.Entry{Issuer: "\x1b\r\n", Account: "\t"},
+			index: 3,
+			want:  "entry 3",
+		},
 	}
 
-	if e.IsPinned() {
-		t.Fatal("expected zero PinOrder not to be pinned")
-	}
-
-	e.Account = "work"
-	e.PinOrder = 1
-
-	if got := e.Label(); got != "GitHub:work" {
-		t.Fatalf("got %q, want GitHub:work", got)
-	}
-
-	if !e.IsPinned() {
-		t.Fatal("expected positive PinOrder to be pinned")
+	for _, tc := range cases {
+		if got := account.SafeEntryName(tc.entry.Issuer, tc.entry.Account, tc.index); got != tc.want {
+			t.Errorf("SafeEntryName(%+v, %d) = %q, want %q", tc.entry, tc.index, got, tc.want)
+		}
 	}
 }
 

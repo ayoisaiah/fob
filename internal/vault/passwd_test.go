@@ -156,6 +156,26 @@ func TestChangePasswordRotatesDEKAndSlots(t *testing.T) {
 			t.Fatalf("same password reused keychain credential %s", oldAcct)
 		}
 	}
+
+	// Reject empty password and locked-vault changes without touching disk.
+	if _, err := reopened.ChangePassword("", nil); err == nil {
+		t.Fatal("expected error for empty password")
+	}
+
+	reopened.Lock()
+
+	if _, err := reopened.ChangePassword("fourth-password", nil); err == nil {
+		t.Fatal("expected error calling ChangePassword on locked vault")
+	}
+
+	stillIntact, err := OpenExisting(vaultPath, "new-pass")
+	if err != nil {
+		t.Fatalf("OpenExisting after locked ChangePassword: %v", err)
+	}
+
+	if _, ok := stillIntact.Get("github:work"); !ok {
+		t.Fatal("locked ChangePassword erased vault accounts on disk")
+	}
 }
 
 func TestChangePasswordNoKeychainSlotsNeverTouchesKeychain(t *testing.T) {

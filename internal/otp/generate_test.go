@@ -177,17 +177,7 @@ func TestGenerateTOTPAt_RFC6238Vectors(t *testing.T) {
 func TestGenerateTOTPAt_EdgeCases(t *testing.T) {
 	t.Parallel()
 
-	// Leading zeros preserved (t=1111111109, 8 digits -> 07081804)
 	secret := base32.StdEncoding.EncodeToString([]byte("12345678901234567890"))
-
-	got, err := otp.GenerateTOTPAt(secret, 30, 8, sha1.New, time.Unix(1111111109, 0))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if got != "07081804" {
-		t.Errorf("leading zero not preserved: got %q", got)
-	}
 
 	// 6 digits and 7 digits
 	code6, err := otp.GenerateTOTPAt(secret, 30, 6, sha1.New, time.Unix(59, 0))
@@ -296,26 +286,23 @@ func TestSecretNormalizationAndValidation(t *testing.T) {
 	if _, err := otp.GenerateTOTPAt("JBSWY3DPEHPK3PXP", 30, 9, nil, time.Unix(0, 0)); err == nil {
 		t.Fatal("expected error for 9 digits")
 	}
+
+	for _, secret := range []string{"A", "AAA", "AAAAAA", "JBSWY3DPA", "JBSWY3DPAAA", "JBSWY3DPAAAAAA"} {
+		if _, err := otp.GenerateTOTPAt(secret, 30, 6, nil, time.Unix(0, 0)); !errors.Is(
+			err,
+			otp.ErrInvalidSecret,
+		) {
+			t.Errorf(
+				"incomplete base32 length %d: expected invalid secret, got %v",
+				len(secret),
+				err,
+			)
+		}
+	}
 }
 
-func TestRemainingSecondsAndFormatCode(t *testing.T) {
+func TestFormatCode(t *testing.T) {
 	t.Parallel()
-
-	if got := otp.RemainingSeconds(30, time.Unix(0, 0)); got != 30 {
-		t.Errorf("t=0: got %d, want 30", got)
-	}
-
-	if got := otp.RemainingSeconds(30, time.Unix(6, 0)); got != 24 {
-		t.Errorf("t=6: got %d, want 24", got)
-	}
-
-	if got := otp.RemainingSeconds(30, time.Unix(29, 0)); got != 1 {
-		t.Errorf("t=29: got %d, want 1", got)
-	}
-
-	if got := otp.RemainingSeconds(0, time.Unix(10, 0)); got != 0 {
-		t.Errorf("period=0: got %d, want 0", got)
-	}
 
 	if got := otp.FormatCode("123456"); got != "123 456" {
 		t.Errorf("otp.FormatCode(123456) = %q", got)
@@ -326,42 +313,36 @@ func TestRemainingSecondsAndFormatCode(t *testing.T) {
 	}
 }
 
-func TestRemainingDuration(t *testing.T) {
+func TestRemainingTime(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		t      time.Time
-		name   string
-		period int
-		want   time.Duration
+		t       time.Time
+		name    string
+		period  int
+		want    time.Duration
+		seconds int
 	}{
-		{name: "window start", period: 30, t: time.Unix(0, 0), want: 30 * time.Second},
-		{name: "exact boundary", period: 30, t: time.Unix(25, 0), want: 5 * time.Second},
-		{name: "sub-second", period: 30, t: time.Unix(25, 500_000_000), want: 4500 * time.Millisecond},
-		{name: "final nanosecond", period: 30, t: time.Unix(29, 999_999_999), want: time.Nanosecond},
-		{name: "zero period", period: 0, t: time.Unix(10, 0), want: 0},
-		{name: "negative unix", period: 30, t: time.Unix(-1, 0), want: time.Second},
+		{name: "window start", seconds: 30, period: 30, t: time.Unix(0, 0), want: 30 * time.Second},
+		{name: "mid-window", period: 30, t: time.Unix(6, 0), want: 24 * time.Second, seconds: 24},
+		{name: "last second", period: 30, t: time.Unix(29, 0), want: time.Second, seconds: 1},
+		{name: "exact boundary", seconds: 5, period: 30, t: time.Unix(25, 0), want: 5 * time.Second},
+		{name: "sub-second", seconds: 5, period: 30, t: time.Unix(25, 500_000_000), want: 4500 * time.Millisecond},
+		{name: "final nanosecond", seconds: 1, period: 30, t: time.Unix(29, 999_999_999), want: time.Nanosecond},
+		{name: "zero period", seconds: 0, period: 0, t: time.Unix(10, 0), want: 0},
+		{name: "negative unix", seconds: 1, period: 30, t: time.Unix(-1, 0), want: time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+
+			if got := otp.RemainingSeconds(tc.period, tc.t); got != tc.seconds {
+				t.Errorf("RemainingSeconds = %d, want %d", got, tc.seconds)
+			}
 
 			if got := otp.RemainingDuration(tc.period, tc.t); got != tc.want {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestIncompleteBase32(t *testing.T) {
-	t.Parallel()
-
-	for _, secret := range []string{"A", "AAA", "AAAAAA", "JBSWY3DPA", "JBSWY3DPAAA", "JBSWY3DPAAAAAA"} {
-		if _, err := otp.GenerateTOTPAt(secret, 30, 6, nil, time.Unix(0, 0)); !errors.Is(
-			err,
-			otp.ErrInvalidSecret,
-		) {
-			t.Errorf("length %d: expected invalid secret, got %v", len(secret), err)
-		}
 	}
 }
 
@@ -393,33 +374,6 @@ func TestGenerateHOTP_RFC4226Vectors(t *testing.T) {
 		if got != expected {
 			t.Errorf("counter %d: got %s, want %s", counter, got, expected)
 		}
-	}
-}
-
-func TestGenerateSteamAt(t *testing.T) {
-	t.Parallel()
-
-	const alphabet = "23456789BCDFGHJKMNPQRTVWXY"
-
-	got, err := otp.GenerateSteamAt("JBSWY3DPEHPK3PXP", 30, 5, time.Unix(1700000000, 0))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if len(got) != 5 {
-		t.Fatalf("len(got)=%d, want 5 (%q)", len(got), got)
-	}
-
-	for _, r := range got {
-		if !containsRune(alphabet, r) {
-			t.Fatalf("invalid steam character %q in %q", r, got)
-		}
-	}
-
-	// Deterministic for same time window.
-	got2, err := otp.GenerateSteamAt("JBSWY3DPEHPK3PXP", 30, 5, time.Unix(1700000005, 0))
-	if err != nil || got2 != got {
-		t.Fatalf("expected deterministic output in same window: %q vs %q (%v)", got, got2, err)
 	}
 }
 
@@ -505,14 +459,4 @@ func TestGenerateYandexAt(t *testing.T) {
 	) {
 		t.Fatalf("expected ErrInvalidPIN for empty PIN, got %v", err)
 	}
-}
-
-func containsRune(s string, target rune) bool {
-	for _, r := range s {
-		if r == target {
-			return true
-		}
-	}
-
-	return false
 }

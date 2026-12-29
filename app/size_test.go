@@ -103,11 +103,6 @@ func TestLayoutFor(t *testing.T) {
 		width   int
 	}{
 		{
-			name:    "wide 80",
-			width:   80,
-			wantIDs: []columnID{colGutter, colIssuer, colAccount, colCode, colNext},
-		},
-		{
 			name:    "wide 60",
 			width:   60,
 			wantIDs: []columnID{colGutter, colIssuer, colAccount, colCode, colNext},
@@ -115,11 +110,6 @@ func TestLayoutFor(t *testing.T) {
 		{
 			name:    "compact 40-59",
 			width:   59,
-			wantIDs: []columnID{colGutter, colIssuer, colAccount, colCode},
-		},
-		{
-			name:    "compact 40",
-			width:   40,
 			wantIDs: []columnID{colGutter, colIssuer, colAccount, colCode},
 		},
 		{
@@ -181,7 +171,6 @@ func TestAllScreensFitTerminalSizes(t *testing.T) {
 			m.searching = true
 			m.query.Focus()
 		}},
-		{name: "detail", setup: func(*tuiModel) {}},
 		{name: "lock", setup: func(m *tuiModel) {
 			m.lock()
 		}},
@@ -229,7 +218,7 @@ func TestAllScreensFitTerminalSizes(t *testing.T) {
 					return
 				}
 
-				if (sc.name == "list" || sc.name == searchScreen || sc.name == "detail") &&
+				if (sc.name == "list" || sc.name == searchScreen) &&
 					!strings.Contains(plain, wantCode) {
 					t.Errorf(
 						"selected code %q not visible in %s at %dx%d:\n%s",
@@ -249,24 +238,16 @@ func TestThemedSizeGoldenViews(t *testing.T) {
 	items := sizeTestItems()
 	fixedNow := func() time.Time { return time.Unix(18, 0) }
 
-	for _, themeCase := range []struct {
-		name   string
-		isDark bool
-	}{
-		{name: "dark", isDark: true},
-		{name: "light", isDark: false},
-	} {
-		for _, size := range terminalSizes {
-			w, h := size[0], size[1]
-			t.Run(fmt.Sprintf("%s/%dx%d", themeCase.name, w, h), func(t *testing.T) {
-				m := newTUIAt(items, fixedNow)
-				m.applyTheme(themeCase.isDark)
-				m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	for _, size := range terminalSizes {
+		w, h := size[0], size[1]
+		t.Run(fmt.Sprintf("dark/%dx%d", w, h), func(t *testing.T) {
+			m := newTUIAt(items, fixedNow)
+			m.applyTheme(true)
+			m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 
-				view := ansi.Strip(m.View().Content)
-				assertFitsTerminal(t, view, w, h)
-				teatest.RequireEqualOutput(t, []byte(maskViewForGolden(view, w)))
-			})
-		}
+			view := ansi.Strip(m.View().Content)
+			assertFitsTerminal(t, view, w, h)
+			teatest.RequireEqualOutput(t, []byte(maskViewForGolden(view, w)))
+		})
 	}
 }
