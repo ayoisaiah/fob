@@ -34,7 +34,7 @@ fi
 
 # Allow git-generated commits.
 case "$subject" in
-	Merge\ * | Revert\ \"*\" | fixup!\ * | squash!\ *)
+	Merge\ * | Revert\ \"*\" | fixup!\ * | squash!\ * | amend!\ *)
 		exit 0
 		;;
 esac
