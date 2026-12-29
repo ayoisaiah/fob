@@ -152,10 +152,7 @@ func printImportSummary(
 	renamed []vault.RenamedEntry,
 	leftOut []vault.SkippedEntry,
 ) {
-	dupReason := "already in your vault"
-	if verb == "Validated" {
-		dupReason = "repeated in the file"
-	}
+	const dupReason = "already in your vault"
 
 	switch {
 	case duplicates == 1:

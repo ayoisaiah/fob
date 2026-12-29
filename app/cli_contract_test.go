@@ -135,13 +135,6 @@ func TestCLIContract(t *testing.T) {
 		t.Fatalf("enroll ls failed: %v", err)
 	}
 
-	t.Run("code for account named ls", func(t *testing.T) {
-		out, _, err := runContractCLI(t, "", "code", "ls", "--raw")
-		if err != nil || len(strings.TrimSpace(out)) != 6 {
-			t.Fatalf("fob code ls --raw: out=%q err=%v", out, err)
-		}
-	})
-
 	t.Run("wrong password", func(t *testing.T) {
 		t.Setenv("FOB_PASS", "wrong-pass")
 

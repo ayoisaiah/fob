@@ -370,7 +370,7 @@ func TestSleepWithCountdown(t *testing.T) {
 	}
 }
 
-func TestDefaultAction_SmartCopyFlags(t *testing.T) {
+func TestCodeCommand_SmartCopyFlags(t *testing.T) {
 	origNow, origSleep, origClip := nowFunc, sleepFunc, writeClipboard
 	defer func() {
 		nowFunc, sleepFunc, writeClipboard = origNow, origSleep, origClip
@@ -607,7 +607,7 @@ func TestDefaultAction_SmartCopyFlags(t *testing.T) {
 
 const appName = "fob"
 
-func TestDefaultAction_MatcherAndExitCodes(t *testing.T) {
+func TestCodeCommand_MatcherAndExitCodes(t *testing.T) {
 	tmp := t.TempDir()
 	dataHome := filepath.Join(tmp, "data")
 	configHome := filepath.Join(tmp, "config")

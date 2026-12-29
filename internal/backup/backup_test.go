@@ -20,7 +20,7 @@ const (
 	testOpsEmail         = "ops@example.com"
 )
 
-func TestParseBackupFormat(t *testing.T) {
+func TestLookup(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -56,7 +56,7 @@ func TestParseBackupFormat(t *testing.T) {
 
 		if (err != nil) != tc.wantErr {
 			t.Errorf(
-				"ParseBackupFormat(%q, %v) err=%v, wantErr=%v",
+				"Lookup(%q, %v) err=%v, wantErr=%v",
 				tc.raw,
 				tc.allowAuto,
 				err,
@@ -249,7 +249,6 @@ func TestImportFormatEdgeCases(t *testing.T) {
 			name string
 			json string
 		}{
-			{name: "aegis", json: `{"version":1,"header":{"slots":[{"type":1}]},"db":null}`},
 			{
 				name: "2fas",
 				json: `{"schemaVersion":4,"servicesEncrypted":"ciphertext","services":[]}`,

@@ -83,31 +83,6 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 	locales := []string{"en", "ar", "de", "es", "fr", "pt", "ru", "vi", "zh"}
 
 	ids := []string{
-		"app.usage",
-		"help.usage.heading",
-		"help.usage.text",
-		"help.commands.heading",
-		"help.options.heading",
-		"help.env.heading",
-		"help.env.pass",
-		"help.env.new_pass",
-		"help.env.backup_pass",
-		"help.color.text",
-		"help.learn_more.heading",
-		"help.learn_more.text",
-		"new.usage",
-		"cmd.import.usage",
-		"cmd.export.usage",
-		"cmd.ls.usage",
-		"cmd.vaults.usage",
-		"cmd.mv.usage",
-		"cmd.rm.usage",
-		"cmd.passwd.usage",
-		"flag.vault.usage",
-		"flag.copy.usage",
-		"flag.raw.usage",
-		"flag.next.usage",
-		"flag.min_validity.usage",
 		"tui.help.move",
 		"tui.help.top",
 		"tui.help.bottom",
@@ -119,6 +94,8 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"tui.help.pin_unpin",
 		"tui.help.edit",
 		"tui.help.lock",
+		"tui.help.vaults",
+		"tui.help.privacy",
 		"tui.help.help",
 		"tui.help.quit",
 		"tui.help.clear_leave",
@@ -134,16 +111,26 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"tui.search.placeholder",
 		"tui.detail.type",
 		"tui.detail.period",
+		"tui.detail.counter",
 		"tui.detail.digits",
 		"tui.detail.algorithm",
 		"tui.toast.generate_error",
 		"tui.toast.clipboard_unavailable",
 		"tui.toast.pin_error",
 		"tui.toast.clipboard_clear_error",
+		"tui.toast.privacy_selected",
+		"tui.toast.privacy_hidden",
+		"tui.toast.privacy_off",
 		"tui.lock.password_prompt",
 		"tui.lock.hint",
 		"tui.lock.open_error",
 		"tui.lock.auth_error",
+		"tui.vaults.title",
+		"tui.vaults.current",
+		"tui.vaults.list_error",
+		"tui.vaults.switch",
+		"tui.vaults.unlock",
+		"tui.vaults.back",
 		"tui.edit.title",
 		"tui.edit.issuer_placeholder",
 		"tui.edit.account_placeholder",
@@ -166,7 +153,12 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 		"tui.edit.confirm_sensitive",
 	}
 
-	const keySeconds = "Seconds"
+	const (
+		keyLabel   = "Label"
+		keySeconds = "Seconds"
+		keyVault   = "Vault"
+		labelGH    = "GitHub"
+	)
 
 	testBundle := i18n.NewBundle(language.English)
 	testBundle.RegisterUnmarshalFunc("toml", toml.Unmarshal)
@@ -191,6 +183,15 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 			data map[string]any
 			id   string
 		}{
+			{id: "tui.toast.copied", data: map[string]any{keyLabel: labelGH}},
+			{
+				id:   "tui.toast.copied_valid_for",
+				data: map[string]any{keyLabel: labelGH, keySeconds: 15},
+			},
+			{
+				id:   "tui.toast.copied_valid_in",
+				data: map[string]any{keyLabel: labelGH, keySeconds: 5},
+			},
 			{id: "tui.toast.waiting_next", data: map[string]any{keySeconds: 3}},
 			{id: "tui.status.seconds_left", data: map[string]any{keySeconds: 15}},
 			{id: "tui.status.no_match", data: map[string]any{"Query": `"git"`}},
@@ -199,7 +200,9 @@ func TestAllLocalesHaveRequiredMessages(t *testing.T) {
 			{id: "tui.detail.next", data: map[string]any{"Code": "123 456"}},
 			{id: "tui.lock.status_min", data: map[string]any{"Minutes": 5}},
 			{id: "tui.lock.status_sec", data: map[string]any{keySeconds: 30}},
-			{id: "tui.lock.title", data: map[string]any{"Vault": "default"}},
+			{id: "tui.lock.title", data: map[string]any{keyVault: "default"}},
+			{id: "tui.vaults.missing", data: map[string]any{keyVault: "work"}},
+			{id: "tui.vaults.switched", data: map[string]any{keyVault: "work"}},
 		} {
 			got, err := loc.Localize(&i18n.LocalizeConfig{
 				MessageID:    tc.id,

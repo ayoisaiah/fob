@@ -88,10 +88,7 @@ func TestStageImportDuplicateAndRenameRules(t *testing.T) {
 		},
 	}
 
-	res, err := stageImport(items, entries)
-	if err != nil {
-		t.Fatalf("stageImport failed: %v", err)
-	}
+	res := stageImport(items, entries)
 
 	if res.Imported != 3 || res.Duplicates != 1 || len(res.Renamed) != 2 || len(res.Skipped) != 1 {
 		t.Fatalf("unexpected ImportResult: %+v", res)
@@ -130,9 +127,7 @@ func TestStageImportRenumbersImportedPins(t *testing.T) {
 		{Issuer: "Plain", Secret: "KRSXG5CTMVRXEZLU", Digits: 6, Period: 30, PinOrder: 0},
 	}
 
-	if _, err := stageImport(items, imported); err != nil {
-		t.Fatalf("stageImport: %v", err)
-	}
+	stageImport(items, imported)
 
 	if got := items["Existing"].PinOrder; got != 2 {
 		t.Errorf("Existing PinOrder = %d, want 2", got)
@@ -209,23 +204,23 @@ func TestCompareImportMatchesImport(t *testing.T) {
 	}
 }
 
-func TestPreviewImportIntraBatch(t *testing.T) {
+func TestCompareImportEmptyIntraBatch(t *testing.T) {
 	const duplicateIssuer = "dup"
 
 	t.Parallel()
 
-	res, err := PreviewImport([]account.Entry{
+	diff, err := CompareImportEmpty([]account.Entry{
 		{Issuer: duplicateIssuer, Secret: testSecret},
 		{Issuer: duplicateIssuer, Secret: testSecret},
 		{Issuer: duplicateIssuer, Secret: testSecret2},
 		{Issuer: "bad", Secret: "!!!invalid!!!"},
 	})
 	if err != nil {
-		t.Fatalf("PreviewImport: %v", err)
+		t.Fatalf("CompareImportEmpty: %v", err)
 	}
 
-	if res.Imported != 2 || res.Duplicates != 1 || len(res.Renamed) != 1 || len(res.Skipped) != 1 {
-		t.Fatalf("unexpected preview result: %+v", res)
+	if diff.New != 2 || diff.Duplicates != 1 || len(diff.Renamed) != 1 || len(diff.Skipped) != 1 {
+		t.Fatalf("unexpected diff result: %+v", diff)
 	}
 }
 

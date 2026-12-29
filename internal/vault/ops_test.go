@@ -194,9 +194,7 @@ func TestLabelLimits(t *testing.T) {
 	}
 
 	v := Vault{Items: make(map[string]account.Entry)}
-	if _, err := stageImport(v.Items, []account.Entry{entry}); err != nil {
-		t.Fatalf("at limits: %v", err)
-	}
+	stageImport(v.Items, []account.Entry{entry})
 
 	for _, tc := range []struct{ field, issuer, account string }{
 		{"issuer", issuer + "x", acct},
@@ -209,10 +207,10 @@ func TestLabelLimits(t *testing.T) {
 			t.Fatalf("add with long %s: %v", tc.field, err)
 		}
 
-		res, err := PreviewImport([]account.Entry{invalid})
-		if err != nil || len(res.Skipped) != 1 ||
-			!strings.Contains(res.Skipped[0].Reason, tc.field) {
-			t.Fatalf("import with long %s: res=%+v err=%v", tc.field, res, err)
+		diff, err := CompareImportEmpty([]account.Entry{invalid})
+		if err != nil || len(diff.Skipped) != 1 ||
+			!strings.Contains(diff.Skipped[0].Reason, tc.field) {
+			t.Fatalf("import with long %s: diff=%+v err=%v", tc.field, diff, err)
 		}
 
 		renamed := v.Items[entry.Label()]

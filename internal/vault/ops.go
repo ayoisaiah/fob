@@ -253,11 +253,6 @@ func (v *Vault) AddBatch(entries []account.Entry) error {
 	})
 }
 
-// PreviewImport validates a batch of imported accounts without saving or modifying the vault.
-func PreviewImport(entries []account.Entry) (ImportResult, error) {
-	return stageImport(make(map[string]account.Entry), entries)
-}
-
 // Import checks and saves a batch of imported accounts in one vault update.
 // Entries whose secret already exists are skipped as duplicates; entries whose label
 // collides with a different secret are renamed. When strict is true, nothing is saved
@@ -266,12 +261,7 @@ func (v *Vault) Import(entries []account.Entry, strict bool) (ImportResult, erro
 	var res ImportResult
 
 	err := v.update(func(items map[string]account.Entry, _ *[]vaultfile.Slot) error {
-		var err error
-
-		res, err = stageImport(items, entries)
-		if err != nil {
-			return err
-		}
+		res = stageImport(items, entries)
 
 		if strict && (len(res.Renamed) > 0 || len(res.Skipped) > 0) {
 			return ErrImportStrict
@@ -311,10 +301,7 @@ func renumberPins(items map[string]account.Entry, pins []string, nextPin int) {
 	}
 }
 
-func stageImport(
-	items map[string]account.Entry,
-	entries []account.Entry,
-) (ImportResult, error) {
+func stageImport(items map[string]account.Entry, entries []account.Entry) ImportResult {
 	plan := planImport(items, entries)
 	nextPin := maxPinOrder(items)
 
@@ -345,7 +332,7 @@ func stageImport(
 
 	renumberPins(items, pins, nextPin)
 
-	return res, nil
+	return res
 }
 
 func stageItem(items map[string]account.Entry, entry *account.Entry, force bool) error {
