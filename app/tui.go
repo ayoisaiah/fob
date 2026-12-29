@@ -14,7 +14,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/urfave/cli/v3"
 	"golang.design/x/clipboard"
 
@@ -177,7 +176,7 @@ func (m *tuiModel) applyTheme(isDark bool) {
 }
 
 func (m *tuiModel) themeIsAuto() bool {
-	return m.settings.themeMode == "" || m.settings.themeMode == config.ThemeAuto
+	return themeIsAuto(m.settings.themeMode)
 }
 
 func newTUIModel(items []account.Entry) *tuiModel { return newTUIAt(items, time.Now) }
@@ -275,17 +274,8 @@ func tuiAction(cmd *cli.Command, cfg *config.Config) error {
 		usePassword:    cmd.Bool("password"),
 	}
 
-	switch cfg.Theme {
-	case config.ThemeLight:
-		m.applyTheme(false)
-	case config.ThemeDark:
-		m.applyTheme(true)
-	default:
-		// Detect before starting Bubble Tea so the first frame doesn't flash dark on light terminals.
-		if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
-			m.applyTheme(lipgloss.HasDarkBackground(os.Stdin, os.Stdout))
-		}
-	}
+	// Detect before starting Bubble Tea so the first frame doesn't flash dark on light terminals.
+	m.applyTheme(resolveIsDark(cfg.Theme, os.Stdin, os.Stdout))
 
 	if names, err := config.VaultNames(); err == nil && len(names) > 1 {
 		m.settings.multipleVaults = true

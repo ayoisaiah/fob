@@ -3,10 +3,47 @@ package app
 import (
 	"image/color"
 	"math"
+	"os"
+	"sync"
 
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/ayoisaiah/fob/internal/config"
 )
+
+var detectDarkBackground = sync.OnceValue(func() bool {
+	if !isTerminal(os.Stdin) || !isTerminal(os.Stdout) {
+		return true
+	}
+
+	return lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
+})
+
+func themeIsAuto(themeMode string) bool {
+	return themeMode == "" || themeMode == config.ThemeAuto
+}
+
+// resolveIsDark returns whether dark colors should be used for themeMode.
+// Auto mode detects from in/out, caching the default stdin/stdout probe.
+func resolveIsDark(themeMode string, in, out *os.File) bool {
+	switch themeMode {
+	case config.ThemeLight:
+		return false
+	case config.ThemeDark:
+		return true
+	default:
+		if in == os.Stdin && out == os.Stdout {
+			return detectDarkBackground()
+		}
+
+		if in != nil && out != nil && isTerminal(in) && isTerminal(out) {
+			return lipgloss.HasDarkBackground(in, out)
+		}
+
+		return true
+	}
+}
 
 const minIconContrast = 3.0
 

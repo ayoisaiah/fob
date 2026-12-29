@@ -64,7 +64,7 @@ func qrAction(_ context.Context, cmd *cli.Command) error {
 			return runQRViewer(state, cfg.Theme, outFile)
 		}
 
-		t := reportTheme()
+		t := reportTheme(cmd)
 		fmt.Fprintln(
 			reportWriter(cmd.Writer),
 			renderQRCard(state.label, state.lines, "", &t),
@@ -232,22 +232,9 @@ type qrViewerModel struct {
 }
 
 func newQRViewerModel(state *qrState, themeMode string, out *os.File) *qrViewerModel {
-	isDark := true
-
-	switch themeMode {
-	case config.ThemeLight:
-		isDark = false
-	case config.ThemeDark:
-		isDark = true
-	default:
-		if out != nil && isTerminal(os.Stdin) && isTerminal(out) {
-			isDark = lipgloss.HasDarkBackground(os.Stdin, out)
-		}
-	}
-
 	return &qrViewerModel{
 		state:     state,
-		theme:     newTheme(isDark),
+		theme:     newTheme(resolveIsDark(themeMode, os.Stdin, out)),
 		themeMode: themeMode,
 		width:     defaultTermWidth,
 		height:    defaultTermHeight,
@@ -255,7 +242,7 @@ func newQRViewerModel(state *qrState, themeMode string, out *os.File) *qrViewerM
 }
 
 func (m *qrViewerModel) Init() tea.Cmd {
-	if m.themeMode == "" || m.themeMode == config.ThemeAuto {
+	if themeIsAuto(m.themeMode) {
 		return tea.RequestBackgroundColor
 	}
 
@@ -268,7 +255,7 @@ func (m *qrViewerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.BackgroundColorMsg:
-		if m.themeMode == "" || m.themeMode == config.ThemeAuto {
+		if themeIsAuto(m.themeMode) {
 			m.theme = newTheme(msg.IsDark())
 		}
 	case tea.KeyPressMsg:

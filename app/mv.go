@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,7 +88,7 @@ func mvAction(_ context.Context, cmd *cli.Command) error {
 			return err
 		}
 
-		printRenamed(cmd.ErrWriter, target.Label(), renamed.Label())
+		printRenamed(cmd, target.Label(), renamed.Label())
 
 		return nil
 	})
@@ -135,6 +134,7 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 				"Select accounts to move to "+dstCfg.VaultName,
 				"move",
 				false,
+				srcCfg.Theme,
 			)
 			if err != nil {
 				return err
@@ -169,7 +169,7 @@ func moveToVault(cmd *cli.Command, toVault string) error {
 		}
 		defer dst.Lock()
 
-		return executeMove(cmd.ErrWriter, srcCfg.VaultName, dstCfg.VaultName, src, dst, targets)
+		return executeMove(cmd, srcCfg.VaultName, dstCfg.VaultName, src, dst, targets)
 	})
 }
 
@@ -207,7 +207,7 @@ func sameVaultFile(srcName, srcPath, dstName, dstPath string) (bool, error) {
 }
 
 func executeMove(
-	w io.Writer,
+	cmd *cli.Command,
 	srcName, dstName string,
 	src, dst *vault.Vault,
 	targets []account.Entry,
@@ -233,7 +233,7 @@ func executeMove(
 	}
 
 	for _, label := range labels {
-		printMoved(w, label, srcName, dstName)
+		printMoved(cmd, label, srcName, dstName)
 	}
 
 	return nil

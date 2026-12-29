@@ -203,3 +203,42 @@ func TestSelectedRowIssuerHasBackground(t *testing.T) {
 		t.Fatalf("expected selected background active on issuer text in row: %q", row)
 	}
 }
+
+func TestResolveIsDark(t *testing.T) {
+	for _, tc := range []struct {
+		mode     string
+		wantAuto bool
+		wantDark bool
+	}{
+		{mode: "", wantAuto: true, wantDark: true},
+		{mode: config.ThemeAuto, wantAuto: true, wantDark: true},
+		{mode: config.ThemeDark, wantAuto: false, wantDark: true},
+		{mode: config.ThemeLight, wantAuto: false, wantDark: false},
+	} {
+		t.Run("mode="+tc.mode, func(t *testing.T) {
+			if got := themeIsAuto(tc.mode); got != tc.wantAuto {
+				t.Errorf("themeIsAuto(%q) = %v, want %v", tc.mode, got, tc.wantAuto)
+			}
+
+			if got := resolveIsDark(tc.mode, nil, nil); got != tc.wantDark {
+				t.Errorf("resolveIsDark(%q, nil, nil) = %v, want %v", tc.mode, got, tc.wantDark)
+			}
+		})
+	}
+}
+
+func TestReportThemePerCommand(t *testing.T) {
+	light := CreateCLIApp(nil, nil, nil)
+	setReportThemeMode(light, config.ThemeLight)
+
+	other := CreateCLIApp(nil, nil, nil)
+	if !reportTheme(other).isDark {
+		t.Fatal("unconfigured command inherited the light theme")
+	}
+
+	setReportThemeMode(other, config.ThemeDark)
+
+	if reportTheme(light).isDark || !reportTheme(other).isDark {
+		t.Fatal("commands did not retain independent themes")
+	}
+}

@@ -9,13 +9,12 @@ import (
 	"io"
 	"os"
 	"strings"
-	"sync"
 	"text/tabwriter"
 
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
-	"golang.org/x/term"
+	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
@@ -35,16 +34,24 @@ type matchOutput struct {
 	Counter   uint64 `json:"counter,omitzero"`
 }
 
-var detectDarkBackground = sync.OnceValue(func() bool {
-	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
-		return true
+const reportThemeKey = "reportTheme"
+
+func setReportThemeMode(cmd *cli.Command, mode string) {
+	root := cmd.Root()
+	if root.Metadata == nil {
+		root.Metadata = make(map[string]any)
 	}
 
-	return lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
-})
+	root.Metadata[reportThemeKey] = mode
+}
 
-func reportTheme() theme {
-	return newTheme(detectDarkBackground())
+func reportTheme(cmd *cli.Command) theme {
+	root := cmd.Root()
+	mode, _ := root.Metadata[reportThemeKey].(string)
+	in, _ := root.Reader.(*os.File)
+	out, _ := root.Writer.(*os.File)
+
+	return newTheme(resolveIsDark(mode, in, out))
 }
 
 func reportWriter(w io.Writer) *colorprofile.Writer {
@@ -61,11 +68,11 @@ func printConfigWarning(w io.Writer, err error) {
 }
 
 // printSuccess displays the enrollment confirmation.
-func printSuccess(w io.Writer, item *account.Entry, copied bool) {
-	t := reportTheme()
+func printSuccess(cmd *cli.Command, item *account.Entry, copied bool) {
+	t := reportTheme(cmd)
 	styleSuccess := lipgloss.NewStyle().Foreground(t.code).Bold(true)
 
-	w = reportWriter(w)
+	w := reportWriter(cmd.ErrWriter)
 	check := styleSuccess.Render("✓ Added")
 
 	name := styleSuccess.Render(item.Label())
@@ -76,9 +83,10 @@ func printSuccess(w io.Writer, item *account.Entry, copied bool) {
 	fmt.Fprintf(w, "%s %s\n", check, name)
 }
 
-func printCode(w io.Writer, code string) error {
+func printCode(cmd *cli.Command, code string) error {
+	w := cmd.Writer
 	if f, ok := w.(*os.File); ok && isTerminal(f) {
-		style := lipgloss.NewStyle().Foreground(reportTheme().accentColor).Bold(true)
+		style := lipgloss.NewStyle().Foreground(reportTheme(cmd).accentColor).Bold(true)
 		code = style.Render(otp.FormatCode(code))
 		w = reportWriter(w)
 	}
@@ -91,31 +99,31 @@ func printCode(w io.Writer, code string) error {
 }
 
 // PrintCopied displays a clipboard copy confirmation.
-func printCopied(w io.Writer, label string) {
-	t := reportTheme()
+func printCopied(cmd *cli.Command, label string) {
+	t := reportTheme(cmd)
 	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Copied")
-	fmt.Fprintf(reportWriter(w), "%s %s code to clipboard\n", check, label)
+	fmt.Fprintf(reportWriter(cmd.ErrWriter), "%s %s code to clipboard\n", check, label)
 }
 
 // PrintRemoved displays a deletion confirmation.
-func printRemoved(w io.Writer, label string) {
-	t := reportTheme()
+func printRemoved(cmd *cli.Command, label string) {
+	t := reportTheme(cmd)
 	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Removed")
-	fmt.Fprintf(reportWriter(w), "%s %s\n", check, label)
+	fmt.Fprintf(reportWriter(cmd.ErrWriter), "%s %s\n", check, label)
 }
 
 // PrintRenamed displays a rename confirmation.
-func printRenamed(w io.Writer, oldLabel, newLabel string) {
-	t := reportTheme()
+func printRenamed(cmd *cli.Command, oldLabel, newLabel string) {
+	t := reportTheme(cmd)
 	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Renamed")
-	fmt.Fprintf(reportWriter(w), "%s %s → %s\n", check, oldLabel, newLabel)
+	fmt.Fprintf(reportWriter(cmd.ErrWriter), "%s %s → %s\n", check, oldLabel, newLabel)
 }
 
 // printMoved displays a cross-vault move confirmation.
-func printMoved(w io.Writer, label, srcVault, dstVault string) {
-	t := reportTheme()
+func printMoved(cmd *cli.Command, label, srcVault, dstVault string) {
+	t := reportTheme(cmd)
 	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Moved")
-	fmt.Fprintf(reportWriter(w), "%s %s (%s → %s)\n", check, label, srcVault, dstVault)
+	fmt.Fprintf(reportWriter(cmd.ErrWriter), "%s %s (%s → %s)\n", check, label, srcVault, dstVault)
 }
 
 const maxDisplayLabelLen = 48
@@ -207,9 +215,9 @@ func printImportSummary(
 	}
 }
 
-func printImportDiff(w io.Writer, diff *vault.ImportDiff, leftOut []vault.SkippedEntry) {
-	t := reportTheme()
-	out := reportWriter(w)
+func printImportDiff(cmd *cli.Command, diff *vault.ImportDiff, leftOut []vault.SkippedEntry) {
+	t := reportTheme(cmd)
+	out := reportWriter(cmd.ErrWriter)
 
 	const columnPadding = 4
 
@@ -273,9 +281,9 @@ func printImportDiff(w io.Writer, diff *vault.ImportDiff, leftOut []vault.Skippe
 }
 
 // printPasswordChanged displays a vault password change confirmation and keychain summary.
-func printPasswordChanged(w io.Writer, vaultName string, res vault.PasswordChangeResult) {
-	t := reportTheme()
-	out := reportWriter(w)
+func printPasswordChanged(cmd *cli.Command, vaultName string, res vault.PasswordChangeResult) {
+	t := reportTheme(cmd)
+	out := reportWriter(cmd.ErrWriter)
 	check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Changed")
 	fmt.Fprintf(out, "%s password for vault %s\n", check, vaultName)
 
@@ -312,15 +320,15 @@ func printPasswordChanged(w io.Writer, vaultName string, res vault.PasswordChang
 }
 
 // PrintMatches renders a table of matching items with their codes and remaining time.
-func printMatches(w io.Writer, matches []matchOutput) {
-	t := reportTheme()
+func printMatches(cmd *cli.Command, matches []matchOutput) {
+	t := reportTheme(cmd)
 	nameStyle := t.body
 	codeStyle := lipgloss.NewStyle().Foreground(t.accentColor).Bold(true)
 	timerStyle := t.dim
 
 	const columnPadding = 4
 
-	tw := tabwriter.NewWriter(reportWriter(w), 0, 0, columnPadding, ' ', 0)
+	tw := tabwriter.NewWriter(reportWriter(cmd.Writer), 0, 0, columnPadding, ' ', 0)
 
 	for _, m := range matches {
 		meta := fmt.Sprintf("%ds", m.Remaining)
@@ -489,8 +497,13 @@ func exitCodeOf(err error) int {
 
 // Fatal prints an error to stderr and exits with a non-zero status code.
 func Fatal(err error) {
-	t := reportTheme()
+	FatalForCommand(&cli.Command{Reader: os.Stdin, Writer: os.Stdout, ErrWriter: os.Stderr}, err)
+}
+
+// FatalForCommand reports an error using the command's theme and exits.
+func FatalForCommand(cmd *cli.Command, err error) {
+	t := reportTheme(cmd)
 	errStyle := lipgloss.NewStyle().Foreground(t.urgent)
-	fmt.Fprintln(reportWriter(os.Stderr), errStyle.Render(err.Error()))
+	fmt.Fprintln(reportWriter(cmd.ErrWriter), errStyle.Render(err.Error()))
 	os.Exit(exitCodeOf(err))
 }

@@ -286,7 +286,7 @@ func confirmExport(
 	overwrite, encrypt, needPlaintext bool,
 ) (bool, error) {
 	title := fmt.Sprintf("Export %d unencrypted OTP secrets as %s?", count, format.Name)
-	desc := reportTheme().warn.Render("⚠ Anyone with this output can generate your 2FA codes.")
+	desc := reportTheme(cmd).warn.Render("⚠ Anyone with this output can generate your 2FA codes.")
 	nonInteractiveErr := errExportNonInteractive
 
 	if overwrite {

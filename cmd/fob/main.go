@@ -12,7 +12,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	if err := app.CreateCLIApp(os.Stdin, os.Stdout, os.Stderr).Run(ctx, os.Args); err != nil {
-		app.Fatal(err)
+	cmd := app.CreateCLIApp(os.Stdin, os.Stdout, os.Stderr)
+	if err := cmd.Run(ctx, os.Args); err != nil {
+		app.FatalForCommand(cmd, err)
 	}
 }

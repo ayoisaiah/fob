@@ -23,6 +23,7 @@ type importSelectItem struct {
 
 type importSelectModel struct {
 	theme        theme
+	themeMode    string
 	title        string
 	confirmLabel string
 	selected     []bool
@@ -41,11 +42,9 @@ func newAccountSelectModel(
 	entries []account.Entry,
 	title, confirmLabel string,
 	selectAll bool,
+	themeMode string,
 ) *importSelectModel {
-	t := newTheme(true)
-	if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
-		t = newTheme(lipgloss.HasDarkBackground(os.Stdin, os.Stdout))
-	}
+	t := newTheme(resolveIsDark(themeMode, os.Stdin, os.Stdout))
 
 	q := newPanelInput("filter issuer or account", &t)
 	sel := make([]bool, len(entries))
@@ -63,6 +62,7 @@ func newAccountSelectModel(
 		title:        title,
 		confirmLabel: confirmLabel,
 		theme:        t,
+		themeMode:    themeMode,
 		width:        defaultTermWidth,
 		height:       defaultTermHeight,
 	}
@@ -72,6 +72,10 @@ func newAccountSelectModel(
 }
 
 func (m *importSelectModel) Init() tea.Cmd {
+	if themeIsAuto(m.themeMode) {
+		return tea.RequestBackgroundColor
+	}
+
 	return nil
 }
 
@@ -174,8 +178,10 @@ func (m *importSelectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		return m, nil
 	case tea.BackgroundColorMsg:
-		m.theme = newTheme(msg.IsDark())
-		applyPanelInputTheme(&m.query, &m.theme)
+		if themeIsAuto(m.themeMode) {
+			m.theme = newTheme(msg.IsDark())
+			applyPanelInputTheme(&m.query, &m.theme)
+		}
 
 		return m, nil
 	case tea.KeyPressMsg:
@@ -377,12 +383,13 @@ func selectEntries(
 	entries []account.Entry,
 	title, confirmLabel string,
 	selectAll bool,
+	themeMode string,
 ) (selected []account.Entry, cancelled bool, err error) {
 	if !isTerminal(os.Stdin) {
 		return nil, false, errInteractiveSelectTTY
 	}
 
-	m := newAccountSelectModel(entries, title, confirmLabel, selectAll)
+	m := newAccountSelectModel(entries, title, confirmLabel, selectAll, themeMode)
 
 	if _, err := tea.NewProgram(m).Run(); err != nil {
 		return nil, false, err

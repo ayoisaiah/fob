@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/adrg/xdg"
+	"github.com/urfave/cli/v3"
 
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/config"
@@ -102,7 +103,7 @@ func TestExecuteMoveBatchAndPreflight(t *testing.T) {
 
 		var out bytes.Buffer
 		if err := executeMove(
-			&out,
+			&cli.Command{ErrWriter: &out},
 			"src",
 			"dst",
 			src,
@@ -158,7 +159,7 @@ func TestExecuteMoveBatchAndPreflight(t *testing.T) {
 
 		var out bytes.Buffer
 		if err := executeMove(
-			&out,
+			&cli.Command{ErrWriter: &out},
 			"src",
 			"dst",
 			src,
@@ -198,7 +199,14 @@ func TestExecuteMoveBatchAndPreflight(t *testing.T) {
 
 			var out bytes.Buffer
 
-			err := executeMove(&out, "src", "dst", src, dst, []account.Entry{existing, missing})
+			err := executeMove(
+				&cli.Command{ErrWriter: &out},
+				"src",
+				"dst",
+				src,
+				dst,
+				[]account.Entry{existing, missing},
+			)
 			if err == nil ||
 				!strings.Contains(err.Error(), "saved 2 account(s) to vault 'dst'") ||
 				!strings.Contains(err.Error(), "both vaults") {

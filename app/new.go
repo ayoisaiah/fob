@@ -128,7 +128,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	copyErr := writeClipboard(code)
-	printSuccess(cmd.ErrWriter, &entry, copyErr == nil)
+	printSuccess(cmd, &entry, copyErr == nil)
 
 	if copyErr != nil {
 		fmt.Fprintf(cmd.ErrWriter, "warning: could not copy code to clipboard: %v\n", copyErr)
@@ -136,7 +136,7 @@ func newAction(ctx context.Context, cmd *cli.Command) error {
 		scheduleClearOrWarn(cmd.ErrWriter, code, cfg.ClipboardClear)
 	}
 
-	return printCode(cmd.Writer, code)
+	return printCode(cmd, code)
 }
 
 // applyConfiguredDefaults fills unset digits, period, and algorithm fields from

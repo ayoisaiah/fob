@@ -46,7 +46,7 @@ func passwdAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	printPasswordChanged(cmd.ErrWriter, cfg.VaultName, res)
+	printPasswordChanged(cmd, cfg.VaultName, res)
 
 	return nil
 }

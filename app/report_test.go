@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/urfave/cli/v3"
+
 	"github.com/ayoisaiah/fob/internal/account"
 	"github.com/ayoisaiah/fob/internal/apperr"
 	"github.com/ayoisaiah/fob/internal/vault"
@@ -27,13 +29,14 @@ func TestPlainReports(t *testing.T) {
 
 			var out strings.Builder
 
+			cmd := &cli.Command{Writer: &out, ErrWriter: &out}
 			entry := &account.Entry{Issuer: "Work", Account: "me"}
-			printSuccess(&out, entry, false)
-			printSuccess(&out, entry, true)
-			printCopied(&out, "Work")
-			printRemoved(&out, "Work")
+			printSuccess(cmd, entry, false)
+			printSuccess(cmd, entry, true)
+			printCopied(cmd, "Work")
+			printRemoved(cmd, "Work")
 			printMatches(
-				&out,
+				cmd,
 				[]matchOutput{
 					{Label: "Work", Code: "123456", Remaining: 10},
 					{Label: "Next", Code: "654321", StartsIn: 10, Remaining: 40},
@@ -121,7 +124,7 @@ func TestPrintImportDiff(t *testing.T) {
 		},
 	}
 
-	printImportDiff(&out, &diff, nil)
+	printImportDiff(&cli.Command{ErrWriter: &out}, &diff, nil)
 
 	const want = "  ✓ GitHub:personal                        New\n" +
 		"  ✓ GitLab:work                            New\n" +

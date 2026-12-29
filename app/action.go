@@ -214,7 +214,7 @@ func lookupCode(
 			}
 
 			if !opts.raw && !opts.jsonOut {
-				printCopied(cmd.ErrWriter, matches[0].Label)
+				printCopied(cmd, matches[0].Label)
 				return nil
 			}
 		}
@@ -228,7 +228,7 @@ func lookupCode(
 			return nil
 		}
 
-		printMatches(cmd.Writer, matches)
+		printMatches(cmd, matches)
 
 		return nil
 	})

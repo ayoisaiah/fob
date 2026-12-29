@@ -59,7 +59,7 @@ func rmAction(_ context.Context, cmd *cli.Command) error {
 			return err
 		}
 
-		printRemoved(cmd.ErrWriter, target.Label())
+		printRemoved(cmd, target.Label())
 
 		return nil
 	})

@@ -66,10 +66,12 @@ func configCheckAction(_ context.Context, cmd *cli.Command) error {
 		return err
 	}
 
+	setReportThemeMode(cmd, cfg.Theme)
+
 	if cfg.CreationError != nil {
 		printConfigWarning(cmd.ErrWriter, cfg.CreationError)
 	} else {
-		t := reportTheme()
+		t := reportTheme(cmd)
 		check := lipgloss.NewStyle().Foreground(t.code).Bold(true).Render("✓ Config valid:")
 		fmt.Fprintf(reportWriter(cmd.ErrWriter), "%s %s\n", check, cfg.Paths.Config)
 	}

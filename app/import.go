@@ -183,6 +183,13 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 	strict := cmd.Bool("strict")
 
 	if cmd.Bool("interactive") {
+		cfg, err := config.Load(selectedVaultName(cmd))
+		if err != nil {
+			return err
+		}
+
+		setReportThemeMode(cmd, cfg.Theme)
+
 		var cancelled bool
 
 		entries, cancelled, err = selectEntries(
@@ -190,6 +197,7 @@ func importAction(_ context.Context, cmd *cli.Command) error {
 			"Select accounts to import",
 			"import",
 			true,
+			cfg.Theme,
 		)
 		if err != nil {
 			return err
@@ -315,7 +323,7 @@ func runImportDryRun(
 			return err
 		}
 	} else {
-		printImportDiff(cmd.ErrWriter, &diff, leftOut)
+		printImportDiff(cmd, &diff, leftOut)
 	}
 
 	if strict && (len(diff.Renamed) > 0 || len(leftOut) > 0) {

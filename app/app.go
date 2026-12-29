@@ -157,6 +157,8 @@ func resolveConfig(cmd *cli.Command) (*config.Config, error) {
 		return nil, err
 	}
 
+	setReportThemeMode(cmd, cfg.Theme)
+
 	if cfg.CreationError != nil {
 		printConfigWarning(cmd.ErrWriter, cfg.CreationError)
 	}

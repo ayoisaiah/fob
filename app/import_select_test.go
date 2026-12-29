@@ -2,6 +2,7 @@
 package app
 
 import (
+	"image/color"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ayoisaiah/fob/internal/account"
+	"github.com/ayoisaiah/fob/internal/config"
 )
 
 func TestImportSelectModel_FilterToggleConfirmAndCancel(t *testing.T) {
@@ -19,7 +21,13 @@ func TestImportSelectModel_FilterToggleConfirmAndCancel(t *testing.T) {
 		{Issuer: "Fastmail", Account: "me"},
 	}
 
-	m := newAccountSelectModel(entries, "Select accounts to import", "import", true)
+	m := newAccountSelectModel(
+		entries,
+		"Select accounts to import",
+		"import",
+		true,
+		config.ThemeAuto,
+	)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
 
 	// All entries start selected.
@@ -83,7 +91,13 @@ func TestImportSelectModel_FilterToggleConfirmAndCancel(t *testing.T) {
 	}
 
 	// Cancel with esc and verify selectAll=false (used by mv --to-vault).
-	m2 := newAccountSelectModel(entries, "Select accounts to move to work", "move", false)
+	m2 := newAccountSelectModel(
+		entries,
+		"Select accounts to move to work",
+		"move",
+		false,
+		config.ThemeAuto,
+	)
 	if got := m2.selectedCount(); got != 0 {
 		t.Fatalf("expected 0 initially selected when selectAll=false, got %d", got)
 	}
@@ -111,7 +125,7 @@ func TestImportSelectModel_UnicodeAndFoldedSort(t *testing.T) {
 		{Issuer: "Café", Account: "brew"},
 	}
 
-	m := newAccountSelectModel(entries, "Select", "ok", false)
+	m := newAccountSelectModel(entries, "Select", "ok", false, config.ThemeAuto)
 	if len(m.filtered) != 3 {
 		t.Fatalf("expected 3 entries, got %d", len(m.filtered))
 	}
@@ -125,5 +139,70 @@ func TestImportSelectModel_UnicodeAndFoldedSort(t *testing.T) {
 
 	if len(m.filtered) != 1 || m.entries[m.filtered[0].index].Label() != "Café:brew" {
 		t.Fatalf("expected Unicode search to match Café:brew, got %+v", m.filtered)
+	}
+}
+
+func TestImportSelectModel_ThemeMode(t *testing.T) {
+	t.Parallel()
+
+	entries := []account.Entry{{Issuer: testGitHubName, Account: "eng"}}
+
+	for _, tc := range []struct {
+		name         string
+		mode         string
+		wantDarkInit bool
+		wantRequest  bool
+		wantDarkPost bool
+	}{
+		{
+			name:         "auto",
+			mode:         config.ThemeAuto,
+			wantRequest:  true,
+			wantDarkPost: false,
+		},
+		{
+			name:         "explicit dark ignores light background msg",
+			mode:         config.ThemeDark,
+			wantDarkInit: true,
+			wantRequest:  false,
+			wantDarkPost: true,
+		},
+		{
+			name:         "explicit light starts light and ignores msg",
+			mode:         config.ThemeLight,
+			wantDarkInit: false,
+			wantRequest:  false,
+			wantDarkPost: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			m := newAccountSelectModel(entries, "Select", "ok", false, tc.mode)
+			if tc.mode != config.ThemeAuto && m.theme.isDark != tc.wantDarkInit {
+				t.Fatalf("initial isDark = %v, want %v", m.theme.isDark, tc.wantDarkInit)
+			}
+
+			cmd := m.Init()
+			if (cmd != nil) != tc.wantRequest {
+				t.Fatalf("Init cmd present = %v, want %v", cmd != nil, tc.wantRequest)
+			}
+
+			m.Update(tea.BackgroundColorMsg{Color: color.Black})
+
+			if m.theme.isDark != (tc.mode != config.ThemeLight) {
+				t.Fatalf("unexpected theme after black background for %s", tc.mode)
+			}
+
+			m.Update(tea.BackgroundColorMsg{Color: color.White})
+
+			if m.theme.isDark != tc.wantDarkPost {
+				t.Fatalf(
+					"after white BackgroundColorMsg isDark = %v, want %v",
+					m.theme.isDark,
+					tc.wantDarkPost,
+				)
+			}
+		})
 	}
 }
