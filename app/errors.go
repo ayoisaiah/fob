@@ -37,7 +37,7 @@ var (
 		ExitCode: exitUsage,
 	}
 	errUnknownRootCmd = &apperr.Error{
-		Message:  "unknown command %q (use 'fob code %s' to look up a code)",
+		Message:  "unknown command %q",
 		ExitCode: exitUsage,
 	}
 	errUnknownSubCmd = &apperr.Error{

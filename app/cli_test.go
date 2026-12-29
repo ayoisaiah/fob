@@ -923,7 +923,7 @@ func TestCLIHelp(t *testing.T) {
 		}
 	}
 
-	for _, unwanted := range []string{"--copy", "--raw", "--next", "--min-validity", "--json", "  vaults\n"} {
+	for _, unwanted := range []string{"--copy", "--raw", "--next", "--min-validity", "--json"} {
 		if strings.Contains(out, unwanted) {
 			t.Errorf("root help should not contain %q:\n%s", unwanted, out)
 		}

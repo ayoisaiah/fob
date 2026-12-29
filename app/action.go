@@ -118,7 +118,7 @@ func codeAction(ctx context.Context, cmd *cli.Command) error {
 // defaultAction launches the interactive TUI when invoked with no command.
 func defaultAction(_ context.Context, cmd *cli.Command) error {
 	if unknown := strings.TrimSpace(cmd.Args().First()); unknown != "" {
-		return errUnknownRootCmd.Fmt(unknown, unknown)
+		return errUnknownRootCmd.Fmt(unknown)
 	}
 
 	cfg, err := resolveConfig(cmd)
