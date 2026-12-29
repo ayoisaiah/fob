@@ -23,52 +23,31 @@ import (
 	"github.com/ayoisaiah/fob/internal/vault"
 )
 
-func TestStratumExportTerminal(t *testing.T) {
+func TestExportTerminal(t *testing.T) {
 	t.Parallel()
-
-	tty, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
-	if err != nil {
-		t.Skipf("pseudo-terminal unavailable: %v", err)
-	}
-
-	t.Cleanup(func() { _ = tty.Close() })
-
-	cmd := &cli.Command{Writer: tty}
-
-	format := backup.Format{Name: backup.FormatStratum}
-	if err := validateExportTerminal(cmd, &format, true); !errors.Is(err, errBinaryExportTTY) {
-		t.Errorf("encrypted Stratum export to terminal: %v", err)
-	}
-}
-
-func TestPlaintextExportTerminal(t *testing.T) {
-	t.Parallel()
-
-	tty, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
-	if err != nil {
-		t.Skipf("pseudo-terminal unavailable: %v", err)
-	}
-
-	t.Cleanup(func() { _ = tty.Close() })
-
-	format := backup.Format{Name: backup.FormatOTPAuth}
 
 	for _, tc := range []struct {
 		wantErr error
 		name    string
+		format  string
 		args    []string
+		encrypt bool
+		isTTY   bool
 	}{
-		{name: "no flags", args: nil, wantErr: errPlaintextExportTTY},
-		{name: "force does not bypass tty guard", args: []string{"--force"}, wantErr: errPlaintextExportTTY},
-		{name: "allow-tty bypasses tty guard", args: []string{"--allow-tty"}, wantErr: nil},
+		{name: "encrypted Stratum", format: backup.FormatStratum, encrypt: true, isTTY: true, wantErr: errBinaryExportTTY},
+		{name: "allow-tty cannot bypass binary guard", format: backup.FormatStratum, encrypt: true, isTTY: true, args: []string{"--allow-tty"}, wantErr: errBinaryExportTTY},
+		{name: "plaintext without flags", format: backup.FormatOTPAuth, isTTY: true, wantErr: errPlaintextExportTTY},
+		{name: "force does not bypass tty guard", format: backup.FormatOTPAuth, isTTY: true, args: []string{"--force"}, wantErr: errPlaintextExportTTY},
+		{name: "allow-tty permits plaintext", format: backup.FormatOTPAuth, isTTY: true, args: []string{"--allow-tty"}},
+		{name: "redirected plaintext", format: backup.FormatOTPAuth, isTTY: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			cmd := newExportCmd()
-			cmd.Writer = tty
+			format := backup.Format{Name: tc.format}
 			cmd.Action = func(_ context.Context, c *cli.Command) error {
-				return validateExportTerminal(c, &format, false)
+				return validateExportTerminal(c, &format, tc.encrypt, tc.isTTY)
 			}
 
 			got := cmd.Run(context.Background(), append([]string{"export"}, tc.args...))

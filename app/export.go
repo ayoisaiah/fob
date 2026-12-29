@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,7 +83,7 @@ func exportAction(_ context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-	} else if err := validateExportTerminal(cmd, &format, encrypt); err != nil {
+	} else if err := validateExportTerminal(cmd, &format, encrypt, isTerminalWriter(cmd.Writer)); err != nil {
 		return err
 	}
 
@@ -243,9 +244,13 @@ func validateExportDest(cfg *config.Config, outPath string) (bool, error) {
 	return false, nil
 }
 
-func validateExportTerminal(cmd *cli.Command, format *backup.Format, encrypt bool) error {
-	f, ok := cmd.Writer.(*os.File)
-	if !ok || !isTerminal(f) {
+func isTerminalWriter(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	return ok && isTerminal(f)
+}
+
+func validateExportTerminal(cmd *cli.Command, format *backup.Format, encrypt, isTTY bool) error {
+	if !isTTY {
 		return nil
 	}
 
